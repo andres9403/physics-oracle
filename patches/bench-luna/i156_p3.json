@@ -1,0 +1,44 @@
+{
+  "issue": 156,
+  "patch": "i156_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "ad72512c43",
+  "error": null,
+  "usage": {
+    "input_tokens": 888671,
+    "cached_input_tokens": 818816,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 7513,
+    "reasoning_output_tokens": 3782
+  },
+  "duration_s": 176.1,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_solid_stream_mole_flow.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_solid_stream_mole_flow.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"class SolidPhase|def updatePhase|mass_flow|mole_flow\" PharmaPy/Phases.py PharmaPy/MixedPhases.py tests'",
+    "/bin/bash -lc \"sed -n '780,1040p' PharmaPy/Phases.py && sed -n '340,550p' PharmaPy/MixedPhases.py && rg -n \\\"class SolidStream|def updatePhase|mass_flow\\\" PharmaPy/Streams.py && sed -n '1,180p' tests/test_solid_stream_mole_flow.py\"",
+    "/bin/bash -lc \"sed -n '170,285p' PharmaPy/Streams.py && sed -n '540,660p' PharmaPy/Phases.py && sed -n '390,535p' PharmaPy/MixedPhases.py && rg -n \\\"SlurryStream|Slurry\\\\(\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,180p' PharmaPy/MixedPhases.py && sed -n '1,130p' tests/test_mixedphases_shape_factor.py && rg -n \\\"class LiquidStream|class SolidStream\\\" PharmaPy/Streams.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_stream_mole_flow.py -q'",
+    "/bin/bash -lc \"head -c 500 tests/Flowsheet/data/compound_database.json && rg -n '\\\"mw\\\"|\\\"solid\\\"' tests/Flowsheet/data/compound_database.json | head -15\"",
+    "/bin/bash -lc \"sed -n '1,150p' PharmaPy/ThermoModule.py && rg -n \\\"def __init__|json.load\\\" PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_stream_mole_flow.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_solid_stream_mole_flow.py && git status --short'",
+    "/bin/bash -lc 'file PharmaPy/Phases.py && git show HEAD:PharmaPy/Phases.py | file - && git diff --stat && git diff --numstat'",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_stream_mole_flow.py -q && git -c core.whitespace=cr-at-eol diff --check && git diff -- PharmaPy/Phases.py tests/test_solid_stream_mole_flow.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_stream_mole_flow.py -q && git -c core.whitespace=cr-at-eol diff --check && git status --short'"
+  ],
+  "summary": "`SolidPhase.updatePhase` now recalculates moles from the resulting mass. Assigning `mass_flow` on a solid also refreshes `mole_flow`; stream updates through `updatePhase(mass=...)` keep both synchronized.\n\nAdded two-component regression tests for phase mass and volume updates, stream updates, and direct mass-flow assignment. The existing constructor test remains unchanged.\n\nValidation: `./.python -m pytest tests/test_solid_stream_mole_flow.py -q` \u2014 **3 passed**."
+}

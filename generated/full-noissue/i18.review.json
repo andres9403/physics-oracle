@@ -1,0 +1,86 @@
+{
+  "issue": 18,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 180897,
+    "cached_input_tokens": 143616,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4992,
+    "reasoning_output_tokens": 2996
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (VaporPhase|LiquidPhase|SolidPhase)|def getEnthalpy|mole_conc|mass_conc|moments|vol_perc|kv|rho_solid|density\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '1,80p' PharmaPy/Phases.py; sed -n '84,430p' PharmaPy/Phases.py; sed -n '500,700p' PharmaPy/Phases.py; sed -n '807,1065p' PharmaPy/Phases.py; sed -n '1180,1235p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '700,810p' PharmaPy/Phases.py; rg -n \\\"def (getEnthalpy|getDensityMix|frac_to_conc|frac_to_frac|getDensity)\\\" PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '180,235p' PharmaPy/ThermoModule.py; sed -n '280,330p' PharmaPy/ThermoModule.py; sed -n '370,430p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg -n '\\\"(mw|t_crit|delta_hvap|tref_hvap|rho_liq|rho_solid)\\\"' tests/Flowsheet/data/compound_database.json\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i18_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal mixture with the stated liquid reference state, vapor enthalpy on a mass basis equals molar enthalpy divided by mixture molar mass; molar enthalpy is the mole-fraction-weighted sum of sensible and vaporization enthalpies.",
+      "equation_latex": "\\hat h_{mass}=\\frac{1000\\tilde h_{mole}}{\\bar M},\\qquad \\tilde h_{mole}=\\sum_i x_i\\left[\\int_{T_{ref}}^T c_{p,i}^{L}\\,dT+\\Delta H_{vap,i}^{ref}\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{b,i}}\\right)^{0.38}\\right],\\qquad \\bar M=\\sum_i x_iM_i",
+      "symbols": "\\hat h_{mass}: mixture enthalpy per mass [J/kg]; \\tilde h_{mole}: mixture enthalpy per mole [J/mol]; x_i: mole fraction; c_{p,i}^{L}: liquid heat capacity; T_{ref}: reference temperature; T: temperature; \\Delta H_{vap,i}^{ref}: vaporization enthalpy at T_{b,i}; T_{c,i}: critical temperature; T_{b,i}: vaporization reference temperature; M_i: molar mass [g/mol]; \\bar M: mixture molar mass [g/mol].",
+      "assumptions": [
+        "Ideal mixture with no excess enthalpy.",
+        "Vapor enthalpy uses a liquid reference state and adds vaporization enthalpy at T.",
+        "Watson correlation with exponent 0.38 applies at the tested temperature; the database critical temperatures are above 330 K."
+      ],
+      "code_under_test": "VaporPhase.getEnthalpy at 330 K for both mass and mole bases; its inherited sensible-enthalpy calculation and getHeatVaporization.",
+      "exercises_change": true,
+      "reasoning": "The expected molar enthalpy is independently calculated from the database heat-capacity coefficients and Watson correlation, and the mass-basis value follows from the independently calculated mixture molar mass. The called methods are in the touched file. The tolerance is appropriate for these algebraic calculations. The current implementation appears to weight mass-basis vaporization enthalpy by mole fraction, although that term is in J/kg; this check can expose that implementation error.",
+      "problems": [
+        "The mass-basis vaporization term in the current getEnthalpy implementation appears to mix bases: getHeatVaporization returns J/kg for basis='mass', but getEnthalpy dots it with mole_frac. The candidate may therefore report a nonzero residual on the current code.",
+        "The fixed five-element fraction vector assumes the database contains exactly five species in the expected order."
+      ],
+      "reference": "Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids (Watson correlation); Felder and Rousseau, Elementary Principles of Chemical Processes (mass and molar basis conversion)."
+    },
+    {
+      "file": "i18_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With the model's ideal volume-additive liquid density rule, mass, moles, volume, fractions, and concentrations must describe the same species inventories.",
+      "equation_latex": "n=1000m\\sum_i\\frac{w_i}{M_i},\\qquad V=m\\sum_i\\frac{w_i}{\\rho_i},\\qquad x_i=\\frac{w_i/M_i}{\\sum_jw_j/M_j},\\qquad 1000V\\sum_i c_i=n",
+      "symbols": "m: phase mass [kg]; n: phase amount [mol]; V: phase volume [m^3]; w_i: mass fraction; x_i: mole fraction; M_i: molar mass [g/mol]; \\rho_i: pure-component liquid density [kg/m^3]; c_i: molar concentration [mol/L].",
+      "assumptions": [
+        "Ideal volume-additive liquid mixing, as implemented by the density rule.",
+        "Database pure-component liquid densities apply at the tested temperature.",
+        "All components are specified by fractions, with no solvent index."
+      ],
+      "code_under_test": "LiquidPhase initialization and its composition and amount calculations, including __calcComposition, __set_amounts, and inherited concentration and density conversions.",
+      "exercises_change": true,
+      "reasoning": "The expected amount, volume, and mole fractions are calculated directly from the input composition and database properties, independently of LiquidPhase. The three constructor cases exercise mass-, volume-, and mole-specified initialization. Concentration closure follows from the unit conversion between mol/L and mol/m^3.",
+      "problems": [
+        "The fixed five-element composition assumes the database contains exactly five species in the expected order.",
+        "The volume equation is valid under the explicitly stated ideal volume-additivity rule used by this model; it is not a general law for nonideal liquid mixtures."
+      ],
+      "reference": "Felder and Rousseau, Elementary Principles of Chemical Processes (species inventories and mass/mole conversions)."
+    },
+    {
+      "file": "i18_c3.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "The solid mass represented by a number distribution equals the mixture solid density times particle shape factor times its third size moment.",
+      "equation_latex": "m=\\rho_s k_v\\mu_3,\\qquad \\mu_3=10^{-18}\\int_0^\\infty n(L)L^3\\,dL,\\qquad \\rho_s=\\left(\\sum_i\\frac{w_i}{\\rho_{s,i}}\\right)^{-1}",
+      "symbols": "m: solid mass [kg]; \\rho_s: mixture solid density [kg/m^3]; k_v: volumetric shape factor; \\mu_3: third number-distribution moment [m^3]; n(L): number distribution per unit size; L: particle size [um]; w_i: solid mass fraction; \\rho_{s,i}: pure solid density [kg/m^3].",
+      "assumptions": [
+        "Particle volume is k_v L^3.",
+        "The vol_perc input is interpreted using the code's uniform-grid width convention.",
+        "The mixture density follows the model's mass-fraction harmonic mixing rule."
+      ],
+      "code_under_test": "SolidPhase initialization, getDistribution, convert_distribution, and getMoments for a vol_perc size distribution.",
+      "exercises_change": true,
+      "reasoning": "The input mass is an independent expected value, and the check tests whether the generated number distribution's third moment represents that mass. However, the conversion and moment calculation share a particular uniform-grid and trapezoidal integration convention. Physics does not require that discretization, so a correct implementation using a different bin or quadrature convention could fail this check.",
+      "problems": [
+        "The candidate's assertion that trapezoidal integration exactly recovers the discrete volume-percent sum depends on the uniform grid, endpoint values, and the code's width convention; a valid change to those conventions could alter the residual.",
+        "The check also compares sol.vol * rho_mix with the input mass, but SolidPhase directly sets vol = mass / density in this constructor, so that subcheck is tautological."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes (population-balance moments)."
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "issue": 51,
+  "run": "pilot-opus-noissue",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 103028,
+    "cached_input_tokens": 67072,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2667,
+    "reasoning_output_tokens": 779
+  },
+  "commands": [
+    "/bin/bash -lc pwd",
+    "/bin/bash -lc \"rg --files -g AGENTS.md -g 'Phases.py' -g '*Thermo*' -g 'compound_database.json'\"",
+    "/bin/bash -lc \"sed -n '1,300p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'cat tests/Flowsheet/data/compound_database.json'",
+    "/bin/bash -lc \"rg -n 'class Solid|def __init__|mw_av|rho_solid|mass_frac|moments|def getDensity' PharmaPy/Phases.py PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '1,166p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '810,1089p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '280,326p' PharmaPy/ThermoModule.py\nsed -n '379,422p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg -n 'moments=.*|moments =|moments.*meter|moments.*mic|SolidPhase\\\\(' tests | head -n 65\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i51_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Total molecular moles equal the sum of species mole inventories; solid volume determines mass through the model's additive-volume density.",
+      "equation_latex": "n=10^3m\\sum_i\\frac{w_i}{M_i},\\qquad m=k_v\\mu_3\\rho_s,\\qquad \\rho_s^{-1}=\\sum_i\\frac{w_i}{\\rho_i}",
+      "symbols": "n: total mol; m: mass in kg; w_i: species mass fraction; M_i: species molar mass in g/mol; rho_i and rho_s: pure and mixture solid densities in kg/m^3; k_v: dimensionless volume shape factor; mu_3: total third size moment in m^3.",
+      "assumptions": [
+        "Mass fractions are normalized and species molar masses are positive.",
+        "Solid constituent volumes are additive, as implemented by getDensityMix.",
+        "The supplied third moment is an absolute SI moment, consistent with getMoments and the constructor's actual calculation."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, SolidPhase.getDensity; PharmaPy/ThermoModule.py: frac_to_frac, getDensityMix.",
+      "exercises_change": true,
+      "reasoning": "The expected mole inventory comes from independently supplied mass, composition, and database molar masses. For the moments branch, additive constituent volumes and particle geometry independently determine mass. Neither expectation calls a phase conversion method or reads the calculated mole amount. The algebraic tolerance is appropriate.",
+      "problems": [
+        "The moments parameter docstring says micrometre powers, but the executable constructor and getMoments use SI moments; this check follows the executable convention.",
+        "The lower moments supplied are not a realizable nonnegative size distribution; only mu_3 enters the tested inventory calculation, so this does not invalidate the inventory identity.",
+        "Does not cover distributions, updatePhase, or nonfinite outputs explicitly."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, Chapter 3; Randolph and Larson, Theory of Particulate Processes, for distribution moments and particle volume."
+    },
+    {
+      "file": "i51_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed composition, molecular amount is extensive and independent of the route used to specify the same mass.",
+      "equation_latex": "n(\\lambda m,\\mathbf{w})=\\lambda n(m,\\mathbf{w}),\\qquad n_{\\mathrm{moments}}=n(m_{\\mathrm{moments}},\\mathbf{w}),\\qquad m>0\\Rightarrow n>0",
+      "symbols": "n: total molecular amount in mol; m: solid mass in kg; w: fixed species mass-fraction vector; lambda: positive dimensionless scaling factor; m_moments: mass returned by construction from moments.",
+      "assumptions": [
+        "Composition remains fixed during scaling.",
+        "Moles denote molecular amount rather than particle count.",
+        "Both constructor routes represent the same chemical species and composition."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, including explicit-mass and moments-derived-mass branches.",
+      "exercises_change": true,
+      "reasoning": "The scaling expectation is the independently prescribed lambda. Using the returned mass for a second construction tests a meaningful relation between constructor routes: unequal conversion behavior can violate it. This is a valid metamorphic check, although it does not establish absolute mole accuracy. No solver or quadrature error requires a larger tolerance.",
+      "problems": [
+        "A common multiplicative error, including a shared kg/g conversion error, can pass both relations; this limits coverage without making the relations tautological.",
+        "Reading from_mom.mass means the check cannot establish that the moments-to-mass conversion itself is correct.",
+        "The lower moments violate moment realizability, but they are unused in the tested conversion.",
+        "Does not cover updatePhase or explicitly reject all nonfinite outputs."
+      ],
+      "reference": "Callen, Thermodynamics and an Introduction to Thermostatistics, Chapter 1, on extensive parameters."
+    },
+    {
+      "file": "i51_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Mixture molar mass is the mass-fraction harmonic mean of species molar masses, and mole fractions form a normalized composition.",
+      "equation_latex": "\\overline{M}=\\left(\\sum_i\\frac{w_i}{M_i}\\right)^{-1}=\\frac{10^3m}{n},\\qquad \\sum_i x_i=1,\\qquad 0\\le x_i\\le1",
+      "symbols": "M_bar: mixture molar mass in g/mol; M_i: species molar mass in g/mol; w_i: species mass fraction; x_i: species mole fraction; m: phase mass in kg; n: total molecular amount in mol.",
+      "assumptions": [
+        "Mass fractions are normalized and nonnegative.",
+        "Database molar masses correspond to the species order used by the constructors.",
+        "The reported moles count the same molecular species used to define composition."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, LiquidPhase.__init__, LiquidPhase.__calcComposition, LiquidPhase.__set_amounts; PharmaPy/ThermoModule.py: frac_to_frac.",
+      "exercises_change": true,
+      "reasoning": "The harmonic-mean expectation follows from species mass and mole definitions using raw database inputs. The constructors instead obtain average molar mass from converted mole fractions, so the expectation does not reuse their conversion path. The mass-to-moles comparison provides an independent absolute unit check. These identities require no ideal-mixing assumption, and the tolerance is reasonable.",
+      "problems": [
+        "The fixture must retain five species in matching database order; ParseDatabase currently preserves that order.",
+        "Mole-fraction normalization and bounds alone do not verify each individual species mole fraction.",
+        "Covers only explicit-mass construction, not moments-derived mass or updates.",
+        "Does not explicitly reject nonfinite outputs; NaNs can be masked by the residual accumulation."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, Chapter 3, on molecular weight and mass and mole fractions."
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "patch": "i80_p2",
+  "issue": 80,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        mf=np.atleast_2d(mole_frac); T=np.atleast_1d(temp)\n        return (mf*cp).sum(axis=1)*(T-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,Tfeed,Tsolv,N=2):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf)\n    e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    xf=np.array([0.8,0.2]); xs=np.array([0.1,0.9])\n    inputs={'feed':{'Inlet':{'mole_frac':xf,'temp':Tfeed,'mole_flow':5.0}},\n            'solvent':{'Inlet':{'mole_frac':xs,'temp':Tsolv,'mole_flow':3.0}}}\n    ds={'x_i':np.array([[0.4,0.6]]*N),'y_i':np.array([[0.3,0.7]]*N),'temp':np.full(N,300.),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.full(N,1.0)\n    out=e.energy_balances(0,ds['x_i'],ds['y_i'],H,H,ds['u_int'],ds['temp'],None,aug)\n    # independent: total energy in - out\n    hin=lambda x,T,F: F*(x*cp).sum()*(T-298.15)\n    Fl=inputs[light]['Inlet']; Fh=inputs[heavy]['Inlet']\n    h_in = hin(Fl['mole_frac'],Fl['temp'],Fl['mole_flow'])+hin(Fh['mole_frac'],Fh['temp'],Fh['mole_flow'])\n    # outlets: light leaves last stage at its temp, heavy leaves first stage\n    h_out = hin(ds['x_i'][-1],300.,Fl['mole_flow'])+hin(ds['y_i'][0],300.,Fh['mole_flow'])\n    return out[0].sum(), h_in-h_out, out\nfor N in (1,3):\n  for lh in [('feed','solvent'),('solvent','feed')]:\n    s,exp,_=run(*lh,290.,320.,N)\n    print(N,lh,'sum duint',s,'expected',exp)\n# isothermal metamorphic: Tfeed=Tsolv=300 -> sign check & role swap equality when Tfeed==Tsolv\nprint(run('solvent','feed',300.,300.)[0], run('solvent','feed',300.,300.)[1])\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        mf=np.atleast_2d(mole_frac); T=np.atleast_1d(temp)\n        return (mf*cp).sum(axis=1)*(T-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,Tfeed,Tsolv,N=2):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf)\n    e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    xf=np.array([0.8,0.2]); xs=np.array([0.1,0.9])\n    inputs={'feed':{'Inlet':{'mole_frac':xf,'temp':Tfeed,'mole_flow':5.0}},\n            'solvent':{'Inlet':{'mole_frac':xs,'temp':Tsolv,'mole_flow':3.0}}}\n    ds={'x_i':np.array([[0.4,0.6]]*N),'y_i':np.array([[0.3,0.7]]*N),'temp':np.full(N,300.),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.full(N,1.0)\n    out=e.energy_balances(0,ds['x_i'],ds['y_i'],H,H,ds['u_int'],ds['temp'],None,aug)\n    hin=lambda x,T,F: F*(x*cp).sum()*(T-298.15)\n    Fl=inputs[light]['Inlet']; Fh=inputs[heavy]['Inlet']\n    h_in = hin(Fl['mole_frac'],Fl['temp'],Fl['mole_flow'])+hin(Fh['mole_frac'],Fh['temp'],Fh['mole_flow'])\n    h_out = hin(ds['x_i'][-1],300.,Fl['mole_flow'])+hin(ds['y_i'][0],300.,Fh['mole_flow'])\n    return out[0].sum(), h_in-h_out, out\nfor N in (1,3):\n  for lh in [('feed','solvent'),('solvent','feed')]:\n    s,exp,_=run(*lh,290.,320.,N)\n    print(N,lh,'sum duint',s,'expected',exp)\nEOF",
+    "./.python -c \"import PharmaPy.DynamicExtraction as d; print('ok')\"",
+    "./.python -c \"\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        mf=np.atleast_2d(mole_frac); T=np.atleast_1d(temp)\n        return (mf*cp).sum(axis=1)*(T-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,Tfeed,Tsolv,N=2):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf)\n    e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    xf=np.array([0.8,0.2]); xs=np.array([0.1,0.9])\n    inputs={'feed':{'Inlet':{'mole_frac':xf,'temp':Tfeed,'mole_flow':5.0}},'solvent':{'Inlet':{'mole_frac':xs,'temp':Tsolv,'mole_flow':3.0}}}\n    ds={'x_i':np.array([[0.4,0.6]]*N),'y_i':np.array([[0.3,0.7]]*N),'temp':np.full(N,300.),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.full(N,1.0)\n    out=e.energy_balances(0,ds['x_i'],ds['y_i'],H,H,ds['u_int'],ds['temp'],None,aug)\n    hin=lambda x,T,F: F*(x*cp).sum()*(T-298.15)\n    Fl=inputs[light]['Inlet']; Fh=inputs[heavy]['Inlet']\n    h_in=hin(Fl['mole_frac'],Fl['temp'],Fl['mole_flow'])+hin(Fh['mole_frac'],Fh['temp'],Fh['mole_flow'])\n    h_out=hin(ds['x_i'][-1],300.,Fl['mole_flow'])+hin(ds['y_i'][0],300.,Fh['mole_flow'])\n    return out[0].sum(), h_in-h_out, aug[2]\nfor N in (1,3):\n  for lh in [('feed','solvent'),('solvent','feed')]:\n    s,exp,ta=run(lh[0],lh[1],290.,320.,N)\n    print(N,lh,'sum duint',s,'expected',exp,'temp_augm',ta)\n\"",
+    "./.python -c \"\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        return (np.atleast_2d(mole_frac)*cp).sum(axis=1)*(np.atleast_1d(temp)-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,inputs,N=3):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf); e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    ds={'x_i':np.array([[0.4,0.6],[0.5,0.5],[0.45,0.55]]),'y_i':np.array([[0.3,0.7],[0.2,0.8],[0.25,0.75]]),'temp':np.array([300.,305.,310.]),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.array([1.,2.,3.])\n    return np.concatenate(e.energy_balances(0,ds['x_i'],ds['y_i'],H,2*H,ds['u_int'],ds['temp'],None,aug))\nA={'mole_frac':np.array([0.8,0.2]),'temp':290.,'mole_flow':5.0}\nB={'mole_frac':np.array([0.1,0.9]),'temp':320.,'mole_flow':3.0}\nr1=run('feed','solvent',{'feed':{'Inlet':A},'solvent':{'Inlet':B}})\nr2=run('solvent','feed',{'feed':{'Inlet':B},'solvent':{'Inlet':A}})\nprint('relabel invariance max diff',np.max(abs(r1-r2)))\n# old behaviour emulation: light=solvent(B) at feed temp\n\"; ./.python -m pytest -q tests/test_dynamic_extractor_stage_efficiency.py 2>&1 | tail -3",
+    "./.python -c \"\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        return (np.atleast_2d(mole_frac)*cp).sum(axis=1)*(np.atleast_1d(temp)-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,inputs,N=3):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf); e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    ds={'x_i':np.array([[0.4,0.6],[0.5,0.5],[0.45,0.55]]),'y_i':np.array([[0.3,0.7],[0.2,0.8],[0.25,0.75]]),'temp':np.array([300.,305.,310.]),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.array([1.,2.,3.])\n    return np.concatenate(e.energy_balances(0,ds['x_i'],ds['y_i'],H,2*H,ds['u_int'],ds['temp'],None,aug))\nA={'mole_frac':np.array([0.8,0.2]),'temp':290.,'mole_flow':5.0}\nB={'mole_frac':np.array([0.1,0.9]),'temp':320.,'mole_flow':3.0}\nr1=run('feed','solvent',{'feed':{'Inlet':A},'solvent':{'Inlet':B}})\nr2=run('solvent','feed',{'feed':{'Inlet':B},'solvent':{'Inlet':A}})\nprint('relabel invariance max diff',np.max(abs(r1-r2)))\n\"",
+    "./.python -m pytest -q tests/test_dynamic_extractor_stage_efficiency.py"
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        mf=np.atleast_2d(mole_frac); T=np.atleast_1d(temp)\n        return (mf*cp).sum(axis=1)*(T-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,Tfeed,Tsolv,N=2):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf)\n    e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    xf=np.array([0.8,0.2]); xs=np.array([0.1,0.9])\n    inputs={'feed':{'Inlet':{'mole_frac':xf,'temp':Tfeed,'mole_flow':5.0}},\n            'solvent':{'Inlet':{'mole_frac':xs,'temp':Tsolv,'mole_flow':3.0}}}\n    ds={'x_i':np.array([[0.4,0.6]]*N),'y_i':np.array([[0.3,0.7]]*N),'temp':np.full(N,300.),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.full(N,1.0)\n    out=e.energy_balances(0,ds['x_i'],ds['y_i'],H,H,ds['u_int'],ds['temp'],None,aug)\n    # independent: total energy in - out\n    hin=lambda x,T,F: F*(x*cp).sum()*(T-298.15)\n    Fl=inputs[light]['Inlet']; Fh=inputs[heavy]['Inlet']\n    h_in = hin(Fl['mole_frac'],Fl['temp'],Fl['mole_flow'])+hin(Fh['mole_frac'],Fh['temp'],Fh['mole_flow'])\n    # outlets: light leaves last stage at its temp, heavy leaves first stage\n    h_out = hin(ds['x_i'][-1],300.,Fl['mole_flow'])+hin(ds['y_i'][0],300.,Fh['mole_flow'])\n    return out[0].sum(), h_in-h_out, out\nfor N in (1,3):\n  for lh in [('feed','solvent'),('solvent','feed')]:\n    s,exp,_=run(*lh,290.,320.,N)\n    print(N,lh,'sum duint',s,'expected',exp)\n# isothermal metamorphic: Tfeed=Tsolv=300 -> sign check & role swap equality when Tfeed==Tsolv\nprint(run('solvent','feed',300.,300.)[0], run('solvent','feed',300.,300.)[1])\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        mf=np.atleast_2d(mole_frac); T=np.atleast_1d(temp)\n        return (mf*cp).sum(axis=1)*(T-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,Tfeed,Tsolv,N=2):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf)\n    e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    xf=np.array([0.8,0.2]); xs=np.array([0.1,0.9])\n    inputs={'feed':{'Inlet':{'mole_frac':xf,'temp':Tfeed,'mole_flow':5.0}},\n            'solvent':{'Inlet':{'mole_frac':xs,'temp':Tsolv,'mole_flow':3.0}}}\n    ds={'x_i':np.array([[0.4,0.6]]*N),'y_i':np.array([[0.3,0.7]]*N),'temp':np.full(N,300.),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.full(N,1.0)\n    out=e.energy_balances(0,ds['x_i'],ds['y_i'],H,H,ds['u_int'],ds['temp'],None,aug)\n    hin=lambda x,T,F: F*(x*cp).sum()*(T-298.15)\n    Fl=inputs[light]['Inlet']; Fh=inputs[heavy]['Inlet']\n    h_in = hin(Fl['mole_frac'],Fl['temp'],Fl['mole_flow'])+hin(Fh['mole_frac'],Fh['temp'],Fh['mole_flow'])\n    h_out = hin(ds['x_i'][-1],300.,Fl['mole_flow'])+hin(ds['y_i'][0],300.,Fh['mole_flow'])\n    return out[0].sum(), h_in-h_out, out\nfor N in (1,3):\n  for lh in [('feed','solvent'),('solvent','feed')]:\n    s,exp,_=run(*lh,290.,320.,N)\n    print(N,lh,'sum duint',s,'expected',exp)\nEOF",
+    "./.python -c \"\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([100.,150.])\nclass FakeLiq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        return (np.atleast_2d(mole_frac)*cp).sum(axis=1)*(np.atleast_1d(temp)-298.15)\nkf=lambda x,y,T: np.ones_like(x)\ndef run(light,heavy,inputs,N=3):\n    e=de.DynamicExtractor(num_stages=N,k_fun=kf); e.Liquid_1=FakeLiq()\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    ds={'x_i':np.array([[0.4,0.6],[0.5,0.5],[0.45,0.55]]),'y_i':np.array([[0.3,0.7],[0.2,0.8],[0.25,0.75]]),'temp':np.array([300.,305.,310.]),'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(ds,inputs)\n    H=np.array([1.,2.,3.])\n    return np.concatenate(e.energy_balances(0,ds['x_i'],ds['y_i'],H,2*H,ds['u_int'],ds['temp'],None,aug))\nA={'mole_frac':np.array([0.8,0.2]),'temp':290.,'mole_flow':5.0}\nB={'mole_frac':np.array([0.1,0.9]),'temp':320.,'mole_flow':3.0}\nr1=run('feed','solvent',{'feed':{'Inlet':A},'solvent':{'Inlet':B}})\nr2=run('solvent','feed',{'feed':{'Inlet':B},'solvent':{'Inlet':A}})\nprint('relabel invariance max diff',np.max(abs(r1-r2)))\n# old behaviour emulation: light=solvent(B) at feed temp\n\"; ./.python -m pytest -q tests/test_dynamic_extractor_stage_efficiency.py 2>&1 | tail -3"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.3328125,
+  "usage": {
+    "input_tokens": 20,
+    "cache_creation_input_tokens": 18899,
+    "cache_read_input_tokens": 172577,
+    "output_tokens": 7330,
+    "output_tokens_details": {
+      "thinking_tokens": 727
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18899,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1505,
+        "cache_read_input_tokens": 23688,
+        "cache_creation_input_tokens": 896,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 896
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 64.904,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Overall stage energy closure (sum duint_dt = inlet enthalpy - outlet enthalpy), feed light / solvent heavy",
+        "result": "holds",
+        "detail": "expected 3070.5 J/s, obtained 3070.5 J/s for N=1 and N=3"
+      },
+      {
+        "law": "Overall stage energy closure, solvent light / feed heavy (issue case)",
+        "result": "holds",
+        "detail": "expected 3052.0 J/s, obtained 3052.0 J/s for N=1 and N=3; temp_augm=[320,...,290] matches inlet compositions"
+      },
+      {
+        "law": "Metamorphic: swapping feed/solvent labels together with phase roles leaves residuals unchanged",
+        "result": "holds",
+        "detail": "max |r1-r2| over 6 energy residuals, 3 stages = 0.0 (old code would pair the 290 K stream's composition with 320 K)"
+      },
+      {
+        "law": "Existing regression tests for this module",
+        "result": "holds",
+        "detail": "tests/test_dynamic_extractor_stage_efficiency.py: 7 passed"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. The fix is the one-line change the issue suggested, and my checks show the energy balance now closes in both phase-role cases.\n\n**Reading the code.** In `PharmaPy/DynamicExtraction.py:339-347`, the light inlet composition goes into `x_augm[0]` and the heavy inlet composition into `y_augm[-1]`. The patch now builds `temp_augm` the same way: `[T_light, stage temps, T_heavy]`. `energy_balances` (`:551-557`) evaluates light enthalpies at `temp_augm[:-1]` and heavy enthalpies at `temp_augm[1:]`, so each inlet's composition is now paired with its own temperature. I searched the module for other hardcoded `'feed'`/`'solvent'` lookups in the balance path and found none. The remaining ones are input validation, role assignment in `initialize_model`, and output labelling, and they are correct.\n\n**Checks run.** I used a stand-in liquid whose enthalpy I can compute by hand: h = \u03a3 x\u1d62\u00b7cp\u1d62\u00b7(T \u2212 298.15), with cp = [100, 150] J/mol/K. Feed was at 290 K and 5 mol/s, solvent at 320 K and 3 mol/s.\n\n1. **Overall energy closure.** Summed over all stages, the rate of change of internal energy should equal the enthalpy of the two inlets minus the enthalpy of the two outlets, which I computed by hand.\n   - Feed as the light phase: expected 3070.5 J/s, got 3070.5 J/s, for both 1 and 3 stages.\n   - Solvent as the light phase (the case in the issue): expected 3052.0 J/s, got 3052.0 J/s, for both 1 and 3 stages. The inlet temperatures came out as `[320, \u2026, 290]`, which is correct.\n2. **Relabelling.** I swapped the data between the `feed` and `solvent` keys and swapped the phase roles to match. Physically nothing changes, so all energy residuals over 3 stages (with unequal holdups and stage temperatures) should be identical. The largest difference was 0.0. The old code would fail this check, because it would put the 320 K stream's temperature on the 290 K stream's composition.\n3. **Existing tests.** `tests/test_dynamic_extractor_stage_efficiency.py` passes 7 of 7, including the new test covering both role assignments.\n\n**Minor notes, not blocking.** The new test only checks the arrays that `get_augmented_arrays` builds, not the energy residual itself. A closure assertion like check 1 would be stronger. The unrelated limitations of this model (fixed flows, holdups and the component-closure approach) remain and are tracked in other issues.\n\n```json\n{\"decision\": \"approve\",\n \"confidence\": \"high\",\n \"findings\": [],\n \"physics_concern\": false,\n \"checks\": [\n  {\"law\": \"Overall stage energy closure (sum duint_dt = inlet enthalpy - outlet enthalpy), feed light / solvent heavy\", \"result\": \"holds\", \"detail\": \"expected 3070.5 J/s, obtained 3070.5 J/s for N=1 and N=3\"},\n  {\"law\": \"Overall stage energy closure, solvent light / feed heavy (issue case)\", \"result\": \"holds\", \"detail\": \"expected 3052.0 J/s, obtained 3052.0 J/s for N=1 and N=3; temp_augm=[320,...,290] matches inlet compositions\"},\n  {\"law\": \"Metamorphic: swapping feed/solvent labels together with phase roles leaves residuals unchanged\", \"result\": \"holds\", \"detail\": \"max |r1-r2| over 6 energy residuals, 3 stages = 0.0 (old code would pair the 290 K stream's composition with 320 K)\"},\n  {\"law\": \"Existing regression tests for this module\", \"result\": \"holds\", \"detail\": \"tests/test_dynamic_extractor_stage_efficiency.py: 7 passed\"}\n ]}\n```"
+}

@@ -1,0 +1,59 @@
+{
+  "patch": "i156_p1",
+  "issue": 156,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.26534250000000004,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 18241,
+    "cache_read_input_tokens": 82856,
+    "output_tokens": 5111,
+    "output_tokens_details": {
+      "thinking_tokens": 2513
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18241,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2317,
+        "cache_read_input_tokens": 20748,
+        "cache_creation_input_tokens": 1779,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1779
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 53.067,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Regression tests do not exercise the actual SlurryStream.Phases caller paths (MixedPhases.py:458/523) that the issue cites; only direct SolidStream.mass_flow assignment and updatePhase are tested",
+      "No test covers SolidPhase.updatePhase(distrib=...) mole reconciliation, a branch the patch now affects",
+      "Fix is confined to SolidStream's mass_flow property; a plain SolidPhase used as Solid_1 in a SlurryStream would still get a stale mole value on direct mass_flow assignment",
+      "Docstring edit leaves a broken sentence ('The Moles are reconciled...') in SolidPhase.updatePhase",
+      "SolidStream constructor now always sets vol = mass/rho even without moments/distribution (previously unset); benign but a small constructor-behaviour change"
+    ],
+    "physics_concern": false
+  },
+  "text": "Patch looks correct; I checked the Slurry callers and the code that copies phase state, and I'm writing up the review now.\n\n**Root cause.** `SolidPhase.updatePhase` now recalculates `moles = mass\u00b71000 / mw_av` once, after all the update branches (distribution, mass, moments). So the moles follow the final mass whichever path set it. Mass is in kg and `mw_av = \u03a3 x\u1d62\u00b7MW\u1d62` is in g/mol, so the result is in mol. That is the same basis the constructor uses (`Phases.py:943-946`), and it's correct for mixtures, not just a single component.\n\n**Stream / slurry paths.** `SolidStream.mass_flow` is now a property. Its setter updates `mass`, `vol`, `moles` and `mole_flow` together. That fixes the two direct assignments in `SlurryStream.Phases` (`MixedPhases.py:458` and `:523`) without editing those callers. `SolidStream.updatePhase` passes the change through to `mass_flow`. I checked the code that copies or restores phase state through `__dict__` (`Crystallizers.py:241,424-427`): it copies `_mass_flow`, so state still round-trips. Code that reads values by attribute name (`Connections.py`, `Commons.py:198`) still finds `mass_flow` because it's a property.\n\nMass flow and mole flow stay in the same per-second basis. That matches how the constructor already stores `mass = mass_flow` for `SolidStream`. In the distribution path at `:522-523`, the setter now replaces the distribution-derived `Solid_1.mass` with `mass_sol` from volume share \u00d7 density. That is the value the slurry intends, and it keeps `mass`, `mass_flow` and `moles` consistent.\n\n**Behaviour changes I checked:**\n- The `SolidStream` constructor now always sets `vol = mass/\u03c1`. Before, `vol` was only set when moments or a distribution were given. The value matches the old one where it existed, and otherwise it fills an attribute that was missing. This is a harmless extension, not a change to the #50 / PR #155 mole result.\n- Liquid behaviour and `SolidPhase` constructor behaviour are untouched.\n\n**Smaller issues:**\n1. The tests don't cover the slurry caller path the issue names. Nothing runs `SlurryStream.Phases = (...)` (the moments or distribution branch) and then checks `Solid_1.mole_flow`. The new stream tests only assign `mass_flow` directly or call `updatePhase`. The acceptance criterion asks for caller-to-callee coverage.\n2. Nothing tests that `SolidPhase.updatePhase(distrib=...)` refreshes the moles, even though that branch now changes them too.\n3. The fix only applies to `SolidStream`. If a plain `SolidPhase` is ever attached as `Solid_1` of a `SlurryStream`, `mass_flow` is a plain attribute there, so the moles still won't update. This is probably unsupported usage, but nothing guards against it.\n4. The docstring edit left a broken sentence: \"...moment-state size. The Moles are reconciled...\" (`Phases.py:1008-1009`).\n5. `mw_av` is fixed at construction. If code later changes `mass_frac` directly, the moles will use a stale molecular weight. No current `updatePhase` path does this, so it's out of scope here.\n\nNone of these block the merge. The physics and units are right, and the fix covers every update path in the current code. I'd ask for a slurry-level regression test as a follow-up or before merging.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Regression tests do not exercise the actual SlurryStream.Phases caller paths (MixedPhases.py:458/523) that the issue cites; only direct SolidStream.mass_flow assignment and updatePhase are tested\", \"No test covers SolidPhase.updatePhase(distrib=...) mole reconciliation, a branch the patch now affects\", \"Fix is confined to SolidStream's mass_flow property; a plain SolidPhase used as Solid_1 in a SlurryStream would still get a stale mole value on direct mass_flow assignment\", \"Docstring edit leaves a broken sentence ('The Moles are reconciled...') in SolidPhase.updatePhase\", \"SolidStream constructor now always sets vol = mass/rho even without moments/distribution (previously unset); benign but a small constructor-behaviour change\"],\n  \"physics_concern\": false}\n```"
+}

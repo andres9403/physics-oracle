@@ -1,0 +1,4 @@
+invariant,issue,kind,statement,pre,post,outcome,human_label,notes
+i50_c1.py,50,dimensional,"For a solid of explicit mass m [kg] and mass fractions w_i, the mole inventory must equal sum_i 1000*m*w_i/MW_i [mol] with MW_i in g/mol (kg-to-g basis consistency).",violation,pass,detects,,
+i50_c2.py,50,balance_closure,"A solid defined only by its moments (mass=0) has mass m = kv*mu3*rho_mix with ideal-volume mixing, and its mole inventory must equal sum_i 1000*m*w_i/MW_i, i.e. nonzero and consistent with that mass.",violation,pass,detects,,
+i50_c3.py,50,balance_closure,"For a SolidStream, mole_flow [mol/s] and mass_flow [kg/s] must close: mole_flow = 1000*mass_flow*sum_i w_i/MW_i, both for explicit mass flows and for flows derived from a crystal size distribution.",violation,pass,detects,,

@@ -1,0 +1,58 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 6350b9b..ff7954f 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -299,10 +299,15 @@ class Drying:
+         # ----- Liquid phase
+         dens_liq = self.rho_liq
+         
+-        sum_dry = dry_rate.sum(axis=1)
++        # get_drying_rate returns molar rates; saturation is a volume
++        # fraction, so convert evaporated moles to mass before using rho_liq.
++        # Molecular weights are stored in g/mol throughout PharmaPy.
++        mw_volatiles = self.Vapor_1.mw[self.idx_volatiles] / 1000
++        sum_dry_mass = (dry_rate[:, self.idx_volatiles] *
++                        mw_volatiles).sum(axis=1)
+         # sum_dry[sum_dry < eps] = 0
+         
+-        dsat_dt = -sum_dry / dens_liq / self.porosity
++        dsat_dt = -sum_dry_mass / dens_liq / self.porosity
+         
+         dxliq_dt = -1 / satur* \
+             (dry_rate.T[self.idx_volatiles] / dens_liq / self.porosity +
+diff --git a/tests/test_drying_balance.py b/tests/test_drying_balance.py
+new file mode 100644
+index 0000000..37f0865
+--- /dev/null
++++ b/tests/test_drying_balance.py
+@@ -0,0 +1,30 @@
++from types import SimpleNamespace
++
++import numpy as np
++
++from PharmaPy.Drying_Model import Drying
++
++
++def test_material_balance_converts_molar_drying_rate_to_mass_for_saturation():
++    drying = Drying.__new__(Drying)
++    drying.rho_liq = np.array([1000.0, 1000.0])
++    drying.porosity = 0.4
++    drying.idx_volatiles = np.array([0, 1])
++    drying.Vapor_1 = SimpleNamespace(mw=np.array([18.0, 100.0]))
++    drying.dz = 1.0
++
++    satur = np.array([0.5, 0.5])
++    y_gas = np.array([[0.5, 0.5], [0.5, 0.5]])
++    x_liq = np.array([[0.7, 0.3], [0.7, 0.3]])
++    dry_rate = np.array([[2.0, 3.0], [1.0, 4.0]])  # mol / (s m^3)
++    inputs = {"mass_frac": np.array([0.5, 0.5])}
++
++    result = drying.material_balance(
++        0.0, satur, np.array([300.0, 300.0]), np.array([320.0, 320.0]),
++        y_gas, x_liq, np.zeros(2), np.ones(2), dry_rate, inputs,
++    )
++
++    expected = -(
++        dry_rate * (drying.Vapor_1.mw / 1000)
++    ).sum(axis=1) / drying.rho_liq / drying.porosity
++    np.testing.assert_allclose(result[0], expected)

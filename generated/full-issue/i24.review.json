@@ -1,0 +1,85 @@
+{
+  "issue": 24,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 109124,
+    "cached_input_tokens": 79744,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3401,
+    "reasoning_output_tokens": 1753
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '350,470p' PharmaPy/Drying_Model.py && sed -n '260,350p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '470,565p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '565,610p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i24_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "If heat transfer into the condensed phase equals the latent-heat removal rate, with no other condensed-phase heat source or sink, its temperature is stationary.",
+      "equation_latex": "h a_V (T_g-T_c)=\\sum_i \\dot m_i\\Delta H_{\\mathrm{vap},i}\\;\\Longrightarrow\\;\\frac{dT_c}{dt}=0",
+      "symbols": "h is the heat-transfer coefficient; a_V is interfacial area per bed volume; T_g and T_c are gas and condensed-phase temperatures; \\dot m_i is the mass evaporation rate per bed volume; \\Delta H_{\\mathrm{vap},i} is the mass-specific latent heat; t is time.",
+      "assumptions": [
+        "The condensed phase has positive heat capacity per bed volume.",
+        "The model's heat loss is zero, and no other condensed-phase source or sink contributes.",
+        "The latent heat is the full mass-specific enthalpy of vaporization; sensible heat carried by vapor is omitted in this model balance."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The candidate sets the heat-transfer term to q and compares the resulting condensed temperature derivative with the zero required by the balance. With the current factor of 2, the derivative is -q divided by the condensed heat capacity, so the returned ratio is 0.5 and fails a zero-residual check. With a single latent-heat factor, the derivative is zero. The ratio is unconventional but is a meaningful normalized residual for this nonzero evaporation case.",
+      "problems": [
+        "The comment claiming the current bug gives residual 1 is inaccurate: this residual is 0.5 for the stated inputs because it divides the remaining cooling by the no-transfer cooling rate.",
+        "The heat-transfer coefficient and interfacial area are supplied as model attributes; the check assumes their product gives the same volumetric heat-transfer term used by energy_balance."
+      ],
+      "reference": "Bird, Stewart, and Lightfoot, Transport Phenomena (heat and mass transfer with phase change; no specific section confidently identified)."
+    },
+    {
+      "file": "i24_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With no heat transfer or heat loss, the condensed-phase sensible-energy change balances the latent heat carried away by evaporation, counted once.",
+      "equation_latex": "\\left[(1-\\varepsilon)\\rho_s c_{p,s}+\\varepsilon S\\rho_l c_{p,l}\\right]\\frac{dT_c}{dt}=-\\sum_i\\dot m_i\\Delta H_{\\mathrm{vap},i}",
+      "symbols": "\\varepsilon is cake porosity; \\rho_s and c_{p,s} are solid density and mass heat capacity; S is liquid saturation; \\rho_l and c_{p,l} are liquid density and mass heat capacity; T_c is condensed-phase temperature; \\dot m_i is volatile mass drying rate per bed volume; \\Delta H_{\\mathrm{vap},i} is mass-specific latent heat; t is time.",
+      "assumptions": [
+        "Solid and pore liquid share one temperature.",
+        "The condensed heat capacity per bed volume is the volume-weighted solid and liquid sum shown.",
+        "Gas-to-condensed heat transfer and heat loss are zero.",
+        "The full latent heat is removed once per mass evaporated; sensible heat of departing vapor is omitted in this balance."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The expected latent rate is calculated directly from the supplied drying fluxes and latent heats, independently of energy_balance. Its heat-capacity expression matches the balance denominator in the source. With the current doubled term, the computed left side is -2q while the expected right side is -q, giving a unit normalized residual; a single latent-heat term closes the check.",
+      "problems": [
+        "The check assumes the mocked heat capacities and liquid densities are the same values energy_balance uses, which its setup explicitly supplies.",
+        "The chosen fluxes and latent heats are positive, so the normalization denominator is nonzero."
+      ],
+      "reference": "Mujumdar (ed.), Handbook of Industrial Drying (drying energy balances; no specific chapter confidently identified)."
+    },
+    {
+      "file": "i24_c3.py",
+      "verdict": "vacuous",
+      "confidence": "medium",
+      "law": "The condensed-phase sensible-energy change balances latent heat associated with the loss of volatile liquid from the condensed phase.",
+      "equation_latex": "C_c\\frac{dT_c}{dt}=-\\sum_i \\dot m_{i,\\mathrm{loss}}\\Delta H_{\\mathrm{vap},i},\\qquad C_c=(1-\\varepsilon)\\rho_s c_{p,s}+\\varepsilon S\\rho_l c_{p,l}",
+      "symbols": "C_c is condensed heat capacity per bed volume; T_c is condensed temperature; \\dot m_{i,\\mathrm{loss}} is the positive liquid-species mass loss rate per bed volume; \\Delta H_{\\mathrm{vap},i} is mass-specific latent heat; \\varepsilon is porosity; \\rho_s and c_{p,s} are solid density and mass heat capacity; S is saturation; \\rho_l and c_{p,l} are liquid density and mass heat capacity; t is time.",
+      "assumptions": [
+        "Liquid inventory of species i is represented as \\varepsilon S\\rho_l x_i, with density held fixed in the material-balance calculation.",
+        "Each kilogram of liquid lost becomes vapor and removes its latent heat once.",
+        "Gas-to-condensed heat transfer and heat loss are zero; departing-vapor sensible heat is omitted."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.material_balance and PharmaPy.Drying_Model.Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The energy side does exercise the changed balance and would detect the doubled latent term for this setup. But the candidate derives its expected mass-loss rate by calling the model's own material_balance on the same input, then reconstructing the species inventory derivative. That makes the oracle depend on an implementation path instead of independently establishing the expected rate from the supplied drying fluxes. It can therefore conceal a shared or coordinated material-balance error, so it is not a suitable independent acceptance check.",
+      "problems": [
+        "The expected latent rate is computed using d.material_balance, which is part of the implementation under test; use the supplied dry rates directly or an independent mass-balance oracle.",
+        "The rate reconstruction assumes fixed liquid density and the stated inventory formula."
+      ],
+      "reference": "Mujumdar (ed.), Handbook of Industrial Drying (coupled drying heat and mass balances; no specific chapter confidently identified)."
+    }
+  ]
+}

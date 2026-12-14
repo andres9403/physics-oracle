@@ -1,0 +1,89 @@
+{
+  "issue": 177,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 147048,
+    "cached_input_tokens": 131456,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3431,
+    "reasoning_output_tokens": 1604
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '200,235p' PharmaPy/ThermoModule.py && sed -n '700,815p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getEnthalpy|def getEnthalpy\\\\(\\\" PharmaPy/Phases.py PharmaPy/ThermoModule.py && sed -n '205,230p' PharmaPy/ThermoModule.py && sed -n '755,815p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '817,925p' PharmaPy/Phases.py && sed -n '239,285p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '285,325p' PharmaPy/ThermoModule.py && rg -n \\\"def getEnthalpy\\\" -A80 PharmaPy/Phases.py | head -90\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i177_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For each species, vapor enthalpy relative to a liquid reference is its sensible-heat integral plus Watson latent heat when subcritical; a supercritical species has only the vapor sensible-heat integral. Mass-basis values convert as 1000/M_i.",
+      "equation_latex": "h_i(T)=\\begin{cases}\\displaystyle\\int_{T_{\\rm ref}}^T c_{p,i}^{V}(T')\\,dT',&T>T_{c,i},\\\\[4pt]\\displaystyle\\int_{T_{\\rm ref}}^T c_{p,i}^{L}(T')\\,dT'+\\Delta h_{v,i}(T_{b,i})\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{b,i}}\\right)^{0.38},&T<T_{c,i},\\end{cases}\\qquad \\hat h_i=\\frac{1000h_i}{M_i}",
+      "symbols": "h_i is species i molar enthalpy relative to the liquid reference [J/mol]; hat h_i is its mass-specific enthalpy [J/kg]; T is temperature [K]; T_ref is the reference temperature [K]; c_p^V and c_p^L are vapor and liquid molar heat capacities [J/(mol K)]; T_c is critical temperature [K]; Delta h_v(T_b) is latent heat at its tabulated reference temperature [J/mol]; M_i is molar mass [g/mol].",
+      "assumptions": [
+        "The code's ideal-mixture model treats each species' enthalpy independently of mixture composition.",
+        "A subcritical species receives the Watson latent term; a supercritical species receives none.",
+        "The fixtures use linear heat-capacity coefficients, so the stated integrals have independent analytic evaluations.",
+        "The check compares scalar-temperature results; it does not establish behavior for multiple temperatures in one call.",
+        "The stated equations exclude the equality boundary T=T_c, which the fixtures avoid."
+      ],
+      "code_under_test": "VaporPhase.getEnthalpy(total_h=False), including its supercritical/subcritical split and latent-heat addition, for mole and mass bases.",
+      "exercises_change": true,
+      "reasoning": "The expected species values are computed directly from the supplied heat-capacity coefficients and Watson expression, without calling the implementation to construct expectations. The fixtures include unequal and equal subset sizes, interleaved species ordering, and both bases. They compare each returned entry to its species-specific expected value, so both the concatenation failure and silent cross-contamination violate the check.",
+      "problems": [
+        "The scalar-only fixtures do not exercise the separate multiple-temperature axis limitation noted in the issue context.",
+        "The check assumes the public result can be flattened to one value per species; it rejects unexpected shape as intended, but does not pin the accepted one-row versus one-dimensional representation."
+      ],
+      "reference": "Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids, 5th ed. (Watson correlation); Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics (enthalpy from heat-capacity integration)."
+    },
+    {
+      "file": "i177_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal mixture, mixture enthalpy is the fraction-weighted sum of component enthalpies on the corresponding basis.",
+      "equation_latex": "h_{\\rm mix}=\\sum_i x_i h_i,\\qquad \\hat h_{\\rm mix}=\\sum_i w_i\\hat h_i",
+      "symbols": "h_mix is mixture molar enthalpy [J/mol]; hat h_mix is mixture mass-specific enthalpy [J/kg]; h_i and hat h_i are component enthalpies on molar and mass bases; x_i and w_i are mole and mass fractions, respectively.",
+      "assumptions": [
+        "The model uses ideal-mixture enthalpy with no excess enthalpy contribution.",
+        "The total and per-species calls use the same scalar temperature, reference state, component properties, and composition.",
+        "Mass fractions are derived consistently from mole fractions and molar masses.",
+        "The non-equimolar fixtures make species-order errors observable in the weighted sum."
+      ],
+      "code_under_test": "VaporPhase.getEnthalpy(total_h=True) and VaporPhase.getEnthalpy(total_h=False), including the supercritical split, for scalar temperatures and both bases.",
+      "exercises_change": true,
+      "reasoning": "The weighted-sum closure is the ideal-mixture enthalpy law. Its per-species side exercises the broken branch, while the total enthalpy call provides the independently accumulated mixture value. The test cases activate the split with unequal and equal subset sizes and use non-equimolar mixtures. The relation is not tautological: the two calls take distinct aggregation paths.",
+      "problems": [
+        "The check uses the implementation's own per-species and total outputs, as appropriate for this balance relation, so it does not independently verify the absolute component enthalpies.",
+        "It exercises scalar temperatures only and does not test the multiple-temperature contract."
+      ],
+      "reference": "Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics (ideal-solution mixture-property relations)."
+    },
+    {
+      "file": "i177_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "In the ideal-mixture model, a component's enthalpy at fixed temperature and reference state is independent of which other species are present.",
+      "equation_latex": "h_i^{\\rm mix}(T)=h_i^{\\rm pure}(T)\\qquad\\text{for each species }i",
+      "symbols": "h_i^mix is species i's per-species enthalpy entry in a mixture [J/mol or J/kg]; h_i^pure is its per-species enthalpy in a phase containing only species i on the same basis; T is temperature [K].",
+      "assumptions": [
+        "The model's ideal-mixture enthalpy has no composition-dependent excess term.",
+        "The component properties, temperature, and reference state are identical in mixture and pure-component evaluations.",
+        "Supercritical classification depends on the component's own critical temperature and the specified temperature.",
+        "The check compares per-species outputs, not mixture-total enthalpies."
+      ],
+      "code_under_test": "VaporPhase.getEnthalpy(total_h=False), comparing a multicomponent phase with single-component phases for each species, on both bases.",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic relation for the ideal-mixture model. The pure and mixture evaluations use related but distinct inputs, and the broken species join can make the mixture entry differ from the corresponding pure-component result or raise. The fixtures cover both equal and unequal subset sizes and nontrivial species ordering.",
+      "problems": [
+        "Both sides use the function under test, so this relation checks composition independence and ordering but does not independently validate the absolute enthalpy values.",
+        "The fixtures use scalar temperatures only and do not address the multiple-temperature axis limitation. "
+      ],
+      "reference": "Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics (ideal-solution model)."
+    }
+  ]
+}

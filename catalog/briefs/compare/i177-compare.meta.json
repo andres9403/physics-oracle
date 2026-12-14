@@ -1,0 +1,20 @@
+{
+  "issue": 177,
+  "pre": "71ef40544b",
+  "candidates": [
+    "i177_c1.py",
+    "i177_c2.py",
+    "i177_c3.py"
+  ],
+  "model": "opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "prompt_sha256": "c2e1c9dcd788",
+  "is_error": false,
+  "cost_usd": 0.5102266,
+  "duration_s": 104.671,
+  "num_turns": 8,
+  "problems": []
+}

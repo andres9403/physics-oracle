@@ -1,0 +1,246 @@
+# issue 156: High: [Phases/Streams] Keep solid moles synchronized after mass updates
+# PR #167 fix/issue-156-solid-amount-sync  pre=ad72512c43 post=86c43ecb45
+diff --git a/PharmaPy/MixedPhases.py b/PharmaPy/MixedPhases.py
+index df5ee3d..0f31ce4 100644
+--- a/PharmaPy/MixedPhases.py
++++ b/PharmaPy/MixedPhases.py
+@@ -115,6 +115,9 @@ class Slurry:
+         Notes
+         -----
+         The physical solid volume fraction is ``kv * moments[3]`` [-].
++        For moment-based input, the solid mass [kg] is derived from that
++        physical volume [m**3] and the solid mixture density [kg/m**3], then
++        reconciled with the solid mole amount [mol].
+         """
+         if isinstance(phases_list, (list, tuple)):
+             phases_list = list(phases_list)
+@@ -134,8 +137,14 @@ class Slurry:
+                 raise ValueError('If the moments are provided, Slurry volume needs to be larger than 0.')
+ 
+             solid_vol_frac = self.Solid_1.kv * self.moments[3]  # [-]
++            vol_sol = self.vol * solid_vol_frac  # [m**3]
+             vol_liq = self.vol * (1 - solid_vol_frac)  # [m**3]
+-            self.Solid_1.updatePhase(moments=self.moments * self.vol)
++            dens_sol = self.Solid_1.getDensity()  # [kg/m**3]
++            mass_sol = vol_sol * dens_sol  # [kg]
++            self.Solid_1.updatePhase(
++                moments=self.moments * self.vol,
++                mass=mass_sol,
++            )
+             self.Liquid_1.updatePhase(vol=vol_liq)
+         elif self.distrib is None:
+             vol_sol = self.Solid_1.vol
+@@ -428,7 +437,8 @@ class SlurryStream(Slurry):
+         -----
+         This override obtains phase volume shares from
+         :meth:`Slurry.getFractions`, which applies ``kv`` when converting the
+-        third moment to a solid volume fraction [-].
++        third moment to a solid volume fraction [-]. Solid-stream mass and
++        mole flow are reconciled through :meth:`SolidStream.updatePhase`.
+         """
+         if isinstance(phases_list, tuple):
+             phases_list = list(phases_list)
+@@ -448,14 +458,16 @@ class SlurryStream(Slurry):
+             vol_share = self.getFractions()
+             vol_phases = vol_share * self.vol
+ 
+-            mass_liq, mass_sol = vol_phases * dens_phases
++            mass_liq, mass_sol = vol_phases * dens_phases  # [kg/s] each
+             self.mass_slurry = np.dot(vol_phases, dens_phases)
+             self.mass_flow = self.mass_slurry
+ 
+             self.Liquid_1.updatePhase(mass_flow=mass_liq)
+ 
+-            self.Solid_1.updatePhase(moments=self.moments)
+-            self.Solid_1.mass_flow = mass_sol
++            self.Solid_1.updatePhase(
++                moments=self.moments,
++                mass_flow=mass_sol,
++            )
+             self.Solid_1.vol_flow = vol_phases[1]
+ 
+         elif self.distrib is None:
+@@ -503,24 +515,35 @@ class SlurryStream(Slurry):
+                 vol_share = self.getFractions()
+                 vol_phases = vol_share * self.vol
+ 
+-                mass_liq, mass_sol = vol_phases * dens_phases
++                mass_liq = vol_phases[0] * dens_liq  # [kg/s]
+                 self.mass_slurry = np.dot(vol_phases, dens_phases)
+                 self.mass_flow = self.mass_slurry
+ 
+             elif self.mass_slurry > 0:
+-                mass_share = self.getFractions(vol_basis=False)
+-                mass_phases = self.mass_slurry * mass_share
++                dens_liq = self.Liquid_1.getDensity()  # [kg/m**3]
++                dens_sol = self.Solid_1.getDensity()  # [kg/m**3]
++                dens_phases = np.array(
++                    [dens_liq, dens_sol]
++                )  # [kg/m**3], ordered liquid then solid
++                mass_share = self.getFractions(vol_basis=False)  # [-]
++                mass_phases = self.mass_slurry * mass_share  # [kg/s] each
++                vol_phases = mass_phases / dens_phases  # [m**3/s] each
+ 
+-                mass_liq, mass_sol = mass_phases
++                mass_liq = mass_phases[0]  # [kg/s]
+ 
+-                self.vol = np.dot(mass_phases, 1/dens_phases)
++                self.vol = vol_phases.sum()  # [m**3/s]
++                self.mass_flow = self.mass_slurry  # [kg/s]
+ 
+             f_distr = self.vol * self.distrib
+ 
+             self.Liquid_1.updatePhase(mass_flow=mass_liq)
+ 
+-            self.Solid_1.updatePhase(x_distrib=self.x_distrib, distrib=f_distr)
+-            self.Solid_1.mass_flow = mass_sol
++            # The total-population distribution [#/um] is the authoritative
++            # solid inventory; its third moment determines mass flow [kg/s].
++            self.Solid_1.updatePhase(
++                x_distrib=self.x_distrib,
++                distrib=f_distr,
++            )
+             self.Solid_1.vol_flow = vol_phases[1]
+ 
+         self.num_species = self.Liquid_1.num_species
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 3d1d6df..2e839bc 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -868,9 +868,9 @@ class SolidPhase(ThermoPhysicalManager):
+     grams per mole. Mole amounts are calculated from the finalized solid mass
+     after converting it to grams during construction.
+ 
+-    ``moles`` is set by the constructor only. Unlike ``LiquidPhase``,
+-    ``updatePhase`` does not recompute it, so ``moles`` becomes stale when the
+-    phase mass is updated.
++    ``moles`` is reconciled whenever construction or ``updatePhase`` changes
++    the solid mass, so mass-, volume-, and mole-basis amounts describe the
++    same physical inventory.
+ 
+     """
+     
+@@ -943,8 +943,7 @@ class SolidPhase(ThermoPhysicalManager):
+ 
+         mw_av = np.dot(self.mole_frac, self.mw)  # [g/mol]
+         self.mw_av = mw_av  # [g/mol]
+-        mass_grams = self.mass * 1000  # [g]
+-        self.moles = mass_grams / mw_av  # [mol]
++        self._reconcile_moles_from_mass()
+ 
+         if mass_frac is not None:
+             sum_fracs = sum(mass_frac)
+@@ -967,6 +966,18 @@ class SolidPhase(ThermoPhysicalManager):
+     def name(self, name):
+         self._name = name
+ 
++    def _reconcile_moles_from_mass(self) -> None:
++        """Recalculate solid moles from the current mass.
++
++        Notes
++        -----
++        Solid mass [kg] is converted using the exact ``1000 g/kg`` SI factor
++        before division by the mixture-average molecular weight [g/mol]. The
++        resulting amount is stored in ``moles`` [mol].
++        """
++        mass_grams = self.mass * 1000  # [g]
++        self.moles = mass_grams / self.mw_av  # [mol]
++
+     def updatePhase(self, x_distrib: Optional[np.ndarray] = None,
+                     distrib: Optional[np.ndarray] = None,
+                     mass: Optional[float] = None,
+@@ -1007,7 +1018,9 @@ class SolidPhase(ThermoPhysicalManager):
+         supplied, it replaces the recalculated moments without another mass or
+         volume update. Distribution updates recalculate orders zero through
+         ``self.num_mom - 1``, preserving the configured moment-state size. The
+-        constructor-only ``moles`` attribute is unchanged.
++        mole amount is recalculated whenever a distribution or explicit
++        mass changes the solid inventory. A moments-only update does not imply
++        an amount change and therefore leaves mass, volume, and moles intact.
+         """
+         if x_distrib is not None:
+             self.x_distrib = x_distrib
+@@ -1028,6 +1041,9 @@ class SolidPhase(ThermoPhysicalManager):
+         if moments is not None:
+             self.moments = moments
+ 
++        if distrib is not None or mass is not None:
++            self._reconcile_moles_from_mass()
++
+     def convert_distribution(self, x_distrib=None, num_distr=None,
+                              vol_distr=None, mass=0):
+         if x_distrib is None:
+diff --git a/PharmaPy/Streams.py b/PharmaPy/Streams.py
+index 13236ec..7200052 100644
+--- a/PharmaPy/Streams.py
++++ b/PharmaPy/Streams.py
+@@ -5,6 +5,8 @@ Created on Wed May 27 10:12:13 2020
+ @author: dcasasor
+ """
+ 
++from typing import Optional
++
+ from PharmaPy.Phases import LiquidPhase, SolidPhase, VaporPhase, classify_phases
+ from PharmaPy.Interpolation import NewtonInterpolation
+ from PharmaPy.Results import DynamicResult
+@@ -240,6 +242,60 @@ class SolidStream(SolidPhase):
+         # # del self.vol
+         # del self.moles
+ 
++    def updatePhase(self, x_distrib: Optional[np.ndarray] = None,
++                    distrib: Optional[np.ndarray] = None,
++                    mass: Optional[float] = None,
++                    moments: Optional[np.ndarray] = None,
++                    mass_flow: Optional[float] = None) -> None:
++        """Update solid-stream state and synchronize flow-basis aliases.
++
++        Parameters
++        ----------
++        x_distrib : numpy.ndarray, optional
++            Crystal-size grid with shape ``(num_sizes,)`` [um].
++        distrib : numpy.ndarray, optional
++            Total-population number distribution with shape ``(num_sizes,)``
++            [#/um].
++        mass : float, optional
++            Solid mass flow represented by the inherited phase amount
++            attribute [kg/s].
++        moments : numpy.ndarray, optional
++            Total-population moments with shape ``(num_moments,)``. Entry
++            ``n`` has the inherited solid-phase unit [m**n], with order zero
++            a crystal count [-].
++        mass_flow : float, optional
++            Additive flow-oriented alias for ``mass`` [kg/s]. Specify at most
++            one of ``mass`` and ``mass_flow``.
++
++        Raises
++        ------
++        ValueError
++            If both ``mass`` and ``mass_flow`` are supplied.
++
++        Notes
++        -----
++        ``SolidStream`` preserves the historical ``SolidPhase`` amount
++        attributes as flow-rate storage. After the phase update, ``mass`` and
++        ``moles`` therefore map to ``mass_flow`` [kg/s] and ``mole_flow``
++        [mol/s], respectively. When both ``vol`` and an existing ``vol_flow``
++        alias are present, ``vol_flow`` is refreshed from ``vol`` [m**3/s].
++        """
++        if mass is not None and mass_flow is not None:
++            raise ValueError("Specify either 'mass' or 'mass_flow', not both")
++
++        resolved_mass_flow = mass if mass_flow is None else mass_flow  # [kg/s]
++        super().updatePhase(
++            x_distrib=x_distrib,
++            distrib=distrib,
++            mass=resolved_mass_flow,
++            moments=moments,
++        )
++
++        self.mass_flow = self.mass  # [kg/s]
++        self.mole_flow = self.moles  # [mol/s]
++        if hasattr(self, 'vol_flow') and hasattr(self, 'vol'):
++            self.vol_flow = self.vol  # [m**3/s]
++
+ 
+ class VaporStream(VaporPhase):
+     def __init__(self, path_thermo=None, temp=298.15, pres=101325,

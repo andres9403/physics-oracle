@@ -1,0 +1,87 @@
+{
+  "issue": 20,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 131161,
+    "cached_input_tokens": 94208,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3260,
+    "reasoning_output_tokens": 1534
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,380p' PharmaPy/Drying_Model.py && rg -n \\\"mw|rho_liq|material_balance|get_drying_rate|idx_volatiles|mass_frac\\\" PharmaPy/Drying_Model.py PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'rg -n \"def getActivityCoeff|def AntoineEquation|p_vap|activity\" PharmaPy/Phases.py PharmaPy/Thermo.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '450,475p' PharmaPy/Phases.py && sed -n '735,750p' PharmaPy/Phases.py && sed -n '500,520p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i20_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The liquid saturation decreases at the rate of evaporated liquid volume per pore volume; convert each molar evaporation rate to mass rate with its molecular weight before dividing by liquid density and porosity.",
+      "equation_latex": "\\frac{dS}{dt}=-\\frac{\\sum_{i\\in V}M_iN_i}{\\rho_L\\varepsilon},\\qquad N_i=k_y a_V\\left(x_i\\frac{p_i^{\\mathrm{sat}}}{P}-y_i\\right)",
+      "symbols": "S is liquid saturation; t is time; V is the volatile species set; M_i is molecular weight in kg/mol; N_i is molar evaporation rate per cake volume in mol/(s m^3); rho_L is liquid mass density in kg/m^3; epsilon is porosity; k_y is the molar gas-side transfer coefficient; a_V is interfacial area per cake volume; x_i and y_i are liquid and gas mole fractions; p_i^sat is saturation vapor pressure; P is gas pressure.",
+      "assumptions": [
+        "Liquid density is constant in the constructed case, with all volatile pure-component densities set to 900 kg/m^3.",
+        "The model uses ideal activity coefficients; get_y_equilib calls getActivityCoeff with its default method, ideal.",
+        "The gas contains only the nonvolatile species, and the default rate limiter is unity, so volatile rates are nonnegative and unclipped.",
+        "The candidate\u2019s mass-fraction-to-mole-fraction conversion and g/mol-to-kg/mol conversion match the phase conventions in this setup."
+      ],
+      "code_under_test": "Calls Drying.get_drying_rate and Drying.material_balance; checks the returned saturation derivative against independently reconstructed molar rates converted to mass rates.",
+      "exercises_change": true,
+      "reasoning": "The physical balance requires evaporated mass, not molar rate, in a liquid volume balance. The expected value independently reconstructs the ideal Raoult-law driving force and applies the required molecular-weight conversion. It exercises the changed material-balance path and should detect omission of that conversion.",
+      "problems": [
+        "The expected-rate calculation assumes the database species order and the supplied liquid and gas arrays remain aligned with it.",
+        "It reconstructs the transfer-rate constitutive equation, so changes to activity-coefficient or transfer-rate conventions would require updating the oracle; this setup explicitly uses the model\u2019s ideal default."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, chapter on interphase mass transfer and species balances; Mujumdar, Handbook of Industrial Drying, section on drying-rate and moisture balances."
+    },
+    {
+      "file": "i20_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For constant liquid density, the liquid mass of volatile species i per cake volume is epsilon rho_L S w_i; its time derivative equals minus the evaporated mass rate M_i N_i.",
+      "equation_latex": "\\varepsilon\\rho_L\\frac{d(Sw_i)}{dt}=-M_iN_i,\\qquad i\\in V",
+      "symbols": "epsilon is porosity; rho_L is constant liquid mass density in kg/m^3; S is liquid saturation; w_i is liquid mass fraction of species i; t is time; M_i is molecular weight in kg/mol; N_i is molar evaporation rate per cake volume in mol/(s m^3).",
+      "assumptions": [
+        "The constructed case has fixed porosity and constant liquid density, so liquid mass per cake volume is epsilon rho_L S.",
+        "The liquid composition variables are mass fractions over the volatile liquid components.",
+        "The gas contains only nonvolatile species, activity coefficients are ideal, and the default limiter is unity.",
+        "Molecular weights from the database are interpreted in g/mol and converted to kg/mol for the mass-rate balance."
+      ],
+      "code_under_test": "Calls Drying.get_drying_rate and Drying.material_balance; combines the returned saturation and liquid-composition derivatives and compares the species mass balance with independently reconstructed molar rates.",
+      "exercises_change": true,
+      "reasoning": "Differentiating epsilon rho_L S w_i at constant epsilon and rho_L gives the candidate\u2019s left-hand side. The right-hand side is the independently calculated evaporated mass rate. The check exercises both returned liquid derivatives, and the law specifically detects a molar-versus-mass mismatch.",
+      "problems": [
+        "The test uses a constructed constant-density mixture; the stated differential balance would need an additional density-derivative term if density varied with the state.",
+        "As in candidate 1, it assumes database and state-array species ordering stays aligned."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, chapter on species mass balances; Mujumdar, Handbook of Industrial Drying, section on moisture balances."
+    },
+    {
+      "file": "i20_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "When all molecular weights are multiplied by a common factor while mass fractions, density, porosity, transfer coefficient, vapor pressures, and temperatures remain fixed, mole fractions and molar evaporation rates remain unchanged; evaporated mass rate and saturation rate therefore scale by that factor.",
+      "equation_latex": "\\left.\\frac{dS}{dt}\\right|_{M_i\\to\\lambda M_i}=\\lambda\\left.\\frac{dS}{dt}\\right|_{M_i}",
+      "symbols": "S is liquid saturation; t is time; M_i is molecular weight; lambda is a positive dimensionless common scaling factor.",
+      "assumptions": [
+        "All molecular weights are scaled together, so normalized mole fractions computed from fixed mass fractions are unchanged.",
+        "Liquid density, porosity, pressure, vapor pressures, and the molar transfer coefficient are held fixed as stipulated by the metamorphic input change.",
+        "The gas contains no volatile species and the default limiter is unity, so clipping does not alter the rate.",
+        "The physical saturation balance converts molar evaporation to mass evaporation using molecular weight."
+      ],
+      "code_under_test": "Builds two Drying cases with molecular weights scaled by 1 and 2, calls get_drying_rate and material_balance for each, then compares their saturation derivatives.",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic relation: uniform molecular-weight scaling preserves composition on a mole basis and therefore preserves molar transfer, while the corresponding evaporated mass scales linearly. The saturation derivative must scale with that mass rate. The current implementation\u2019s unweighted molar-rate sum would not satisfy the relation.",
+      "problems": [
+        "The relation is a controlled mathematical transformation of molecular weights, not a claim that a real mixture can change molecular weights while all other physical properties remain fixed.",
+        "The test assumes species ordering remains consistent between the database and the constructed phase arrays."
+      ],
+      "reference": "none confident"
+    }
+  ]
+}

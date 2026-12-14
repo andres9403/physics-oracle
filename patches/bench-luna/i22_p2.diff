@@ -1,0 +1,132 @@
+diff --git a/PharmaPy/Kinetics.py b/PharmaPy/Kinetics.py
+index d8843ab..e3f1924 100644
+--- a/PharmaPy/Kinetics.py
++++ b/PharmaPy/Kinetics.py
+@@ -282,7 +282,11 @@ class RxnKinetics:
+         for ind in range(self.num_rxns):
+             ref_stoich[ind] = stoich_matrix[ind, first_negative[ind]]
+ 
+-        self.normalized_stoich = stoich_matrix.T / abs(ref_stoich)
++        # Per-reaction coefficient of the first reactant. Rates are reported
++        # on this normalized extent basis; enthalpies remain per reaction as
++        # written.
++        self.stoich_ref = abs(ref_stoich)
++        self.normalized_stoich = stoich_matrix.T / self.stoich_ref
+         self.stoich_matrix = stoich_matrix
+ 
+         # ---------- Parameters
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index 6844b56..9e81fd0 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -725,7 +725,9 @@ class BatchReactor(_BaseReactor):
+         #source_term = -inner1d(deltah_rxn, rates) * vol * 1000  # vol in L
+         # TODO: Check if this is correct
+         # source_term = -np.inner(deltah_rxn, rates) * vol * 1000  # vol in L
+-        source_term = -(deltah_rxn * rates).sum(axis=1) * vol * 1000  # vol in L
++        rates_as_written = rates / self.Kinetics.stoich_ref
++        source_term = -(deltah_rxn * rates_as_written).sum(axis=1) * \
++            vol * 1000  # vol in L
+ 
+         if heat_prof:
+             if 'temp' in self.controls.keys():
+@@ -1091,7 +1093,9 @@ class CSTR(_BaseReactor):
+         # source_term = -inner1d(deltah_rxn, rates) * vol * 1000
+         # TODO: Check if this is correct
+         # source_term = -np.dot(deltah_rxn, rates) * vol * 1000  # vol in L
+-        source_term = -(deltah_rxn * rates).sum(axis=1) * vol * 1000  # vol in L
++        rates_as_written = rates / self.Kinetics.stoich_ref
++        source_term = -(deltah_rxn * rates_as_written).sum(axis=1) * \
++            vol * 1000  # vol in L
+ 
+         if heat_prof:
+             if self.isothermal:
+@@ -1631,7 +1635,8 @@ class PlugFlowReactor(_BaseReactor):
+         # [W/L]; the 1000 is the L -> m**3 conversion, matching the transient
+         # balance in energy_balances. Negative because an exothermic reaction
+         # carries deltah_rxn < 0 and releases heat.
+-        source_term = -np.dot(deltah_rxn, rates) * 1000  # [W/m**3]
++        rates_as_written = rates / self.Kinetics.stoich_ref
++        source_term = -np.dot(deltah_rxn, rates_as_written) * 1000  # [W/m**3]
+ 
+         if self.adiabatic:
+             heat_transfer = 0  # [W/m**3]
+@@ -1781,7 +1786,9 @@ class PlugFlowReactor(_BaseReactor):
+         # source_term = -inner1d(deltah_rxn, rate_i * 1000)  # W/m**3
+         # TODO: Check if this is correct
+         # source_term = -np.dot(deltah_rxn, rate_i * 1000)  # W/m**3
+-        source_term = -(deltah_rxn * rate_i * 1000).sum(axis=1)  # W/m**3
++        rates_as_written = rate_i / self.Kinetics.stoich_ref
++        source_term = -(deltah_rxn * rates_as_written * 1000).sum(
++            axis=1)  # W/m**3
+ 
+         temp_diff = np.diff(temp)
+         flow_term = -flow_in * temp_diff / vol_diff  # K/s
+diff --git a/tests/test_reactors_energy.py b/tests/test_reactors_energy.py
+index f520869..0d65e0f 100644
+--- a/tests/test_reactors_energy.py
++++ b/tests/test_reactors_energy.py
+@@ -62,6 +62,7 @@ def reactors(monkeypatch):
+ class _StubLiquid:
+     def __init__(self, heat_capacities):
+         self.heat_capacities = np.asarray(heat_capacities, dtype=float)
++        self.mole_conc = np.ones_like(self.heat_capacities)
+ 
+     def getCpPure(self, temp):
+         return None, self.heat_capacities
+@@ -71,12 +72,13 @@ class _StubLiquid:
+         return self.heat_capacities[None, :] * (temp[:, None] - temp_ref)
+ 
+     def getHeatOfRxn(self, stoich, temp, mask, dh_ref, tref):
+-        return np.zeros((1, 1))
++        return np.atleast_1d(dh_ref)
+ 
+ 
+ class _StubKinetics:
+     delta_hrxn = np.zeros(1)
+     stoich_matrix = np.zeros((1, 2))
++    stoich_ref = np.ones(1)
+     tref_hrxn = 298.15
+ 
+     def get_rxn_rates(self, conc, temp, overall_rates=False, delta_hrxn=None):
+@@ -87,6 +89,7 @@ def _configure_energy_balance_stubs(reactor):
+     liquid = _StubLiquid([100.0, 200.0])
+ 
+     reactor.mask_species = np.array([True, True])
++    reactor.conc_inert = 0.0
+     reactor.Liquid_1 = liquid
+     reactor.Inlet = liquid
+     reactor._Kinetics = _StubKinetics()
+@@ -127,3 +130,32 @@ def test_cstr_flow_term_keeps_holdup_composition_for_outflow(reactors):
+     _configure_energy_balance_stubs(reactor)
+ 
+     assert _flow_term(reactor) == pytest.approx(-10370000.0)
++
++
++@pytest.mark.parametrize(
++    "stoich, delta_hrxn",
++    [([-2.0, 1.0], [-100.0]), ([-1.0, 0.5], [-50.0])],
++)
++def test_batch_reaction_heat_uses_normalized_extent_basis(
++        reactors, stoich, delta_hrxn):
++    reactor = reactors.BatchReactor(isothermal=True)
++    _configure_energy_balance_stubs(reactor)
++
++    kinetics = _StubKinetics()
++    kinetics.stoich_matrix = np.array([stoich])
++    kinetics.stoich_ref = np.array([abs(stoich[0])])
++    kinetics.delta_hrxn = np.array(delta_hrxn)
++    kinetics.get_rxn_rates = lambda *args, **kwargs: np.array([[2.0]])
++    reactor._Kinetics = kinetics
++
++    heat_profile = reactor.energy_balances(
++        0.0,
++        np.array([1.0, 0.0]),
++        1.0,
++        298.15,
++        298.15,
++        {},
++        heat_prof=True,
++    )
++
++    assert heat_profile[0, 0] == pytest.approx(-100000.0)

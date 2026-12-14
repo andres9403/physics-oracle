@@ -1,0 +1,87 @@
+{
+  "issue": 81,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 100921,
+    "cached_input_tokens": 72064,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2459,
+    "reasoning_output_tokens": 869
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (material_balance|get_drying_rate|unit_model)|idx_volatiles|idx_supercrit|mass_eta|eta_fun|a_V|k_y|rho_liq\" PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc \"sed -n '175,242p' PharmaPy/Drying_Model.py && sed -n '254,408p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '1,145p' PharmaPy/Drying_Model.py && sed -n '408,462p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i81_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For each node, liquid mass loss equals the summed volatile drying rate; each volatile species balance closes, and normalized liquid mass fractions have derivatives summing to zero.",
+      "equation_latex": "\\varepsilon\\rho_l\\left(S\\frac{dx_i}{dt}+x_i\\frac{dS}{dt}\\right)=-\\dot m_i,\\qquad \\varepsilon\\rho_l\\frac{dS}{dt}=-\\sum_i\\dot m_i,\\qquad \\sum_i\\frac{dx_i}{dt}=0",
+      "symbols": "\\varepsilon is cake porosity; \\rho_l is liquid density; S is liquid saturation; x_i is liquid mass fraction of volatile i; \\dot m_i is its mass drying rate per cake volume; t is time.",
+      "assumptions": [
+        "Liquid density and porosity are constant during the evaluated RHS.",
+        "Liquid leaves only through evaporation; there is no drainage or reaction.",
+        "The volatile liquid mass fractions sum to one.",
+        "Drying rates are mass rates in kg/m^3/s."
+      ],
+      "code_under_test": "Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "material_balance computes dS/dt = -sum(dry_rate_i)/(rho_l*porosity), then computes each dx_i/dt from the species balance. Substitution gives the stated species closure. Summing the composition derivatives gives zero when the input liquid fractions sum to one. The expected balances are derived directly from conserved liquid and species masses, independently of the method's returned derivatives.",
+      "problems": [
+        "The check relies on liquid fractions summing to one, which its fixture satisfies.",
+        "The normalization residual is scaled by the largest composition derivative; it is a floating-point check, while the mass residuals are scaled by total volatile drying rate."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equation"
+    },
+    {
+      "file": "i81_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For each volatile, the molar drying rate is the gas-film coefficient times interfacial area times the nonnegative difference between equilibrium and bulk-gas mole fractions. Nonvolatile species have zero drying rate.",
+      "equation_latex": "N_i=k_y a_V\\max\\!\\left(0,\\frac{\\gamma_i x_i^{\\mathrm{mol}}p_i^{\\mathrm{sat}}(T_s)}{P}-y_i^{\\mathrm{mol}}\\right),\\qquad x_i^{\\mathrm{mol}}=\\frac{x_i/M_i}{\\sum_j x_j/M_j},\\qquad y_i^{\\mathrm{mol}}=\\frac{y_i/M_i}{\\sum_j y_j/M_j},\\qquad N_{\\mathrm{inert}}=0",
+      "symbols": "N_i is molar drying rate; k_y is the gas-film coefficient; a_V is interfacial area per volume; \\gamma_i is activity coefficient; x_i^{\\mathrm{mol}} and y_i^{\\mathrm{mol}} are liquid and gas mole fractions; M_i is molar mass; p_i^{\\mathrm{sat}} is saturation vapor pressure; P is gas pressure; T_s is condensed-phase temperature.",
+      "assumptions": [
+        "Ideal liquid behavior is used in this fixture (activity coefficients are set to one); the implementation supports its supplied activity coefficients.",
+        "The gas-film law is linear in the mole-fraction driving force.",
+        "Negative drying rates are clipped to zero.",
+        "Species at the inert index are not volatile."
+      ],
+      "code_under_test": "Drying.get_drying_rate and Drying.get_y_equilib",
+      "exercises_change": true,
+      "reasoning": "The code converts liquid and gas mass fractions to mole fractions, evaluates modified Raoult equilibrium pressure divided by total pressure, multiplies the driving force by k_y and a_V, clips negative rates, and initializes other species' rates to zero. The expected array reconstructs these quantities from the fixture's independent molecular weights, pressure table, and inputs rather than calling the implementation's conversion or equilibrium helpers.",
+      "problems": [
+        "The fixture provides Antoine pressures and activity coefficients through test doubles, so it checks the method's use of those properties rather than their underlying physical-property models.",
+        "The gas fixture includes an oversaturated volatile to exercise the zero-rate clipping."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, vapor-liquid equilibrium and mass-transfer rate equations"
+    },
+    {
+      "file": "i81_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "The saturation derivative should balance the total volatile mass evaporation rate: porosity times liquid density times saturation change equals negative mass loss per cake volume.",
+      "equation_latex": "\\varepsilon\\rho_l\\frac{dS}{dt}=-\\sum_{i\\in\\mathrm{vol}}N_i\\frac{M_i}{1000}",
+      "symbols": "\\varepsilon is cake porosity; \\rho_l is liquid density; S is saturation; N_i is molar drying rate; M_i is molar mass in g/mol, with division by 1000 converting to kg/mol; t is time.",
+      "assumptions": [
+        "Liquid density is constant for the evaluated state.",
+        "The only liquid sink is evaporation.",
+        "The limiting factor is one."
+      ],
+      "code_under_test": "Drying.unit_model, including its mass-rate conversion and call to Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The claimed mass balance is physically valid, and unit_model does convert molar drying rates to mass rates before material_balance. But the fixture's expected rate uses a fixed density of 800 kg/m^3 while unit_model recalculates density from its liquid composition. The model unconditionally sets x_liq[:, -2] to zero, and the remaining fixture compositions are unnormalized; combined with the supplied component densities, the computed self.rho_liq is not 800. Thus the expected saturation derivative does not match the density the code actually uses, even if its balance is correct.",
+      "problems": [
+        "The expected density of 800 kg/m^3 is not the density computed by unit_model for this fixture.",
+        "The fixture's two liquid mass fractions do not sum to one; unit_model also forces the first one to zero.",
+        "Consequently, this check can reject correct balance code due to a mismatched expected density."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species and total mass balances"
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "issue": 156,
+  "run": "pilot-opus",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 194171,
+    "cached_input_tokens": 151168,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3616,
+    "reasoning_output_tokens": 970
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g 'AGENTS.md' -g 'Phases.py' -g 'Streams.py' -g 'MixedPhases.py' -g 'ThermoModule.py' -g 'compound_database.json'\"",
+    "/bin/bash -lc \"rg -n 'class Slurry|def |mass_flow|mole_flow|moments|vol_flow|temp|enthal' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"rg -n 'class SolidPhase|def updatePhase|def __init__|def getDensity|def getMoments|def __set_amounts|mw_av|mass_frac|moments|distrib' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"cat tests/Flowsheet/data/compound_database.json; rg -n 'def getDensity|rho_solid|def frac_to_frac|mw_av|def getMolWeight|def getEnthalpy' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg -n 'class SolidStream|class LiquidStream|mass_flow|mole_flow|def update|def __init__|property' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '1,210p' PharmaPy/MixedPhases.py; sed -n '251,338p' PharmaPy/MixedPhases.py; sed -n '367,529p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '812,1139p' PharmaPy/Phases.py; sed -n '1,32p' PharmaPy/Phases.py; sed -n '225,244p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '1,138p' PharmaPy/ThermoModule.py; sed -n '195,251p' PharmaPy/ThermoModule.py; sed -n '284,327p' PharmaPy/ThermoModule.py; sed -n '401,444p' PharmaPy/ThermoModule.py; rg -n 'def trapezoidal_rule|def classify_phases|def getPropsPhase' PharmaPy\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Phases.py | sed -n '1010,1030p'; nl -ba PharmaPy/MixedPhases.py | sed -n '440,461p'; nl -ba PharmaPy/ThermoModule.py | sed -n '294,311p'\"",
+    "/bin/bash -lc \"sed -n '18,48p' PharmaPy/Phases.py; sed -n '105,126p' PharmaPy/Streams.py; sed -n '189,209p' PharmaPy/Streams.py; sed -n '1260,1280p' PharmaPy/Phases.py; sed -n '673,692p' PharmaPy/Commons.py\"",
+    "/bin/bash -lc \"sed -n '292,341p' PharmaPy/Phases.py; sed -n '224,249p' PharmaPy/Phases.py; sed -n '205,219p' PharmaPy/Streams.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i156_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Solid mass, volume, and total moles must describe the same amount at fixed composition under the implemented additive-volume model.",
+      "equation_latex": "m=m_{\\mathrm{new}},\\qquad V=m\\sum_i\\frac{w_i}{\\rho_i},\\qquad n=1000m\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "m: solid mass [kg]; V: solid material volume [m^3]; n: total amount [mol]; w_i: species mass fraction; rho_i: pure-solid density [kg/m^3]; M_i: molecular weight [g/mol]; 1000: grams per kilogram.",
+      "assumptions": [
+        "Composition remains fixed and mass fractions sum to one.",
+        "Solid constituent volumes are additive, as implemented by ThermoPhysicalManager.getDensityMix.",
+        "Volume means material volume rather than packed-bed volume including voids."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, SolidPhase.updatePhase(mass=...), SolidPhase.getDensity.",
+      "exercises_change": true,
+      "reasoning": "Species amounts independently give n_i = 1000 m w_i / M_i, and additive constituent volumes give the expected volume. Expectations use database constants and prescribed masses, without calling the implementation's conversion helpers. Both updates change the amount asymmetrically. The 1e-6 relative tolerance comfortably accommodates arithmetic roundoff while detecting stale moles.",
+      "problems": [
+        "Additive volumes are a model assumption; acceptable because this code explicitly implements it.",
+        "The five fractions depend on the fixture retaining its current species count and JSON order, which the database parser preserves.",
+        "No explicit finiteness check: max can ignore a NaN residual.",
+        "Covers mass-only updates, not every supported update path."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, Chapter 3, Processes and Process Variables."
+    },
+    {
+      "file": "i156_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Scaling a total-population number distribution at fixed sizes, composition, density, and shape factor scales solid volume, mass, and moles proportionally.",
+      "equation_latex": "f_k(L)=k f_0(L)\\ \\Longrightarrow\\ \\mu_{3,k}=k\\mu_{3,0},\\quad m_k=k m_0,\\quad n_k=1000k m_0\\sum_i\\frac{w_i}{M_i},\\qquad \\mu_3=\\int L^3f(L)\\,dL",
+      "symbols": "f: total-population number distribution per unit length; L: crystal size; mu_3: third moment [m^3] when length is expressed in metres; k: positive distribution multiplier; m: mass [kg]; n: amount [mol]; w_i: mass fraction; M_i: molecular weight [g/mol].",
+      "assumptions": [
+        "Distribution updates use the documented total-population number basis.",
+        "Grid, composition, density, and shape factor remain fixed.",
+        "Each update scales the original distribution, rather than the preceding updated distribution."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, getDistribution, getMoments, and updatePhase(distrib=...).",
+      "exercises_change": true,
+      "reasoning": "Construction with mass=0 retains the supplied number distribution, and updatePhase assigns subsequent number distributions directly. Moment linearity supplies an independent metamorphic expectation k times the baseline mass; this is not a repeat of the tested update formula. The independently calculated mole-to-mass ratio also checks absolute amount consistency. Fixed-grid linearity holds regardless of quadrature accuracy, so no continuum integration accuracy is demanded.",
+      "problems": [
+        "Using the reported baseline mass cannot detect a common multiplicative mass or moment-conversion error shared by construction and updates; the synchronization check remains meaningful.",
+        "The comment's 'number density' means number per size interval, not number per slurry volume.",
+        "No explicit finiteness checks after updates: max can ignore NaN residuals."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, treatment of particle-size-distribution moments; Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, Chapter 3."
+    },
+    {
+      "file": "i156_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A volume-normalized third moment determines the solid volume fraction and therefore the solid mass and molar flow rates.",
+      "equation_latex": "\\phi_s=k_v\\mu_3,\\qquad \\rho_s=\\left(\\sum_i\\frac{w_i}{\\rho_i}\\right)^{-1},\\qquad \\dot m_s=Q\\phi_s\\rho_s,\\qquad \\dot n_s=1000\\dot m_s\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "phi_s: solid volume fraction; k_v: volumetric shape factor; mu_3: third moment per slurry volume [m^3/m^3]; Q: slurry volumetric flow [m^3/s]; rho_s: solid mixture density [kg/m^3]; dot m_s: solid mass flow [kg/s]; dot n_s: solid molar flow [mol/s]; w_i: solid mass fraction; rho_i: constituent density [kg/m^3]; M_i: molecular weight [g/mol].",
+      "assumptions": [
+        "The supplied third moment is volume-normalized in SI units, as documented by the Phases setter.",
+        "Solid constituent volumes are additive.",
+        "The solid fraction is between zero and one; here it is 0.1.",
+        "Both phases begin at the enthalpy reference temperature."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py: SlurryStream.Phases setter and Slurry.getFractions; PharmaPy/Streams.py: SolidStream.__init__; PharmaPy/Phases.py: SolidPhase.updatePhase(moments=...).",
+      "exercises_change": true,
+      "reasoning": "The setter computes phase volume flows from Q and the shape-factor-adjusted third moment, then directly assigns Solid_1.mass_flow. The candidate independently derives both expected flows from fixture properties and prescribed inputs, exposing a construction-time mole_flow left stale by that assignment. All unit conversions agree with the documented setter contract. The energy solve starts at the common zero-enthalpy reference state, so the tolerance is appropriate.",
+      "problems": [
+        "The lower moments are not jointly realizable by a nonnegative size distribution: mu_2 squared exceeds mu_1 times mu_3. Only mu_3 enters this check, so the tested flow identities remain valid, but the fixture should use realizable moments.",
+        "Covers the moment-based attachment branch, not the separate distribution-based assignment branch.",
+        "No explicit finiteness check: max can ignore NaN mole-flow residuals."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, treatment of distribution moments and particle volume; Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, Chapter 3."
+    }
+  ]
+}

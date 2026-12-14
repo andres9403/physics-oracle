@@ -1,0 +1,39 @@
+{
+  "issue": 21,
+  "patch": "i21_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "0f89b71999",
+  "error": null,
+  "usage": {
+    "input_tokens": 280554,
+    "cached_input_tokens": 249728,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2348,
+    "reasoning_output_tokens": 825
+  },
+  "duration_s": 62.4,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"transfer_gas|dry_rate|ygas_dt|y_gas_init|Drying_Model\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '275,345p' PharmaPy/Drying_Model.py && sed -n '1,180p' tests/test_drying_model.py && sed -n '1,140p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"rg -n \\\"Vapor_1\\\\.mw|mw_volatiles|idx_volatiles|mass_frac.*dry_rate|transfer_gas\\\" PharmaPy tests\"",
+    "/bin/bash -lc \"sed -n '175,225p' PharmaPy/Drying_Model.py && sed -n '410,455p' PharmaPy/Drying_Model.py && rg -n \\\"Vapor_1\\\" PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short'"
+  ],
+  "summary": "The gas balance added molar drying rates directly to mass fraction derivatives. It now converts each species\u2019 rate to a mass rate using its molecular weight before dividing by gas density. The regression test checks the resulting gas derivative, including the saturation correction.\n\nFocused test passed: `1 passed` with `./.python -m pytest tests/test_drying_model.py -q`."
+}

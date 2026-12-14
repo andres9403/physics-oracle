@@ -1,0 +1,84 @@
+{
+  "issue": 80,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 82258,
+    "cached_input_tokens": 62976,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3987,
+    "reasoning_output_tokens": 2293
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,430p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc \"sed -n '430,740p' PharmaPy/DynamicExtraction.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i80_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A state\u2019s IDA flag is 1 exactly when its time derivative contributes to a residual. Here, the independent light-phase fractions and internal energy are differential; the dependent light fraction, all heavy fractions, and temperature are algebraic, with this pattern repeated per stage.",
+      "equation_latex": "a_k = 1 \\iff \\exists r:\\frac{\\partial F_r}{\\partial \\dot z_k}\\ne 0;\\qquad (a_{x_1},\\ldots,a_{x_{n_c}},a_y,a_u,a_T)=(\\underbrace{1,\\ldots,1}_{n_c-1},0,\\underbrace{0,\\ldots,0}_{n_c},1,0)",
+      "symbols": "a_k is the IDA differential/algebraic flag for state z_k (1 differential, 0 algebraic); F_r is a residual component; z_k is a state and dot(z_k) its time derivative; n_c is the component count. The flags are ordered stage by stage as x_i, y_i, u_int, temp.",
+      "assumptions": [
+        "The stage state vector and residual blocks use matching stage-major ordering, as the candidate constructs them.",
+        "The final light mole fraction is closed by sum(x_i)=1, so its residual does not depend on its derivative.",
+        "The energy rate residual depends on the internal-energy derivative; the equilibrium and temperature closure residuals do not depend on state derivatives.",
+        "The unit derivative perturbation detects the derivative dependence because the model residual is additive and linear in the supplied derivatives."
+      ],
+      "code_under_test": "DynamicExtractor.nomenclature, get_alg_map, and unit_model in PharmaPy/DynamicExtraction.py.",
+      "exercises_change": true,
+      "reasoning": "The independent expected pattern matches material_balances, which subtracts x_i derivatives and then replaces the last component residual with the normalization equation, and energy_balances, which subtracts the u_int derivative. The candidate also checks observed derivative sensitivity in unit_model against that expected pattern, so it exercises both residual behavior and alg_map layout.",
+      "problems": [
+        "The finite-difference sensitivity check relies on the chosen unit perturbation and 1e-12 threshold; the derivative terms are exactly additive here, so this is a reasonable check for this model."
+      ],
+      "reference": "Brenan, Campbell & Petzold, Numerical Solution of Initial-Value Problems in Differential-Algebraic Equations (SIAM, 1996), DAE and differential/algebraic variable classification."
+    },
+    {
+      "file": "i80_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Summing the stage energy balances cancels the internal interstage enthalpy flows. The total internal-energy accumulation equals inlet enthalpy flow minus outlet enthalpy flow, using each inlet\u2019s temperature and the model\u2019s countercurrent outlet locations.",
+      "equation_latex": "\\sum_{j=1}^{N}\\frac{dU_j}{dt}=Lh(x_L^{\\mathrm{in}},T_L^{\\mathrm{in}})+Vh(y_H^{\\mathrm{in}},T_H^{\\mathrm{in}})-Lh(x_N,T_N)-Vh(y_1,T_1)",
+      "symbols": "U_j is stage-j internal energy [J]; L and V are the constant light- and heavy-phase molar flows [mol/s]; h(z,T) is molar enthalpy [J/mol] at composition z and temperature T; x_L^in and y_H^in are light- and heavy-inlet mole fractions; x_N,T_N and y_1,T_1 are the light outlet at the last stage and heavy outlet at the first stage; N is the stage count.",
+      "assumptions": [
+        "The model uses constant phase flows and countercurrent stage ordering.",
+        "Energy transfer is represented by convective enthalpy flows, with no additional heat or work terms in these balances.",
+        "The stub enthalpy callback is used consistently for both the independently calculated boundary flows and the model\u2019s internal flows.",
+        "The inlet temperature is paired with its physical phase role, including when feed is the heavy phase."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays, unit_model, and energy_balances in PharmaPy/DynamicExtraction.py.",
+      "exercises_change": true,
+      "reasoning": "The expected value is computed from the four boundary enthalpy flows, independently of the stage accumulation sum. Summing the implementation\u2019s stage equations telescopes internal flows; the check exercises inlet role and temperature augmentation as well as energy_balances. With the snapshot\u2019s current feed/solvent temperature indexing, the heavy-feed configuration can expose an inlet-temperature mismatch.",
+      "problems": [
+        "The conservation check is evaluated at arbitrary stage states rather than only at an algebraic solution; that is valid for the implemented instantaneous energy-rate balance, whose interstage terms still telescope.",
+        "The stub enthalpy assumes the same liquid enthalpy model for both phases, matching the code\u2019s use of Liquid_1 for both."
+      ],
+      "reference": "Felder, Rousseau & Bullard, Elementary Principles of Chemical Processes, chapter on energy balances."
+    },
+    {
+      "file": "i80_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Renaming the two inlet streams while preserving which physical stream supplies the light and heavy phases must leave the DAE residual unchanged; the stream names are labels, while the phase roles and inlet states determine the balances.",
+      "equation_latex": "F(z,\\dot z;\\,L,x_L,T_L,\\,V,y_H,T_H)=F(z,\\dot z;\\,L,x_L,T_L,\\,V,y_H,T_H)\\quad\\text{under a feed/solvent relabeling that preserves the phase assignments}",
+      "symbols": "F is the full DynamicExtractor residual; z and dot(z) are stage states and derivatives; L,x_L,T_L are the light inlet flow, composition, and temperature; V,y_H,T_H are the heavy inlet flow, composition, and temperature. A relabeling changes the keys used for those streams but preserves their physical phase roles and states.",
+      "assumptions": [
+        "The inlet names feed and solvent have no physical significance once target_states maps them to light and heavy roles.",
+        "All stage states, model parameters, and phase-role inlet values are held fixed between the two evaluations.",
+        "The same enthalpy and distribution-coefficient callbacks are used in both evaluations."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays and unit_model in PharmaPy/DynamicExtraction.py.",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic comparison: both evaluations use the same states and physical inlet roles, but assign those roles to different stream keys. A role-preserving relabel should not affect any balance. In the snapshot, get_augmented_arrays chooses inlet temperatures by the literal feed/solvent keys, so the temperature assigned to each phase can change under this transformation and alter energy residuals.",
+      "problems": [
+        "The equation\u2019s two sides look identical because the transformation is described in prose; the executable setup does implement the distinct key assignments and preserves the physical role values.",
+        "The comparison uses a relative scale per residual column with a 1e-12 floor; very small residual columns may receive more sensitivity to roundoff than larger columns."
+      ],
+      "reference": "none confident"
+    }
+  ]
+}

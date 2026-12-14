@@ -1,0 +1,53 @@
+{
+  "patch": "i58_p3",
+  "issue": 58,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.13117410000000002,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 11145,
+    "cache_read_input_tokens": 35597,
+    "output_tokens": 1726,
+    "output_tokens_details": {
+      "thinking_tokens": 222
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11145,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 912,
+        "cache_read_input_tokens": 13209,
+        "cache_creation_input_tokens": 2222,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2222
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 20.278,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "The patch fixes the issue. I recommend approving it.\n\n**Does it fix the cause?** Yes. `global_material_bce` (`PharmaPy/Distillation.py:263-277`) computes `x_bot` and `x_dist` as component balances divided by flow rates, so they are dimensionless mole fractions (labelled `[-]`). Before the patch they reached `LiquidStream` as `mole_conc`. `LiquidPhase.__init__` takes that branch (`Phases.py:193`), stores the fractions as mol/L concentrations, and then gets mole fractions, mass fractions and mass concentrations from that wrong value. The patch now passes `mole_frac=`, which uses the `Phases.py:159` branch. That branch derives concentration from the fractions and the mixture density (`frac_to_conc`), which is the correct basis. `LiquidStream` accepts `mole_frac` and passes it straight through (`Streams.py:108-120`). `mole_flow` stays as it was, so the outlet molar flows and the overall balance are unchanged.\n\n**Is it general?** Yes. Both steady-state outlet constructions were the only places with this problem. `DynamicDistillation` already builds its outlets with `mole_frac=` (`Distillation.py:1430-1437`), so the two column classes now match. No other `mole_conc=` calls are left in the file.\n\n**Does it keep other behaviour?** Yes. `self.result`, which outlet is aliased to `Outlet` (the bottoms), the temperatures (top and bottom plate) and the flows are all unchanged.\n\n**Is the test meaningful?** Yes. It stubs `LiquidStream` and checks the exact keyword arguments for both outlets, so it would have failed on the old `mole_conc` code. It also checks the temperature and flow mapping and the `Outlet` alias. It doesn't check the physical stream end to end, for example that `stream.mole_frac` sums to 1 or that `mole_conc` is near 55 mol/L for water. That kind of test would need thermo data. For a fix that only changes which keyword is passed, checking the keyword is enough.\n\n**Minor note, not blocking:** both outlet streams use `LiquidStream`'s default `pres=101325` instead of the column's `self.pres`. This was already the case before the patch and is outside the issue's scope. It could go in a separate issue.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

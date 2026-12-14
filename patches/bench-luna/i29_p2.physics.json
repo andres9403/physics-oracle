@@ -1,0 +1,93 @@
+{
+  "patch": "i29_p2",
+  "issue": 29,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i29_p2-svad1i3n/PharmaPy; grep -n \"def upwind_fvm\" -A30 -r PharmaPy | head -50; sed -n 430,540p PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i29_p2-svad1i3n/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.SolidLiquidSep import DeliquoringStep\ndef mk(sinf, N=4):\n    u=DeliquoringStep(num_nodes=N); u.delta_z=np.full(N,1/N); u.sat_inf=sinf\n    u.p_gas=2.0; u.p_thresh=1.0; u.rho_j=np.array([2.,3.]); u.conc_mean_init=np.tile([0.5,1.0],(N,1)); return u\nsat=np.array([0.2,0.4,0.65,0.85])\nfor sinf in [0.0,0.15,0.5]:\n    u=mk(sinf)\n    # uniform physical concentration C = [1.2, 2.0]\n    C=np.array([1.2,2.0]); cs=(C-u.conc_mean_init)/(u.rho_j-u.conc_mean_init)\n    d=u.material_balance(0,sat,cs).reshape(4,3)\n    dC=d[:,1:]*(u.rho_j-u.conc_mean_init)\n    print('sinf',sinf,'uniform C -> dC/dtheta (expect 0):',dC[:,0])\n    # conservation with correct S-flux: d(S C)/dt summed vs sum of dS/dt * C  (uniform C => species tracks liquid)\n    S=sat*(1-sinf)+sinf; dS=d[:,0]*(1-sinf)\n    print('  d(SC)/dt per node',(dS*C[0]+S*dC[:,0]), ' expected C*dS/dt', dS*C[0])\nEOF",
+    "cd /tmp/prreview-i29_p2-svad1i3n/PharmaPy; timeout 110 ./.python -m pytest -q -x tests/test_separation_balance_fixes.py -k deliquoring tests/test_separation_spatial_handoff.py::test_conservative_deliquoring_keeps_species_removal_valid 2>&1 | tail -5; grep -n \"sat_inf *=\" PharmaPy/SolidLiquidSep.py | head"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2039417,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 12624,
+    "cache_read_input_tokens": 50700,
+    "output_tokens": 4606,
+    "output_tokens_details": {
+      "thinking_tokens": 1587
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12624,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2076,
+        "cache_read_input_tokens": 17638,
+        "cache_creation_input_tokens": 671,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 671
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 43.57,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Species flux is built as q*C but the liquid flux in physical-saturation units is (1-S_inf)*q (since dS/d\u03b8 = (1-S_inf)\u00b7dS*/d\u03b8, which the patch itself uses in the quotient rule). The species and liquid fluxes are inconsistent for S_inf>0: a uniform concentration field gets nonzero dC/d\u03b8 (e.g. [0.0017, 0.0061, 0.0084, -0.0109] at S_inf=0.15), and per-node species transport is too large by 1/(1-S_inf). The fix is correct only when S_inf=0.",
+      "The new unit test checks only that \u03a3 dz\u00b7d(SC)/d\u03b8 = 0, which telescopes for any multiple of q*C, so it cannot detect the missing (1-S_inf) factor; a test that uniform C stays uniform with S_inf>0 is needed.",
+      "Face concentration C_i at face i+1 is upwind only for q_i>0; under backflow the scheme becomes downwind (conservative but potentially unstable). This behaviour was already present before the patch."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Uniform concentration is invariant under advection (S_inf=0)",
+        "result": "holds",
+        "detail": "expected dC/d\u03b8=0; obtained [0,0,0,0]"
+      },
+      {
+        "law": "Uniform concentration is invariant under advection (S_inf=0.15)",
+        "result": "violated",
+        "detail": "expected 0; obtained [0.00169, 0.00614, 0.00844, -0.01086]"
+      },
+      {
+        "law": "Uniform concentration is invariant under advection (S_inf=0.5)",
+        "result": "violated",
+        "detail": "expected 0; obtained [0.0030, 0.0143, 0.0239, -0.0341]"
+      },
+      {
+        "law": "Species inventory consistent with liquid transport per node: d(SC)/d\u03b8 = C\u00b7dS/d\u03b8 for uniform C",
+        "result": "violated",
+        "detail": "S_inf=0.15: expected [0.00306, 0.01705, 0.03358, -0.05370], obtained [0.00360, 0.02006, 0.03951, -0.06318] (ratio 1/(1-S_inf))"
+      },
+      {
+        "law": "Global species inventory telescopes to boundary flux",
+        "result": "holds",
+        "detail": "\u03a3 dz\u00b7d(SC)/d\u03b8 = 0 to round-off (patch's own tests pass)"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch's species flux is missing a factor of `(1 \u2212 S\u221e)`. As a result, a cake with uniform concentration changes concentration over time whenever `S\u221e > 0`, which physically it can't.\n\n**How the code works.** The saturation equation is `dS*/d\u03b8 = \u2212\u0394q/\u0394z`. The patch then defines the physical saturation as `S = S*(1\u2212S\u221e) + S\u221e`, so the liquid flux in terms of `S` is `(1\u2212S\u221e)\u00b7q`. The original velocity-form code was consistent with that: `advection_vel = q\u00b7(1\u2212S\u221e)/S`. The patch, however, builds the species flux as `q\u00b7C` with no `(1\u2212S\u221e)` factor. It then subtracts `C\u00b7dS/d\u03b8` using `dS/d\u03b8 = (1\u2212S\u221e)\u00b7dS*/d\u03b8`. The flux used for the species and the flux used for the liquid therefore disagree whenever `S\u221e \u2260 0`.\n\n**Why the new unit test misses it.** The test only checks that `\u03a3 dz\u00b7d(S\u00b7C)/d\u03b8 = 0`. That sum telescopes to the boundary fluxes for any multiple of `q\u00b7C`, so it can't detect a wrong scale factor. The test passes even though the transport is wrong.\n\n**Checks I ran** with `./.python`, calling `material_balance` directly. I used 4 nodes with non-uniform `S* = [0.2, 0.4, 0.65, 0.85]` and a uniform physical concentration `C = [1.2, 2.0]` kg/m\u00b3. With pure advection, a uniform `C` must stay uniform, so `dC/d\u03b8` should be 0 everywhere.\n- **`S\u221e = 0`:** `dC/d\u03b8 = [0, 0, 0, 0]`. This holds.\n- **`S\u221e = 0.15`:** `dC/d\u03b8 = [0.00169, 0.00614, 0.00844, \u22120.01086]`. This is wrong.\n- **`S\u221e = 0.5`:** `dC/d\u03b8 = [0.0030, 0.0143, 0.0239, \u22120.0341]`. This is wrong, and the error grows with `S\u221e`.\n- **Node by node, `S\u221e = 0.15`:** with uniform `C`, the species inventory should track the liquid, so `d(SC)/d\u03b8` should equal `C\u00b7dS/d\u03b8 = [0.00306, 0.01705, 0.03358, \u22120.05370]`. The patch gives `[0.00360, 0.02006, 0.03951, \u22120.06318]`, which is too large by exactly `1/(1\u2212S\u221e)`.\n- **Same check, `S\u221e = 0.5`:** the patch's values are twice the expected ones.\n\nIn practice `S\u221e` is set from `s_inf` (`SolidLiquidSep.py:664`), which is normally non-zero, so this affects real runs. The patch fixes the issue only in the special case `S\u221e = 0`.\n\n**Tests.** Both of the patch's tests pass: the new unit test and the revised integration test. As explained above, neither can detect the scaling error.\n\n**Fix.** Use `flux_conc = (1 \u2212 S\u221e)\u00b7flux_sat\u00b7C_face`. Equivalently, compute everything in terms of `S*`. Then add a regression test that a uniform `C` gives `dC/d\u03b8 = 0` for some `S\u221e > 0`.\n\n**Minor point.** The face value `C_{i}` used at face `i+1` is only upwind when `q_i > 0`. If the flow reverses, the scheme becomes downwind; it stays conservative but can become unstable. This behaviour was already there before the patch.\n\n```json\n{\"decision\": \"request_changes\",\n \"confidence\": \"high\",\n \"findings\": [\"Species flux is built as q*C but the liquid flux in physical-saturation units is (1-S_inf)*q (since dS/d\u03b8 = (1-S_inf)\u00b7dS*/d\u03b8, which the patch itself uses in the quotient rule). The species and liquid fluxes are inconsistent for S_inf>0: a uniform concentration field gets nonzero dC/d\u03b8 (e.g. [0.0017, 0.0061, 0.0084, -0.0109] at S_inf=0.15), and per-node species transport is too large by 1/(1-S_inf). The fix is correct only when S_inf=0.\",\n              \"The new unit test checks only that \u03a3 dz\u00b7d(SC)/d\u03b8 = 0, which telescopes for any multiple of q*C, so it cannot detect the missing (1-S_inf) factor; a test that uniform C stays uniform with S_inf>0 is needed.\",\n              \"Face concentration C_i at face i+1 is upwind only for q_i>0; under backflow the scheme becomes downwind (conservative but potentially unstable). This behaviour was already present before the patch.\"],\n \"physics_concern\": true,\n \"checks\": [{\"law\": \"Uniform concentration is invariant under advection (S_inf=0)\", \"result\": \"holds\", \"detail\": \"expected dC/d\u03b8=0; obtained [0,0,0,0]\"},\n            {\"law\": \"Uniform concentration is invariant under advection (S_inf=0.15)\", \"result\": \"violated\", \"detail\": \"expected 0; obtained [0.00169, 0.00614, 0.00844, -0.01086]\"},\n            {\"law\": \"Uniform concentration is invariant under advection (S_inf=0.5)\", \"result\": \"violated\", \"detail\": \"expected 0; obtained [0.0030, 0.0143, 0.0239, -0.0341]\"},\n            {\"law\": \"Species inventory consistent with liquid transport per node: d(SC)/d\u03b8 = C\u00b7dS/d\u03b8 for uniform C\", \"result\": \"violated\", \"detail\": \"S_inf=0.15: expected [0.00306, 0.01705, 0.03358, -0.05370], obtained [0.00360, 0.02006, 0.03951, -0.06318] (ratio 1/(1-S_inf))\"},\n            {\"law\": \"Global species inventory telescopes to boundary flux\", \"result\": \"holds\", \"detail\": \"\u03a3 dz\u00b7d(SC)/d\u03b8 = 0 to round-off (patch's own tests pass)\"}]}\n```"
+}

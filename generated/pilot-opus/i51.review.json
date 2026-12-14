@@ -1,0 +1,89 @@
+{
+  "issue": 51,
+  "run": "pilot-opus",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 94278,
+    "cached_input_tokens": 64128,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2401,
+    "reasoning_output_tokens": 630
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g 'AGENTS.md' -g 'Phases.py' -g '*Thermo*' -g 'compound_database.json' -g '*Commons*'\"",
+    "/bin/bash -lc \"rg -n 'def getDensity|def getMoments|rho_solid|class ThermoPhysicalManager|def __init__' PharmaPy/ThermoModule.py PharmaPy/Phases.py; cat tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc \"sed -n '1,150p' PharmaPy/Phases.py; sed -n '790,1100p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n 'SolidPhase|number/um|#/um|moments|kv|shape factor' tests/Phases* tests/Flowsheet PharmaPy/Phases.py README* docs -g '*.py' -g '*.rst' -g '*.md'\"",
+    "/bin/bash -lc \"sed -n '1,180p' PharmaPy/ThermoModule.py; sed -n '270,350p' PharmaPy/ThermoModule.py; rg -n -A 35 -B 4 'def trapezoidal_rule' PharmaPy/Commons.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i51_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Crystal volume is the shape factor times the third number-distribution moment; crystal mass is density times volume.",
+      "equation_latex": "V_s=k_v\\mu_3,\\qquad m_s=\\rho_s V_s,\\qquad \\mu_3=10^{-18}\\int L^3n(L)\\,dL",
+      "symbols": "V_s: solid material volume in m\u00b3; m_s: solid mass in kg; k_v: dimensionless volumetric shape factor; rho_s: solid density in kg/m\u00b3; L: size in \u00b5m; n(L): total number distribution in particles/\u00b5m; mu_3: third moment converted to m\u00b3.",
+      "assumptions": [
+        "The distribution describes total particle numbers rather than number concentration per suspension volume.",
+        "Particles have a constant volumetric shape factor and uniform solid density.",
+        "The nearly pure-A composition has density equal to the database value within round-off."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, updatePhase, getMoments, getDensity; PharmaPy/Commons.py: trapezoidal_rule.",
+      "exercises_change": true,
+      "reasoning": "The physical inventory relation is valid, and the density reference is independent. However, the executable expectation manually duplicates getMoments' composite trapezoidal quadrature and unit conversion. Physics does not require this quadrature for the sampled Gaussian. Agreement to 1e-6 therefore enforces an implementation convention and could reject a legitimate change in numerical integration.",
+      "problems": [
+        "The expected moment depends on precisely the quadrature convention prohibited by the rubric.",
+        "The tolerance accounts for round-off but provides no allowance for quadrature error or a different valid integration method.",
+        "The SolidPhase docstring describes concentration units, whereas this check requires the total-number interpretation used by the mass=0 inventory path."
+      ],
+      "reference": "A. D. Randolph and M. A. Larson, Theory of Particulate Processes, 2nd edition."
+    },
+    {
+      "file": "i51_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Identical current particle inventories and material properties imply identical solid mass and volume, independently of initialization history.",
+      "equation_latex": "n_A(L)=n_B(L),\\ k_{v,A}=k_{v,B},\\ \\rho_A=\\rho_B\\quad\\Longrightarrow\\quad V_A=V_B,\\ m_A=m_B",
+      "symbols": "A and B: directly constructed and subsequently updated phases; n(L): total particle number distribution; k_v: volumetric shape factor; rho: solid density; V: solid material volume; m: solid mass.",
+      "assumptions": [
+        "Both phases have identical size grids, composition, temperature, pressure, and shape factor.",
+        "Default mass=0 makes construction derive inventory from the supplied distribution without normalization.",
+        "The update replaces the current distribution rather than adding particles."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, getDistribution, updatePhase, getMoments, getDensity.",
+      "exercises_change": true,
+      "reasoning": "Inspection confirms that mass=0 leaves d1 unchanged during direct construction, while updatePhase also stores d1 directly. Thus both paths represent the same physical inventory. Equality is an independent metamorphic requirement between distinct entry points, not a comparison of an output with its own recomputation. Shared moment discretization cancels, making 1e-6 appropriate.",
+      "problems": [
+        "A shared error in both entry points, such as both omitting kv, could pass; this limits coverage without making the comparison vacuous.",
+        "The statement requires fixed shape factor and density as well as the current CSD; the fixture supplies these conditions.",
+        "Nonzero constructor mass would invoke distribution normalization and require a different argument."
+      ],
+      "reference": "A. D. Randolph and M. A. Larson, Theory of Particulate Processes, 2nd edition; particle-distribution moments and solids inventory."
+    },
+    {
+      "file": "i51_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For fixed particle number distribution and density, solid volume and mass scale linearly with volumetric shape factor.",
+      "equation_latex": "\\frac{V_a}{V_b}=\\frac{m_a}{m_b}=\\frac{k_{v,a}}{k_{v,b}}",
+      "symbols": "V_a and V_b: solid material volumes; m_a and m_b: solid masses; k_{v,a} and k_{v,b}: volumetric shape factors of two phases with identical number distributions and density.",
+      "assumptions": [
+        "The characteristic size coordinate remains fixed when shape factor changes.",
+        "Both phases have identical absolute number distributions and solid density.",
+        "The common third moment and both shape factors are positive."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, getDistribution, updatePhase, getMoments, getDensity.",
+      "exercises_change": true,
+      "reasoning": "Particle volume is kv times size cubed. Holding the number distribution and density fixed therefore gives the prescribed ratio independently of any moment quadrature. The expected ratio comes solely from input shape factors. Default mass=0 preserves the common input distribution, and both objects execute the affected update branch.",
+      "problems": [
+        "A common multiplicative error in moments or density cancels, so this checks shape-factor scaling rather than absolute inventory.",
+        "The ratio would be undefined for an empty distribution; the supplied positive distributions avoid this.",
+        "Fixed number inventory is essential: the relation would not apply to distributions renormalized to fixed mass."
+      ],
+      "reference": "A. D. Randolph and M. A. Larson, Theory of Particulate Processes, 2nd edition."
+    }
+  ]
+}

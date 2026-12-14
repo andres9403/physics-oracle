@@ -1,0 +1,48 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index abec161..4587873 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -727,7 +727,8 @@ class VaporPhase(ThermoPhysicalManager):
+ 
+         # Collect terms
+         if total_h:
+-            hVap = hSens + np.dot(deltaVap, mole_frac)
++            fraction = mass_frac if basis == 'mass' else mole_frac
++            hVap = hSens + np.dot(deltaVap, fraction)
+ 
+         else:
+             hVap = hSens + deltaVap
+diff --git a/tests/test_vapor_phase.py b/tests/test_vapor_phase.py
+new file mode 100644
+index 0000000..16868b3
+--- /dev/null
++++ b/tests/test_vapor_phase.py
+@@ -0,0 +1,28 @@
++from pathlib import Path
++
++import numpy as np
++
++from PharmaPy.Phases import VaporPhase
++
++
++def test_mass_and_mole_basis_vapor_enthalpy_are_consistent():
++    thermo_path = (
++        Path(__file__).parent
++        / "integration"
++        / "data"
++        / "pfr_test_pure_comp.json"
++    )
++    # A and C have substantially different molecular weights (105.52 and
++    # 204.69 g/mol), so mole and mass fractions produce different averages.
++    mole_frac = np.array([0.5, 0.0, 0.5, 0.0])
++    vapor = VaporPhase(thermo_path, mass=1, mole_frac=mole_frac)
++
++    enthalpy_mass = vapor.getEnthalpy(temp=350, basis="mass")
++    enthalpy_mole = vapor.getEnthalpy(temp=350, basis="mole")
++
++    # The same mixture enthalpy must agree after converting J/mol to J/kg.
++    np.testing.assert_allclose(
++        enthalpy_mass,
++        enthalpy_mole * 1000 / vapor.mw_av,
++        rtol=1e-12,
++    )

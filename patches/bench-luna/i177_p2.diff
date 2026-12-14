@@ -1,0 +1,100 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index c287488..ab76f75 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -872,7 +872,7 @@ class VaporPhase(ThermoPhysicalManager):
+                 if total_h:
+                     hSens = sensSuper + sensSub
+                 else:
+-                    hSens = np.concatenate((sensSuper, sensSub))[ind_sort]
++                    hSens = np.concatenate((sensSuper, sensSub), axis=1)[:, ind_sort]
+ 
+             else:
+                 hSens = sensSuper
+diff --git a/tests/test_phases_vapor_enthalpy_supercritical.py b/tests/test_phases_vapor_enthalpy_supercritical.py
+new file mode 100644
+index 0000000..acd5c71
+--- /dev/null
++++ b/tests/test_phases_vapor_enthalpy_supercritical.py
+@@ -0,0 +1,81 @@
++"""Per-species vapor enthalpy ordering across the critical-temperature split."""
++
++import json
++
++import numpy as np
++import pytest
++
++from PharmaPy.Phases import VaporPhase
++
++
++THERMO = {
++    "light": {
++        "mw": 18.0, "t_crit": 650.0, "rho_liq": 1000.0,
++        "cp_liq": [75.0], "cp_vapor": [35.0],
++        "p_vap": [8.0, 1500.0, -40.0],
++        "delta_hvap": 40000.0, "tref_hvap": 350.0,
++    },
++    "heavy": {
++        "mw": 100.0, "t_crit": 700.0, "rho_liq": 900.0,
++        "cp_liq": [150.0], "cp_vapor": [80.0],
++        "p_vap": [8.0, 1800.0, -40.0],
++        "delta_hvap": 60000.0, "tref_hvap": 350.0,
++    },
++    "medium": {
++        "mw": 46.0, "t_crit": 720.0, "rho_liq": 850.0,
++        "cp_liq": [110.0], "cp_vapor": [60.0],
++        "p_vap": [8.0, 1650.0, -40.0],
++        "delta_hvap": 50000.0, "tref_hvap": 350.0,
++    },
++}
++
++
++def _expected_species_enthalpy(thermo, temp, temp_ref=298.15):
++    """Calculate each species independently from its tabulated properties."""
++    result = []
++    for properties in thermo.values():
++        supercritical = temp > properties["t_crit"]
++        cp = properties["cp_vapor"][0] if supercritical else properties["cp_liq"][0]
++        sensible = cp * (temp - temp_ref)
++
++        if supercritical:
++            latent = 0.0
++        else:
++            reduced = ((properties["t_crit"] - temp)
++                       / (properties["t_crit"] - properties["tref_hvap"]))
++            latent = properties["delta_hvap"] * reduced**0.38
++
++        result.append(sensible + latent)
++
++    return np.asarray(result)
++
++
++@pytest.mark.parametrize("num_species", [2, 3])
++@pytest.mark.parametrize("basis", ["mole", "mass"])
++def test_per_species_enthalpy_preserves_order_across_critical_split(
++        tmp_path, num_species, basis):
++    """Both equal and unequal split widths return one value per species."""
++    thermo = dict(list(THERMO.items())[:num_species])
++    path = tmp_path / f"thermo_{num_species}_species.json"
++    path.write_text(json.dumps(thermo))
++    mole_frac = np.full(num_species, 1.0 / num_species)
++    phase = VaporPhase(str(path), temp=350.0, moles=1.0,
++                       mole_frac=mole_frac, check_input=False)
++    temp = 660.0
++
++    expected_mole = _expected_species_enthalpy(thermo, temp)
++    if basis == "mole":
++        expected = expected_mole
++        weights = mole_frac
++    else:
++        molecular_weights = np.array([item["mw"] for item in thermo.values()])
++        expected = expected_mole * 1000.0 / molecular_weights
++        weights = mole_frac * molecular_weights / np.dot(mole_frac, molecular_weights)
++
++    actual = phase.getEnthalpy(temp=temp, total_h=False, basis=basis)
++    assert actual.shape == (1, num_species)
++    np.testing.assert_allclose(actual[0], expected, rtol=1e-12)
++
++    # The total enthalpy path sums the two independently weighted subsets.
++    assert phase.getEnthalpy(temp=temp, total_h=True, basis=basis) == pytest.approx(
++        np.dot(expected, weights), rel=1e-12)

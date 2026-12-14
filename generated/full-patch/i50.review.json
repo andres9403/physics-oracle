@@ -1,0 +1,86 @@
+{
+  "issue": 50,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 142677,
+    "cached_input_tokens": 126208,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3025,
+    "reasoning_output_tokens": 1453
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '820,1040p' PharmaPy/Phases.py && rg -n 'compound_database|rho_solid|\\\"A\\\"|\\\"B\\\"' tests/Flowsheet/data/compound_database.json PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"cat tests/Flowsheet/data/compound_database.json && rg -n 'def frac_to_frac|def getDensity|self\\\\.mw|mole_frac' PharmaPy\"",
+    "/bin/bash -lc \"sed -n '480,570p' PharmaPy/Phases.py && sed -n '1040,1120p' PharmaPy/Phases.py && rg -n 'def getDensityMix|class ThermoPhysicalManager|def frac_to_frac' PharmaPy\"",
+    "/bin/bash -lc \"sed -n '294,330p' PharmaPy/ThermoModule.py && sed -n '401,445p' PharmaPy/ThermoModule.py && sed -n '105,150p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i50_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a normalized solid mass-fraction composition, total moles equal the sum of each species' mass divided by its molecular weight, with kg converted to g.",
+      "equation_latex": "n_{\\mathrm{solid}} = 1000\\,m\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "n_solid: total moles [mol]; m: solid mass [kg]; w_i: species i mass fraction [-]; M_i: species i molecular weight [g/mol]; 1000: grams per kilogram.",
+      "assumptions": [
+        "Mass fractions sum to one; the tested compositions satisfy this.",
+        "SolidPhase mass is in kg and molecular weights are in g/mol.",
+        "Replacing zero fractions with machine epsilon causes an error far below the stated tolerance."
+      ],
+      "code_under_test": "Constructs SolidPhase with specified masses and mass fractions, then compares sol.moles with a separately calculated species sum.",
+      "exercises_change": true,
+      "reasoning": "The expected value follows from summing component masses, 1000 m w_i in grams, divided by each M_i. The constructor converts mass fractions to mole fractions and calculates an average molecular weight; for normalized mass fractions, that route is algebraically equivalent. The test invokes the touched SolidPhase constructor with pure and mixed compositions.",
+      "problems": [
+        "The law assumes normalized mass fractions; the constructor only rejects sums below 0.99 and does not normalize the supplied mass fractions.",
+        "The expected calculation uses the test database's species order, which must remain aligned with the explicit M array; it matches the current database."
+      ],
+      "reference": "IUPAC, Quantities, Units and Symbols in Physical Chemistry (IUPAC Green Book), amount of substance and amount concentration."
+    },
+    {
+      "file": "i50_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "When mass is inferred from the supplied solid volume and density, the phase mole amount must equal the inferred mass converted to grams and divided by molecular weight.",
+      "equation_latex": "n_{\\mathrm{solid}}=\\frac{1000\\,\\rho_s\\,k_v\\,\\mu_3}{M}",
+      "symbols": "n_solid: total moles [mol]; rho_s: solid density [kg/m^3]; k_v: volumetric shape factor [-]; mu_3: third moment used as volume divided by k_v [m^3]; M: molecular weight [g/mol]; 1000: grams per kilogram.",
+      "assumptions": [
+        "The pure A solid has density 1230 kg/m^3 and molecular weight 100 g/mol, as in the supplied database.",
+        "The supplied third moment is interpreted in the internal volume units used by SolidPhase, so volume is k_v times mu_3.",
+        "Moles describe the finalized phase inventory after mass is inferred.",
+        "Epsilon substitutions for zero mass fractions have a negligible effect relative to the tolerance."
+      ],
+      "code_under_test": "Constructs SolidPhase with mass=0, supplied moments, and kv; compares sol.moles against the amount calculated from the resulting volume and known pure-component density and molecular weight.",
+      "exercises_change": true,
+      "reasoning": "The constructor sets volume to k_v times the third moment when mass is zero, then infers mass from density. Converting that inferred mass to grams and dividing by molecular weight gives the stated amount. The expected value is independently calculated from the supplied moment, density, and molecular weight, and this case directly exercises the touched constructor behavior.",
+      "problems": [
+        "The check relies on the database's species ordering matching the single nonzero A fraction; that is true for the current database.",
+        "The equation assumes the supplied moment is expressed in the internal volume units used by the constructor."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, discussion of particle volume from the third moment; IUPAC, Quantities, Units and Symbols in Physical Chemistry (IUPAC Green Book), amount of substance."
+    },
+    {
+      "file": "i50_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a pure solid of fixed density and molecular weight, moles per unit solid volume equal the molar density, independent of the amount of solid.",
+      "equation_latex": "\\frac{n_{\\mathrm{solid}}}{V_{\\mathrm{solid}}}=\\frac{1000\\,\\rho_s}{M}",
+      "symbols": "n_solid: total moles [mol]; V_solid: solid volume [m^3]; rho_s: solid density [kg/m^3]; M: molecular weight [g/mol]; 1000: grams per kilogram.",
+      "assumptions": [
+        "The solid is pure B, with density 864.7 kg/m^3 and molecular weight 50 g/mol from the supplied database.",
+        "The constructor's zero-fraction epsilon substitutions make a negligible change at the stated tolerance.",
+        "The tested phase volume is positive."
+      ],
+      "code_under_test": "Constructs SolidPhase at two different masses with a pure-B mass fraction, then compares sol.moles/sol.vol to the independently calculated molar density.",
+      "exercises_change": true,
+      "reasoning": "For pure B, converting density to g/m^3 and dividing by g/mol gives mol/m^3. The test uses two masses, and the constructor sets volume from mass and density, so a mass-to-moles unit error changes the tested ratio while the independently computed expected molar density remains fixed.",
+      "problems": [
+        "The expected value assumes pure-component density; the constructor technically includes epsilon-sized contributions from nominally absent species, negligible at the chosen tolerance.",
+        "The supplied moments do not determine volume in this test because mass is nonzero; volume is set from mass and density."
+      ],
+      "reference": "IUPAC, Quantities, Units and Symbols in Physical Chemistry (IUPAC Green Book), amount concentration; the relation follows from converting mass density to molar density."
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "issue": 68,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 238887,
+    "cached_input_tokens": 207744,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5804,
+    "reasoning_output_tokens": 3537
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (unit_model|energy_balances|material_balances|getCp|getEnthalpy)|def complete_dict_states|phi_in|transf\" PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py'",
+    "/bin/bash -lc \"sed -n '531,650p' PharmaPy/Crystallizers.py && sed -n '1521,1625p' PharmaPy/Crystallizers.py && sed -n '1836,2045p' PharmaPy/Crystallizers.py && sed -n '297,350p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc 'rg -n \"def complete_dict_states|class MSMPR|def __init__|self.Utility|_Utility|def getDensity|class Slurry\" PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py PharmaPy/Commons.py PharmaPy/*.py | head -120'",
+    "/bin/bash -lc \"sed -n '188,225p' PharmaPy/Commons.py && sed -n '1711,1855p' PharmaPy/Crystallizers.py && sed -n '2025,2110p' PharmaPy/Crystallizers.py && sed -n '2150,2305p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '52,115p' PharmaPy/MixedPhases.py && sed -n '220,255p' PharmaPy/MixedPhases.py && sed -n '100,340p' PharmaPy/Crystallizers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i68_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Open-system energy balance: when feed and tank phases have equal specific enthalpy, crystallization and heat transfer are zero, and the feed density matches the tank liquid density, feed enthalpy input cancels the enthalpy carried by the accumulating mass, so the tank temperature does not change.",
+      "equation_latex": "\\dot m_{\\mathrm{in}}\\hat h_{\\mathrm{in}}-\\dot m_{\\mathrm{in}}\\frac{\\tilde h_{\\mathrm{tank}}}{\\rho_{\\mathrm{slurry}}}-\\Delta\\hat h_c R_c-\\dot Q_{ht}=0,\\qquad T_{\\mathrm{in}}=T,\\quad \\hat h_{\\mathrm{in}}=\\hat h_k(T),\\quad R_c=0,\\quad \\dot Q_{ht}=0",
+      "symbols": "\\dot m_{\\mathrm{in}}: inlet mass flow [kg/s]; \\hat h_{\\mathrm{in}}: inlet specific enthalpy [J/kg]; \\tilde h_{\\mathrm{tank}}: slurry enthalpy per slurry volume [J/m^3]; \\rho_{\\mathrm{slurry}}: slurry density [kg/m^3]; \\Delta\\hat h_c: heat of crystallization [J/kg]; R_c: crystallization mass rate [kg/s]; \\dot Q_{ht}: heat transfer rate [W]; T_{\\mathrm{in}},T: inlet and tank temperatures [K].",
+      "assumptions": [
+        "Well-mixed tank with feed density equal to tank-liquid density.",
+        "Feed and all tank phases have equal specific enthalpy at the common temperature.",
+        "No crystallization, jacket heat transfer, pressure-volume work, or kinetic/potential energy changes.",
+        "The semibatch energy balance's accumulation term represents the enthalpy of incoming mass."
+      ],
+      "code_under_test": "Calls SemibatchCryst.unit_model, which routes the inlet enthalpy into SemibatchCryst.energy_balances; compares the resulting tank-temperature derivative against the independently required zero for cases with and without solids.",
+      "exercises_change": true,
+      "reasoning": "The snapshot's semibatch energy balance uses both the inlet enthalpy flow and an accumulation term. With the candidate's equal phase enthalpies and matched feed/tank liquid density, those terms cancel; zero crystallization and adiabatic operation leave zero temperature derivative. The test exercises the non-MixedPhases inlet enthalpy conversion changed in the patch, and its normalized residual can expose a mass-specific versus volumetric enthalpy mismatch.",
+      "problems": [
+        "The test uses property stubs and a stubbed zero crystallization rate, so it validates this restricted balance case rather than general semibatch energy behavior.",
+        "The stated equation's heat-capacity left side is a simplified constant-property form; the executable check tests the derivative cancellation directly."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, macroscopic energy balance for open systems"
+    },
+    {
+      "file": "i68_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A heat-capacity property evaluation must not mutate the caller's phase-volume fractions; a subsequent mixture enthalpy evaluation must therefore use the original volume partition.",
+      "equation_latex": "\\varepsilon_L+\\varepsilon_S=1,\\qquad 0\\leq\\varepsilon_k\\leq1,\\qquad \\tilde h_{sl}=\\sum_k\\varepsilon_k\\rho_k\\hat h_k(T)",
+      "symbols": "\\varepsilon_k: volume fraction of phase k [-]; \\rho_k: phase density [kg/m^3]; \\hat h_k: phase specific enthalpy [J/kg]; \\tilde h_{sl}: slurry enthalpy per slurry volume [J/m^3]; T: temperature [K].",
+      "assumptions": [
+        "The slurry consists of the two supplied phases, whose volume fractions form a partition.",
+        "Mixture enthalpy is the sum of phase enthalpy densities weighted by their volume fractions, as implemented by Slurry.getEnthalpy.",
+        "Property evaluation does not modify its input state."
+      ],
+      "code_under_test": "Calls Slurry.getCp with times_vliq both true and false for list and array inputs, then checks the input fractions, stored fractions, and the subsequent Slurry.getEnthalpy result against the original partition.",
+      "exercises_change": true,
+      "reasoning": "Slurry.getCp mutates volfracs when times_vliq is true in the snapshot. The check independently specifies the original phase partition and calculates its enthalpy from the phase densities and enthalpies; it will detect the resulting mutation in both the caller's fractions and the later enthalpy evaluation. The patch copies the fractions before the transformation and separately copies the stored fractions.",
+      "problems": [
+        "The enthalpy relation assumes additive phase enthalpy densities; that is the mixture model used by Slurry.getEnthalpy here.",
+        "The test checks two phases and one chosen partition, not every valid phase count or fraction."
+      ],
+      "reference": "none confident"
+    },
+    {
+      "file": "i68_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed continuous tank with equal inlet and tank volumetric enthalpy, no crystallization, and no temperature difference driving jacket heat transfer, the tank temperature is stationary; a jacket at tank temperature with matching inlet temperature is also stationary.",
+      "equation_latex": "\\rho c_p V\\frac{dT}{dt}=Q\\left(\\tilde h_{\\mathrm{in}}-\\tilde h_{\\mathrm{tank}}\\right)-\\Delta\\hat h_c R_c V-UA(T-T_{ht})=0,\\qquad T_{\\mathrm{in}}=T=T_{ht},\\quad R_c=0",
+      "symbols": "\\rho: liquid density [kg/m^3]; c_p: specific heat [J/(kg K)]; V: tank volume [m^3]; T: tank temperature [K]; Q: inlet volumetric flow [m^3/s]; \\tilde h_{\\mathrm{in}},\\tilde h_{\\mathrm{tank}}: inlet and tank enthalpy per volume [J/m^3]; \\Delta\\hat h_c: crystallization heat [J/kg]; R_c: crystallization rate per volume [kg/(m^3 s)]; U: heat-transfer coefficient [W/(m^2 K)]; A: heat-transfer area [m^2]; T_{ht}: jacket temperature [K].",
+      "assumptions": [
+        "Constant-volume, well-mixed, solids-free tank with inlet density and composition matching the liquid contents.",
+        "No crystallization or pressure-volume, kinetic, or potential energy terms.",
+        "The jacket and its inlet are at the tank temperature, so both tank-jacket heat transfer and jacket inlet temperature change are zero."
+      ],
+      "code_under_test": "Calls MSMPR.unit_model with a zero-solid state and stubbed zero crystallization, then checks tank and jacket temperature derivatives from MSMPR.energy_balances.",
+      "exercises_change": true,
+      "reasoning": "For the zero-solid state, Slurry.getEnthalpy returns the liquid enthalpy density, while the corrected inlet branch supplies inlet specific enthalpy multiplied by liquid density. Since feed and tank temperatures and properties match, the flow term vanishes. The crystallization and jacket terms also vanish under the supplied conditions. The test uses independently calculated expected zero derivatives and a physically scaled tolerance; it exercises the inlet enthalpy change in unit_model.",
+      "problems": [
+        "The test fixes properties and uses a stubbed material balance, so it covers the stated zero-crystallization case rather than general continuous crystallizer behavior.",
+        "The equation assumes constant tank volume and a single liquid phase, matching the test's solids-free state."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, macroscopic energy balance for open systems"
+    }
+  ]
+}

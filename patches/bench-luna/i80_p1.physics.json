@@ -1,0 +1,87 @@
+{
+  "patch": "i80_p1",
+  "issue": 80,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "sed -n 1,90p tests/test_dynamic_extractor_normalization.py; ls tests | grep -i extr",
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([75.,220.]); Tref=298.15\nclass Liq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        x=np.atleast_2d(mole_frac); T=np.asarray(temp)\n        return (x@cp)*(T-Tref)\nfor light,heavy in [('feed','solvent'),('solvent','feed')]:\n  for N in (1,3):\n    e=de.DynamicExtractor(num_stages=N)\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    e.Liquid_1=Liq()\n    inputs={'feed':{'Inlet':{'mole_frac':np.array([.7,.3]),'mole_flow':10.,'temp':290.}},\n            'solvent':{'Inlet':{'mole_frac':np.array([.2,.8]),'mole_flow':8.,'temp':340.}}}\n    rng=np.random.default_rng(0)\n    xa=rng.dirichlet([1,1],N); ya=rng.dirichlet([1,1],N); T=300+10*rng.random(N)\n    di={'x_i':xa,'y_i':ya,'temp':T,'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(di,inputs)\n    out=e.energy_balances(0,x_i=xa,y_i=ya,holdup_light=np.ones(N),holdup_heavy=np.ones(N),u_int=np.zeros(N),temp=T,di_sdot=None,augm_arrays=aug)\n    L=inputs[light]['Inlet']; H=inputs[heavy]['Inlet']\n    h=lambda x,t:(np.asarray(x)@cp)*(t-Tref)\n    expected = L['mole_flow']*h(L['mole_frac'],L['temp']) + H['mole_flow']*h(H['mole_frac'],H['temp']) \\\n      - L['mole_flow']*h(xa[-1],T[-1]) - H['mole_flow']*h(ya[0],T[0])\n    print(light,N,'sum duint',out[0].sum(),'expected',expected, np.isclose(out[0].sum(),expected))\n    # stage-1 temp eq: holdup_h*h(y1,T1)+holdup_l*h(x1,T1)\n    print('  temp_eqns ok', np.allclose(out[1], h(ya.T.T,T)+h(xa,T)))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([75.,220.]); Tref=298.15\nclass Liq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        x=np.atleast_2d(mole_frac); T=np.asarray(temp)\n        return (x@cp)*(T-Tref)\nh=lambda x,t:(np.asarray(x)@cp)*(np.asarray(t)-Tref)\nfor light,heavy in [('feed','solvent'),('solvent','feed')]:\n  for N in (1,3):\n    e=de.DynamicExtractor(num_stages=N)\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    e.Liquid_1=Liq()\n    inputs={'feed':{'Inlet':{'mole_frac':np.array([.7,.3]),'mole_flow':10.,'temp':290.}},\n            'solvent':{'Inlet':{'mole_frac':np.array([.2,.8]),'mole_flow':8.,'temp':340.}}}\n    rng=np.random.default_rng(0)\n    xa=rng.dirichlet([1,1],N); ya=rng.dirichlet([1,1],N); T=300+10*rng.random(N)\n    di={'x_i':xa,'y_i':ya,'temp':T,'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(di,inputs)\n    out=e.energy_balances(0,x_i=xa,y_i=ya,holdup_light=np.ones(N),holdup_heavy=np.ones(N),u_int=np.zeros(N),temp=T,di_sdot=None,augm_arrays=aug)\n    L=inputs[light]['Inlet']; H=inputs[heavy]['Inlet']\n    expected = L['mole_flow']*h(L['mole_frac'],L['temp']) + H['mole_flow']*h(H['mole_frac'],H['temp']) \\\n      - L['mole_flow']*h(xa[-1],T[-1]) - H['mole_flow']*h(ya[0],T[0])\n    print(light,N,'sum duint',out[0].sum(),'expected',expected, np.isclose(out[0].sum(),expected))\n    print('  temp_eqns ok', np.allclose(out[1], h(ya,T)+h(xa,T)))\n    # isothermal invariance: if all T equal, swapping roles irrelevant -> check at T equal\nEOF"
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([75.,220.]); Tref=298.15\nclass Liq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        x=np.atleast_2d(mole_frac); T=np.asarray(temp)\n        return (x@cp)*(T-Tref)\nfor light,heavy in [('feed','solvent'),('solvent','feed')]:\n  for N in (1,3):\n    e=de.DynamicExtractor(num_stages=N)\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    e.Liquid_1=Liq()\n    inputs={'feed':{'Inlet':{'mole_frac':np.array([.7,.3]),'mole_flow':10.,'temp':290.}},\n            'solvent':{'Inlet':{'mole_frac':np.array([.2,.8]),'mole_flow':8.,'temp':340.}}}\n    rng=np.random.default_rng(0)\n    xa=rng.dirichlet([1,1],N); ya=rng.dirichlet([1,1],N); T=300+10*rng.random(N)\n    di={'x_i':xa,'y_i':ya,'temp':T,'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(di,inputs)\n    out=e.energy_balances(0,x_i=xa,y_i=ya,holdup_light=np.ones(N),holdup_heavy=np.ones(N),u_int=np.zeros(N),temp=T,di_sdot=None,augm_arrays=aug)\n    L=inputs[light]['Inlet']; H=inputs[heavy]['Inlet']\n    h=lambda x,t:(np.asarray(x)@cp)*(t-Tref)\n    expected = L['mole_flow']*h(L['mole_frac'],L['temp']) + H['mole_flow']*h(H['mole_frac'],H['temp']) \\\n      - L['mole_flow']*h(xa[-1],T[-1]) - H['mole_flow']*h(ya[0],T[0])\n    print(light,N,'sum duint',out[0].sum(),'expected',expected, np.isclose(out[0].sum(),expected))\n    # stage-1 temp eq: holdup_h*h(y1,T1)+holdup_l*h(x1,T1)\n    print('  temp_eqns ok', np.allclose(out[1], h(ya.T.T,T)+h(xa,T)))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\ncp=np.array([75.,220.]); Tref=298.15\nclass Liq:\n    def getEnthalpy(self, mole_frac, temp, basis='mole'):\n        x=np.atleast_2d(mole_frac); T=np.asarray(temp)\n        return (x@cp)*(T-Tref)\nh=lambda x,t:(np.asarray(x)@cp)*(np.asarray(t)-Tref)\nfor light,heavy in [('feed','solvent'),('solvent','feed')]:\n  for N in (1,3):\n    e=de.DynamicExtractor(num_stages=N)\n    e.target_states={'light_phase':light,'heavy_phase':heavy}\n    e.Liquid_1=Liq()\n    inputs={'feed':{'Inlet':{'mole_frac':np.array([.7,.3]),'mole_flow':10.,'temp':290.}},\n            'solvent':{'Inlet':{'mole_frac':np.array([.2,.8]),'mole_flow':8.,'temp':340.}}}\n    rng=np.random.default_rng(0)\n    xa=rng.dirichlet([1,1],N); ya=rng.dirichlet([1,1],N); T=300+10*rng.random(N)\n    di={'x_i':xa,'y_i':ya,'temp':T,'u_int':np.zeros(N)}\n    aug=e.get_augmented_arrays(di,inputs)\n    out=e.energy_balances(0,x_i=xa,y_i=ya,holdup_light=np.ones(N),holdup_heavy=np.ones(N),u_int=np.zeros(N),temp=T,di_sdot=None,augm_arrays=aug)\n    L=inputs[light]['Inlet']; H=inputs[heavy]['Inlet']\n    expected = L['mole_flow']*h(L['mole_frac'],L['temp']) + H['mole_flow']*h(H['mole_frac'],H['temp']) \\\n      - L['mole_flow']*h(xa[-1],T[-1]) - H['mole_flow']*h(ya[0],T[0])\n    print(light,N,'sum duint',out[0].sum(),'expected',expected, np.isclose(out[0].sum(),expected))\n    print('  temp_eqns ok', np.allclose(out[1], h(ya,T)+h(xa,T)))\n    # isothermal invariance: if all T equal, swapping roles irrelevant -> check at T equal\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.24057240000000002,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 15483,
+    "cache_read_input_tokens": 85672,
+    "output_tokens": 4955,
+    "output_tokens_details": {
+      "thinking_tokens": 699
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15483,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2221,
+        "cache_read_input_tokens": 19963,
+        "cache_creation_input_tokens": 1205,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1205
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 42.217,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Energy balance closure: sum of stage duint_dt = inlet enthalpies minus outlet enthalpies, each inlet at its own temperature",
+        "result": "error",
+        "detail": "Execution denied (Bash unavailable). By reading the code: after the patch the inlet terms are L*h(x_L,in, T_in[light]) + H*h(y_H,in, T_in[heavy]); before it, with light='solvent', they were h(x_solvent, T_feed) and h(y_feed, T_solvent), giving a spurious enthalpy of about sum(cp*x)*(T_solvent - T_feed)."
+      },
+      {
+        "law": "Inlet composition and temperature taken from the same stream (consistent basis)",
+        "result": "holds",
+        "detail": "Code reading: x_augm[0] and temp_augm[0] both come from inputs[light]; y_augm[-1] and temp_augm[-1] both come from inputs[heavy], for both phase orderings."
+      },
+      {
+        "law": "Behaviour preserved when feed is the light phase, or inlet temperatures are equal",
+        "result": "holds",
+        "detail": "Code reading: temp_in[light] == temp_in['feed'] when light='feed', so results are bit-identical to before; equal inlet temperatures give the same result under either ordering."
+      },
+      {
+        "law": "Each stage's energy equation evaluates both phases at the stage temperature",
+        "result": "holds",
+        "detail": "Code reading: h_light[1:] and h_heavy[:-1] both use the stage temperatures di_states['temp']; the patch does not touch these slices."
+      }
+    ]
+  },
+  "text": "Bash is blocked in this session, so I couldn't run any checks. I'm finishing the review by reading the code instead.\n\n## Review\n\n**What changed:** In `get_augmented_arrays` (`PharmaPy/DynamicExtraction.py:346-347`), the code that builds `temp_augm` now picks inlet temperatures by phase role (`temp_in[light]` first, `temp_in[heavy]` last). Before, it used fixed names: `'feed'` first, `'solvent'` last.\n\n**Why the fix is right (traced by hand):**\n- `x_augm[0]` is the light-phase inlet composition (`inputs[light]`), and `y_augm[-1]` is the heavy-phase inlet composition (`inputs[heavy]`) (lines 339-345).\n- `energy_balances` (lines 551-557) computes `h_light = H(x_augm, temp_augm[:-1])` and `h_heavy = H(y_augm, temp_augm[1:])`. The light inlet enthalpy therefore uses `temp_augm[0]` and the heavy inlet enthalpy uses `temp_augm[-1]`. With the patch these are `T_in[light]` and `T_in[heavy]`, so each inlet's composition and temperature now come from the same stream, whichever phase the feed turns out to be.\n- Stage terms are unchanged. Stage j's light phase uses `temp_augm[1:][j]` and its heavy phase uses `temp_augm[1:][j]`, which are both the stage temperature `T_j`. The algebraic `temp_eqns` (holdup-weighted `h_heavy[:-1]` + `h_light[1:]`) also still gives both phases on a stage that stage's temperature.\n- **Energy closure:** summed over stages, the stage outlet terms cancel, so \u03a3 duint_dt = L\u00b7h(x_L,in, T_L,in) + H\u00b7h(y_H,in, T_H,in) \u2212 L\u00b7h(x_N, T_N) \u2212 H\u00b7h(y_1, T_1). Before the patch, when `light='solvent'`, the inlet terms paired the solvent composition with the feed temperature (and the reverse). That injects a spurious enthalpy of roughly \u03a3(cp\u00b7x)\u00b7\u0394T_inlets whenever the two inlet temperatures differ. After the patch the inlet terms match the real inlet stream enthalpies.\n- **Behaviour that must stay the same:** when `light='feed'` and `heavy='solvent'`, `temp_in[light]` equals the old `temp_in['feed']`, so results are bit-identical. When the two inlet temperatures are equal, both orderings give the same result as before.\n\n**The new test:** it is parametrized over both phase orderings with different inlet temperatures (290 K and 320 K). It checks the inlet compositions and the temperatures against the input dict, not against the code's own output, so it would have failed before the fix. It is a fair regression test. It only checks `get_augmented_arrays`, not the energy residual itself, but that is acceptable here.\n\n**Checks I meant to run:** I wrote a check using a stub `Liquid_1` with analytic enthalpy h = (x\u00b7cp)(T \u2212 Tref). It would compare \u03a3 duint_dt for 1 and 3 stages and both phase orderings against the energy balance worked out by hand above, and confirm `temp_eqns` evaluates both phases at the stage temperature. The tool denied both attempts, so none of these numbers exist. The results below come from reading the code only.\n\n**Unrelated things I noticed (not blocking):**\n- `get_outputs` (around line 822) assigns the last stage's temperature to both the feed and solvent outlets.\n- Initialization uses `Liquid_1.temp` for every stage.\n\nBoth are outside this issue.\n\nMy judgment: the patch is a minimal, correct fix for the issue, and it doesn't change behaviour when the feed is the light phase. Confidence is medium only because I couldn't run anything.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Energy balance closure: sum of stage duint_dt = inlet enthalpies minus outlet enthalpies, each inlet at its own temperature\", \"result\": \"error\", \"detail\": \"Execution denied (Bash unavailable). By reading the code: after the patch the inlet terms are L*h(x_L,in, T_in[light]) + H*h(y_H,in, T_in[heavy]); before it, with light='solvent', they were h(x_solvent, T_feed) and h(y_feed, T_solvent), giving a spurious enthalpy of about sum(cp*x)*(T_solvent - T_feed).\"},\n    {\"law\": \"Inlet composition and temperature taken from the same stream (consistent basis)\", \"result\": \"holds\", \"detail\": \"Code reading: x_augm[0] and temp_augm[0] both come from inputs[light]; y_augm[-1] and temp_augm[-1] both come from inputs[heavy], for both phase orderings.\"},\n    {\"law\": \"Behaviour preserved when feed is the light phase, or inlet temperatures are equal\", \"result\": \"holds\", \"detail\": \"Code reading: temp_in[light] == temp_in['feed'] when light='feed', so results are bit-identical to before; equal inlet temperatures give the same result under either ordering.\"},\n    {\"law\": \"Each stage's energy equation evaluates both phases at the stage temperature\", \"result\": \"holds\", \"detail\": \"Code reading: h_light[1:] and h_heavy[:-1] both use the stage temperatures di_states['temp']; the patch does not touch these slices.\"}\n  ]}\n```"
+}

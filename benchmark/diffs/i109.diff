@@ -1,0 +1,2 @@
+# issue 109: [packaging] assimulo optional extra cannot be installed by pip (not on PyPI)
+# PR #110 fix/issue-109-assimulo-extra  pre=1a3ab31552 post=64d1e4b4c0

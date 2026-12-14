@@ -1,0 +1,92 @@
+{
+  "issue": 52,
+  "run": "pilot-opus",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 141841,
+    "cached_input_tokens": 103168,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3355,
+    "reasoning_output_tokens": 1327
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g 'AGENTS.md' -g '*MixedPhases*' -g '*Phases*' -g '*Interpolation*' -g '*Distributions*' -g 'compound_database.json'\"",
+    "/bin/bash -lc \"sed -n '1,335p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '470,660p' PharmaPy/MixedPhases.py; rg -n 'class SolidPhase|def __init__|moments|kv|distrib|vol =' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg --files -g 'AGENTS.md' -g '*test*' -g '*Test*'; rg -n 'def classify_phases|def getPropsPhaseMix|class LiquidPhase|def updatePhase|def getDensity' PharmaPy/Phases.py PharmaPy/Commons.py PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '1,82p' PharmaPy/Phases.py; sed -n '98,165p' PharmaPy/Phases.py; sed -n '210,245p' PharmaPy/Phases.py; sed -n '290,340p' PharmaPy/Phases.py; sed -n '810,1158p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n 'def trapezoidal_rule|trapz|trapezoid' PharmaPy/Commons.py; sed -n '1,160p' tests/Flowsheet/data/compound_database.json; rg -n 'moments=.*|Slurry\\\\(.*moments|moments =|moments_init|mu_init' tests PharmaPy | head -85\"",
+    "/bin/bash -lc \"sed -n '668,694p' PharmaPy/Commons.py; nl -ba PharmaPy/MixedPhases.py | sed -n '109,122p;560,572p'; nl -ba PharmaPy/Phases.py | sed -n '925,940p;962,982p;1024,1074p'; sed -n '165,205p' tests/test_crystallizer_energy_balances.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i52_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The liquid and crystal volumes partition the total slurry volume.",
+      "equation_latex": "V_\\ell + k_v\\mu_3 V = V",
+      "symbols": "V: slurry volume; V_ell: liquid volume; k_v: dimensionless crystal volume shape factor; mu_3: third size moment per slurry volume, using metres.",
+      "assumptions": [
+        "The slurry contains liquid and solid with no additional gas volume.",
+        "Crystal volume is k_v L^3 and the supplied moments use an SI slurry-volume basis.",
+        "The solid volume fraction satisfies 0 < k_v mu_3 < 1."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py:114-120, Slurry.Phases setter, moments branch; LiquidPhase.updatePhase.",
+      "exercises_change": true,
+      "reasoning": "The expected solid volume follows independently from particle geometry and the supplied third moment. The setter multiplies the per-volume moments by slurry volume, confirming the candidate's basis despite misleading micrometre documentation. The check observes the resulting liquid volume without obtaining its expectation from a production helper. The tolerance is appropriate for this algebraic volume calculation.",
+      "problems": [
+        "The lower moments are not jointly realizable as a nonnegative CSD: mu_0 mu_2 = mu_1^2 requires monodispersity, but the supplied mu_3 disagrees. This does not invalidate the tested third-moment volume identity, but physically consistent fixtures would be preferable.",
+        "It does not check Solid_1.mass or Solid_1.vol; updatePhase(moments=...) leaves those quantities unreconciled.",
+        "Requires execution from the repository root for the relative database path."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes."
+    },
+    {
+      "file": "i52_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed slurry volume, equal physical solid volume fractions imply equal liquid volumes.",
+      "equation_latex": "k_{v,a}\\mu_{3,a}=k_{v,b}\\mu_{3,b}\\quad\\Longrightarrow\\quad V_{\\ell,a}=V_{\\ell,b}=V\\left(1-k_{v,a}\\mu_{3,a}\\right)",
+      "symbols": "V: common slurry volume; V_ell,a and V_ell,b: liquid volumes; k_v,a and k_v,b: crystal volume shape factors; mu_3,a and mu_3,b: third size moments per slurry volume in SI units.",
+      "assumptions": [
+        "Both constructions have the same total slurry volume and contain only liquid and solid.",
+        "Particle volume is k_v L^3.",
+        "Both solid volume fractions lie between zero and one."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py:114-120, Slurry.Phases setter, moments branch.",
+      "exercises_change": true,
+      "reasoning": "The paired inputs preserve the physical solid volume fraction independently of the implementation. Comparing the constructed liquid volumes therefore tests a valid geometric invariance and directly exercises the missing-shape-factor branch. No discretization error enters the comparison.",
+      "problems": [
+        "The fixed lower moments are not jointly realizable with the supplied third moments; consistent CSD moments would improve the fixtures without changing the volume law.",
+        "A common incorrect liquid volume, including a constant output, can pass this metamorphic relation; it does not establish absolute volume closure.",
+        "Requires execution from the repository root for the relative database path."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes."
+    },
+    {
+      "file": "i52_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "The non-pore volume of a cake equals its physical crystal volume.",
+      "equation_latex": "(1-\\varepsilon)V_c = V_s = k_v\\int n(L)L^3\\,\\mathrm{d}L",
+      "symbols": "epsilon: cake porosity; V_c: cake bulk volume; V_s: crystal volume; k_v: dimensionless crystal volume shape factor; n(L): absolute number density per unit crystal size; L: crystal size in metres.",
+      "assumptions": [
+        "Porosity is pore volume divided by cake bulk volume.",
+        "The CSD represents absolute particle numbers rather than numbers per slurry volume.",
+        "Particle volume is k_v L^3."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py:563-570, Cake.Phases setter; PharmaPy/Phases.py:1041-1073, SolidPhase.getMoments; PharmaPy/Commons.py:673, trapezoidal_rule.",
+      "exercises_change": true,
+      "reasoning": "The continuum law and micrometre-to-cubic-metre conversion are valid. However, the expected volume explicitly reproduces the same grid-based trapezoidal calculation used by SolidPhase.getMoments. Physics does not prescribe that quadrature, so the executable expectation violates the rubric's independence and numerical-convention requirements. This is not vacuous: it can detect a missing k_v, but it is unsuitable as the requested independent physics oracle.",
+      "problems": [
+        "The expected third moment reproduces the production trapezoidal quadrature on the same grid.",
+        "The claimed round-off agreement comes from matching numerical conventions, not from independently establishing the continuum integral.",
+        "Reading cake.porosity conditions the check on the implemented porosity and does not validate that model.",
+        "mass=0 correctly preserves the supplied absolute number distribution despite the default distrib_type='vol_perc'; a positive mass would change that interpretation."
+      ],
+      "reference": "Richardson, Harker and Backhurst, Chemical Engineering, Volume 2: Particle Technology and Separation Processes."
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "issue": 29,
+  "patch": "i29_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "3148769c73",
+  "error": null,
+  "usage": {
+    "input_tokens": 667315,
+    "cached_input_tokens": 620928,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 8090,
+    "reasoning_output_tokens": 4257
+  },
+  "duration_s": 169.0,
+  "files": [
+    "PharmaPy/SolidLiquidSep.py",
+    "tests/test_deliquoring_conservation.py",
+    "tests/test_separation_spatial_handoff.py"
+  ],
+  "src_files": [
+    "PharmaPy/SolidLiquidSep.py"
+  ],
+  "test_files": [
+    "tests/test_deliquoring_conservation.py",
+    "tests/test_separation_spatial_handoff.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"flux_conc|advection_vel|deliqu|SolidLiquidSep\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '450,525p' PharmaPy/SolidLiquidSep.py && sed -n '880,935p' tests/test_separation_spatial_handoff.py && sed -n '1,220p' tests/test_filter_review_contracts.py\"",
+    "/bin/bash -lc 'rg -n \"def upwind_fvm|sat_inf|conc_star|initialize_states\" PharmaPy/SolidLiquidSep.py'",
+    "/bin/bash -lc \"sed -n '55,82p' PharmaPy/SolidLiquidSep.py && sed -n '570,610p' PharmaPy/SolidLiquidSep.py && sed -n '730,785p' PharmaPy/SolidLiquidSep.py && rg -n \\\"dstates_dtheta|sat_fun\\\"\"",
+    "/bin/bash -lc \"rg -n \\\"delta_z =|self.delta_z\\\" PharmaPy/SolidLiquidSep.py | head -25 && sed -n '630,665p' PharmaPy/SolidLiquidSep.py && rg -n \\\"DeliquoringStep\\\\(\\\" tests/test_separation_spatial_handoff.py | head\"",
+    "/bin/bash -lc './.python -m pytest tests/test_deliquoring_conservation.py -q'",
+    "/bin/bash -lc \"sed -n '790,845p' PharmaPy/SolidLiquidSep.py && sed -n '845,885p' tests/test_separation_spatial_handoff.py && rg -n \\\"nonconservative.*#29|issue/29|issue #29|Issue #29|nonconservative transport\\\" PharmaPy tests\"",
+    "/bin/bash -lc './.python -m pytest tests/test_deliquoring_conservation.py tests/test_separation_spatial_handoff.py -q'",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff -- PharmaPy/SolidLiquidSep.py tests/test_deliquoring_conservation.py tests/test_separation_spatial_handoff.py'",
+    "/bin/bash -lc 'git status --short && git diff --stat && git diff -- PharmaPy/SolidLiquidSep.py tests/test_separation_spatial_handoff.py && git diff --no-index /dev/null tests/test_deliquoring_conservation.py'",
+    "/bin/bash -lc \"sed -n '743,758p' PharmaPy/SolidLiquidSep.py && file PharmaPy/SolidLiquidSep.py && git show HEAD:PharmaPy/SolidLiquidSep.py | file -\"",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_spatial_handoff.py -k conservative_transport -q -rs && git status --short'"
+  ],
+  "summary": "Fixed deliquoring to evolve physical species concentrations from the conservative saturation\u2013concentration balance, including the saturation change. The discrete inventory rate now telescopes to the boundary flux.\n\nAdded a flux-balance regression and updated the integration test to expect valid, nonnegative removal. Both targeted test files passed: **56 passed**."
+}

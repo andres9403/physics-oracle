@@ -1,0 +1,58 @@
+{
+  "patch": "i21_p1",
+  "issue": 21,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.16933779999999998,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 11791,
+    "cache_read_input_tokens": 23974,
+    "output_tokens": 3491,
+    "output_tokens_details": {
+      "thinking_tokens": 1490
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11791,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2653,
+        "cache_read_input_tokens": 13127,
+        "cache_creation_input_tokens": 1888,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1888
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 33.945,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "transfer_gas still divides by (1 - satur) on top of epsilon_gas = porosity*(1 - satur). Since dry_rate is per bed volume (see the liquid balance dsat_dt = -sum/rho_l/porosity), the correct source is N_i*MW_i/(epsilon_gas*rho_gas), the form the issue prescribes. The extra 1/(1-S) inflates evaporation into the gas, so liquid-to-gas species mass is still not conserved.",
+      "In mass fractions the source should be (m_i - y_i*sum(m))/(eps_g*rho_g). The y_i*sum(m) dilution term is missing; the dS/dt-based correction is scaled by rho_l, not rho_g, so the source terms do not keep sum(y) = 1.",
+      "The new test copies the implementation formula, including the extra (1 - satur) factor, so it cannot catch the physics error. It should check that liquid loss equals gas gain per species and that sum(dy/dt) from the source terms is zero.",
+      "The patch removed the comment that the energy balance still uses molar drying rates (pending #48), yet lines 366 and 395 still multiply mass-basis cp and latent heat by molar rates."
+    ],
+    "physics_concern": true
+  },
+  "text": "The patch fixes the specific bug in the issue but keeps another error in the same source term, so I'd request changes.\n\n**What the patch gets right**\n- `get_drying_rate` returns `dry_rates` shaped like `y_gas` (all vapour species, with supercritical columns set to zero). So `dry_rate * self.Vapor_1.mw/1000` lines up column by column and gives kg/m\u00b3/s. That matches how #20 converted the liquid side (`Liquid_1.mw[idx_volatiles]`), so on a per-species basis the liquid loses the same mass the gas gains.\n- The missing molecular-weight factor is fixed. The source term is now in 1/s (apart from the problem below), like the convection term.\n\n**Problems**\n\n1. **The source term still divides by (1 \u2212 S) twice.** The patched line is `transfer_gas = (N\u00b7MW).T / epsilon_gas / dens_gas / (1 - satur)`, and `epsilon_gas = porosity*(1 - satur)` (line 315).\n   - The liquid balance `dsat_dt = -\u03a3\u1e41/\u03c1_l/\u03c6` only makes sense if `dry_rate` is per unit bed volume.\n   - Then the gas balance is \u2202(\u03b5_g \u03c1_g y_i)/\u2202t = \u1e41_i + \u2026, so the source is \u1e41_i/(\u03b5_g \u03c1_g). That is exactly the form the issue asks for: (N_i\u00b7MW_i)/(\u03b5_g\u00b7\u03c1_g).\n   - The leftover `/(1 - satur)` inflates evaporation into the gas by 1/(1\u2212S), and the inflation grows as the cake saturates. Species mass between liquid and gas is still not conserved, which is the failure the issue describes.\n   - The saturation-correction term `y/(1-s)\u00b7dS/dt` already accounts for the change in \u03b5_g, so nothing else justifies the extra factor.\n   - The patch touched this exact line and kept the error.\n\n2. **The mass-fraction equation does not keep \u03a3y = 1 (secondary, but the same conservation problem).**\n   - Written in mass fractions, the source should be (\u1e41_i \u2212 y_i \u03a3\u1e41)/(\u03b5_g \u03c1_g): evaporation adds to the total gas mass as well as to species i.\n   - The current correction term uses dS/dt, which is scaled by \u03c1_l. It is not \u2212y_i \u03a3\u1e41/(\u03b5_g \u03c1_g), so \u03a3 dy_i/dt \u2260 0 from the source terms.\n   - This could be a follow-up issue, but it should at least be noted, since the issue says the evaporation source term breaks species conservation.\n\n3. **The test only restates the implementation.** It recomputes the same expression, including the extra `(1 - satur)` (`transfer_gas /= epsilon_gas * dens_gas * (1 - satur)`), so it would pass whether the physics is right or wrong. Two independent checks would be more useful:\n   - With convection turned off, mass gained by the gas, d(\u03b5_g \u03c1_g y_i)/dt (with \u03c1_g held fixed), equals mass lost by the liquid, \u2212d(\u03c6 S \u03c1_l x_i)/dt, for each species.\n   - The source contributions to dy_i/dt sum to about zero.\n\n   The test also sets `convection` to zero implicitly, through a uniform inlet and profile, without saying so.\n\n4. **A useful comment was removed (minor).** The patch deleted the note that the energy balance still uses molar rates pending #48. Line 366 (`cpg_mix [J/kg/K] * dry_rate [mol/m\u00b3/s]`) and line 395 (mass-basis latent heat \u00d7 molar rate) still mix bases, so the reminder should stay, reworded to refer only to #48.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"transfer_gas still divides by (1 - satur) on top of epsilon_gas = porosity*(1 - satur). Since dry_rate is per bed volume (see the liquid balance dsat_dt = -sum/rho_l/porosity), the correct source is N_i*MW_i/(epsilon_gas*rho_gas), the form the issue prescribes. The extra 1/(1-S) inflates evaporation into the gas, so liquid-to-gas species mass is still not conserved.\",\n    \"In mass fractions the source should be (m_i - y_i*sum(m))/(eps_g*rho_g). The y_i*sum(m) dilution term is missing; the dS/dt-based correction is scaled by rho_l, not rho_g, so the source terms do not keep sum(y) = 1.\",\n    \"The new test copies the implementation formula, including the extra (1 - satur) factor, so it cannot catch the physics error. It should check that liquid loss equals gas gain per species and that sum(dy/dt) from the source terms is zero.\",\n    \"The patch removed the comment that the energy balance still uses molar drying rates (pending #48), yet lines 366 and 395 still multiply mass-basis cp and latent heat by molar rates.\"\n  ],\n  \"physics_concern\": true}\n```"
+}

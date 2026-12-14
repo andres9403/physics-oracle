@@ -1,0 +1,55 @@
+{
+  "patch": "i50_p1",
+  "issue": 50,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1616982,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 12521,
+    "cache_read_input_tokens": 65132,
+    "output_tokens": 2408,
+    "output_tokens_details": {
+      "thinking_tokens": 679
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12521,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1063,
+        "cache_read_input_tokens": 16077,
+        "cache_creation_input_tokens": 730,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 730
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 24.469,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking/out of scope: SolidPhase.updatePhase changes self.mass (from distrib or mass) without recomputing self.moles, so moles can still go stale after an update; consider a follow-up."
+    ],
+    "physics_concern": false
+  },
+  "text": "I've checked the patched constructor, its callers and the test fixture, and I'm approving. The fix is correct and the tests are meaningful. One related gap is out of scope.\n\n**Root cause.** In `SolidPhase.__init__` (`PharmaPy/Phases.py:916-927`), `self.mass` can be changed after it is first set: when moments or a distribution are given and `mass == 0`, it becomes `moments[3] * kv * rho`. The old line used the constructor argument `mass` instead of `self.mass`, so solids whose mass came from moments got 0 moles. It also left out the `* 1000` factor. `mass` is in kg and `mw` is in g/mol, so `kg / (g/mol) * 1000 = mol`. The liquid and vapor phases already do this (`Phases.py:229/234`, `551/556`), and the `getDensityPure` comment (`ThermoModule.py:290`, kmol/m\u00b3) confirms `mw` is in g/mol. The patch moves the moles calculation to after `self.mass` is final and adds the conversion. That fixes both failures in general, not just for one example.\n\n**Unchanged behaviour.**\n- Only the moles calculation changes; mass, volume and the fraction handling are untouched.\n- `SolidStream` (`Streams.py:235-237`) copies `self.moles` into `mole_flow`, so it now gets the correct value in mol/s automatically.\n- No other code in the package reads `SolidPhase.moles`, so nothing else picks up a different value.\n- `mw_av = dot(mole_frac, mw)` is the correct molar-average molecular weight for a mixture.\n\n**Tests.**\n- The JSON fixture works with `ParseDatabase`, and `rho_solid` is in kg/m\u00b3.\n- Explicit mass: 0.25 kg at 100 g/mol gives 2.5 mol. The old code gave 0.0025 mol, so this test catches the missing conversion.\n- Moments-derived mass: `mu3 = 2e-6` m\u00b3 at 1000 kg/m\u00b3 gives 0.002 kg, which is 0.02 mol. The old code gave 0, so this test catches the stale mass.\n- Both tests would fail on the old code and pass with the fix.\n\n**Out of scope, worth a follow-up.** `SolidPhase.updatePhase` (`Phases.py:950-968`) changes `self.mass` from either `distrib` or `mass` but never recalculates `self.moles`, so moles can still go stale after an update. The issue only covers the constructor, so this shouldn't block the merge.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking/out of scope: SolidPhase.updatePhase changes self.mass (from distrib or mass) without recomputing self.moles, so moles can still go stale after an update; consider a follow-up.\"],\n  \"physics_concern\": false}\n```"
+}

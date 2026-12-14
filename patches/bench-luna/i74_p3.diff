@@ -1,0 +1,118 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 4a94dc4..8d43a42 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -746,7 +746,7 @@ class Drying:
+         self.pres_gas = np.linspace(p_top, p_top - deltaP,
+                                     num=self.num_nodes)  # [Pa]
+ 
+-        x_csd = self.Solid_1.x_distrib  # [m]
++        x_csd = self.Solid_1.x_distrib * 1e-6  # [m]
+         csd = self.Solid_1.distrib  # [-]
+         mom_zero = self.Solid_1.moments[0]  # [-]
+ 
+diff --git a/PharmaPy/SolidLiquidSep.py b/PharmaPy/SolidLiquidSep.py
+index 55263fe..7c936e5 100644
+--- a/PharmaPy/SolidLiquidSep.py
++++ b/PharmaPy/SolidLiquidSep.py
+@@ -291,7 +291,7 @@ class DeliquoringStep:
+ 
+         # Solid properties
+         csd = self.Solid_1.distrib #* 1e6
+-        diam_i = self.Solid_1.x_distrib# * 1e-6  # um
++        diam_i = self.Solid_1.x_distrib * 1e-6  # m
+         mom_zero = self.Solid_1.moments[0]
+         alpha = self.CakePhase.alpha
+ 
+diff --git a/tests/test_drying_gas_balance.py b/tests/test_drying_gas_balance.py
+index 401616f..dbe3ab5 100644
+--- a/tests/test_drying_gas_balance.py
++++ b/tests/test_drying_gas_balance.py
+@@ -178,7 +178,7 @@ def test_solve_unit_single_node_initial_state_includes_condensed_temperature(
+     )
+     solid = SimpleNamespace(
+         temp=302.0,  # [K]
+-        x_distrib=np.array([1.0, 2.0]),  # [m]
++        x_distrib=np.array([100.0, 200.0]),  # [um]
+         distrib=np.array([1.0, 1.0]),  # [-]
+         # Synthetic distribution moments [m**0, m, m**2, m**3, m**4].
+         moments=np.array([1.0, 1.0, 2.0, 4.0, 0.0]),
+@@ -217,6 +217,15 @@ def test_solve_unit_single_node_initial_state_includes_condensed_temperature(
+         "Explicit_Problem",
+         lambda *args, **kwargs: SimpleNamespace(),
+     )
++    sat_inputs = {}
++
++    def capture_sat_inf(x_vec, *args):
++        sat_inputs["diameters"] = x_vec.copy()
++        return 0.2
++
++    monkeypatch.setattr(drying_model, "get_sat_inf", capture_sat_inf)
+ 
+     with pytest.raises(CapturedInitialState):
+         dryer.solve_unit(deltaP=10.0)
++
++    np.testing.assert_allclose(sat_inputs["diameters"], np.array([100e-6, 200e-6]))
+diff --git a/tests/test_solid_liquid_sep_units.py b/tests/test_solid_liquid_sep_units.py
+new file mode 100644
+index 0000000..fa66073
+--- /dev/null
++++ b/tests/test_solid_liquid_sep_units.py
+@@ -0,0 +1,57 @@
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++import PharmaPy.SolidLiquidSep as solid_liquid_sep
++
++
++pytestmark = pytest.mark.unit
++
++
++def test_deliquoring_converts_crystal_sizes_from_micrometers(monkeypatch):
++    """Deliquoring capillary correlations and threshold pressure use meters."""
++    step = solid_liquid_sep.DeliquoringStep.__new__(
++        solid_liquid_sep.DeliquoringStep
++    )
++    diam_um = np.array([50.0, 100.0, 200.0])
++    csd = np.array([1.0, 2.0, 1.0])
++    step.Solid_1 = SimpleNamespace(
++        x_distrib=diam_um,
++        distrib=csd,
++        moments=np.array([3.0]),
++        getPorosity=lambda: 0.4,
++    )
++    step.CakePhase = SimpleNamespace(alpha=10.0)
++    step.Liquid_1 = SimpleNamespace(
++        getDensity=lambda: np.array([1000.0]),
++        getViscosity=lambda: np.array([1e-3]),
++        getSurfTension=lambda: np.array([0.072]),
++    )
++    step.cake_height = 0.05
++
++    captured = {}
++
++    def capture_sat_inf(x_vec, *args):
++        captured["sat_diameters"] = x_vec.copy()
++        return 0.2
++
++    class ThresholdCaptured(Exception):
++        pass
++
++    def capture_threshold(x_vals, y_vals):
++        captured["threshold_diameters"] = x_vals.copy()
++        captured["threshold_pressure"] = y_vals.copy()
++        raise ThresholdCaptured
++
++    monkeypatch.setattr(solid_liquid_sep, "get_sat_inf", capture_sat_inf)
++    monkeypatch.setattr(solid_liquid_sep, "trapezoidal_rule", capture_threshold)
++
++    with pytest.raises(ThresholdCaptured):
++        step.solve_unit(deltaP=50_000.0, runtime=1.0)
++
++    diam_m = diam_um * 1e-6
++    np.testing.assert_allclose(captured["sat_diameters"], diam_m)
++    np.testing.assert_allclose(captured["threshold_diameters"], diam_m)
++    expected_threshold = 4.6 * (1 - 0.4) * 0.072 / 0.4 / diam_m * csd
++    np.testing.assert_allclose(captured["threshold_pressure"], expected_threshold)

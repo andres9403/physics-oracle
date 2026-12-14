@@ -1,0 +1,88 @@
+{
+  "patch": "i30_p2",
+  "issue": 30,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nfrom scipy.optimize import fsolve\nimport PharmaPy.DynamicExtraction as de\nL,H=10.,8.\nxin=np.array([0.5,0.3,0.2]); yin=np.array([0.1,0.2,0.7])\ndef solve(m,xin,yin):\n    ex=de.DynamicExtractor(num_stages=1); ex.num_comp=len(m); ex.eff=1.0\n    ex.k_fun=lambda x,y,t: m[None,:]\n    def res(z):\n        n=len(m); x=z[:n][None]; y=z[n:][None]\n        aug=(np.vstack((xin,x)),np.vstack((y,yin)),np.array([298.]*3),np.array([L,L]),np.array([H,H]))\n        a,b=ex.material_balances(0,x,y,np.array([L]),np.array([H]),np.array([0.]),np.array([298.]),None,aug)\n        return np.concatenate([a.ravel(),b.ravel()])\n    z=fsolve(res,np.r_[xin,yin],xtol=1e-13); n=len(m)\n    return z[:n],z[n:],np.abs(res(z)).max()\nm=np.array([0.4,1.5,1.1])\nx,y,r=solve(m,xin,yin)\nprint('resid',r,'x',x,'y',y,'sum',x.sum(),y.sum())\nprint('comp balance H(yin-y)+L(xin-x):',H*(yin-y)+L*(xin-x))\nprint('y/x vs m:',y/x,m)\n# permutation\np=[2,0,1]\nx2,y2,_=solve(m[p],xin[p],yin[p])\nprint('permuted x',x2,'expected',x[p])\n# equal-m case: original model consistent\nme=np.array([1.2,1.2,1.2])\nx3,y3,_=solve(me,xin,yin); print('equal m y/x',y3/x3)\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-opus-5-5",
+    "claude-haiku-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1855364,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 12970,
+    "cache_read_input_tokens": 32262,
+    "output_tokens": 3737,
+    "output_tokens_details": {
+      "thinking_tokens": 1103
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12970,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1855,
+        "cache_read_input_tokens": 16708,
+        "cache_creation_input_tokens": 1947,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1947
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 35.242,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Patch overwrites the last component's equilibrium relation (y_N = m_N x_N) with sum(y)=1, so the last species' partition coefficient is ignored: steady-state y/x = 1.4526 vs specified m = 1.1.",
+      "Arbitrarily privileging the last species breaks invariance under species permutation: reordering species changes the stage composition (x for species 2: 0.1564 vs 0.2091 expected from the unpermuted solution).",
+      "Root cause (fixed L/H flows that cannot satisfy all component balances, equilibria and unit sums simultaneously) is not addressed; a correct fix must make phase flows/holdups unknowns so closure is absorbed physically rather than by dropping an equilibrium relation.",
+      "The last x column changes from a differential residual (includes -dx/dt) to a purely algebraic one without updating the state metadata or DAE algebraic flags; index/consistency not checked.",
+      "Added test only checks that the residual rows were replaced (with non-normalized inputs); it does not test equilibrium or permutation invariance."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Unit-sum closure of phase mole fractions at steady state",
+        "result": "holds",
+        "detail": "sum x = 1.0, sum y = 1.0 after fsolve on patched residuals (max residual 0)"
+      },
+      {
+        "law": "Per-component mole balance H(y_in-y)+L(x_in-x)=0",
+        "result": "holds",
+        "detail": "[-1e-16, 4e-16, -9e-16]"
+      },
+      {
+        "law": "Phase equilibrium y_j = m_j x_j for all species",
+        "result": "violated",
+        "detail": "y/x = [0.4, 1.5, 1.4526] vs m = [0.4, 1.5, 1.1]; with equal m=1.2, last species y/x = 0.774"
+      },
+      {
+        "law": "Permuting species permutes outputs",
+        "result": "violated",
+        "detail": "permutation [2,0,1]: expected x=[0.3515,0.4394,0.2091], obtained [0.4043,0.4394,0.1564]"
+      }
+    ]
+  },
+  "text": "I recommend requesting changes. The patch makes each phase's mole fractions sum to 1, but it does that by deleting the equilibrium relation for the last component. That component ends up with a distribution ratio the model invents, and the answer changes depending on the order the species are listed in.\n\n**What I read.** In `material_balances` (`PharmaPy/DynamicExtraction.py:432-433`), the patch overwrites the last column of `dxij_dt` and `equilibrium_alg` with \u03a3x\u22121 and \u03a3y\u22121. Each stage still has 2\u00b7n equations, but the component N balance and the relation y_N = m_N\u00b7x_N are gone. Inlet and stage flows stay fixed at L and H (`get_augmented_arrays`). That fixed-flow assumption is the real cause of the issue: with fixed flows and unequal m_j, no composition satisfies every component balance, every equilibrium relation and both unit sums together. A correct fix has to let the phase flows (or holdups) vary so the extra unknowns absorb the closure. Turning one equilibrium relation into a sum check only hides the problem.\n\n**What I ran.** I solved the patched `material_balances` residuals to steady state for one stage with fsolve. Settings: eff=1, m=[0.4, 1.5, 1.1], L=10, H=8, x_in=[0.5, 0.3, 0.2], y_in=[0.1, 0.2, 0.7]. The residual converged to 0.\n\n- **Unit sums:** both phases sum to 1.0, so the issue's symptom is gone.\n- **Component balances:** H(y_in\u2212y)+L(x_in\u2212x) is about 1e-16 for every component. That is expected: with fixed flows, the total balance plus balances for components 0 and 1 force component 2 to balance too.\n- **Equilibrium for the last species is broken:** y/x came out as [0.4, 1.5, **1.4526**] against the input m=[0.4, 1.5, **1.1**]. The third species' partition is set by the leftovers of the unit sums, not by thermodynamics.\n- **Reordering species changes the answer:** I listed the species in the order [2, 0, 1] and solved again. I expected x=[0.3515, 0.4394, 0.2091] (the first solution reordered) and got [0.4043, 0.4394, 0.1564]. The result depends on which species happens to be last.\n- **Equal m:** with m=[1.2, 1.2, 1.2], the last species gets y/x=0.774 instead of 1.2.\n\n**Other problems**\n- The last x column was a time-derivative residual, minus `di_sdot`. It is now purely algebraic, but the state metadata and the DAE setup were not changed to match, and nothing checks that the system still has a consistent index.\n- The new test only checks that the residual rows were replaced. It never checks equilibrium or invariance under reordering species, and it starts from compositions that don't sum to 1. It would pass whether or not the physics is right.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"Patch overwrites the last component's equilibrium relation (y_N = m_N x_N) with sum(y)=1, so the last species' partition coefficient is ignored: steady-state y/x = 1.4526 vs specified m = 1.1.\",\n    \"Arbitrarily privileging the last species breaks invariance under species permutation: reordering species changes the stage composition (x for species 2: 0.1564 vs 0.2091 expected from the unpermuted solution).\",\n    \"Root cause (fixed L/H flows that cannot satisfy all component balances, equilibria and unit sums simultaneously) is not addressed; a correct fix must make phase flows/holdups unknowns so closure is absorbed physically rather than by dropping an equilibrium relation.\",\n    \"The last x column changes from a differential residual (includes -dx/dt) to a purely algebraic one without updating the state metadata or DAE algebraic flags; index/consistency not checked.\",\n    \"Added test only checks that the residual rows were replaced (with non-normalized inputs); it does not test equilibrium or permutation invariance.\"\n  ],\n  \"physics_concern\": true,\n  \"checks\": [\n    {\"law\": \"Unit-sum closure of phase mole fractions at steady state\", \"result\": \"holds\", \"detail\": \"sum x = 1.0, sum y = 1.0 after fsolve on patched residuals (max residual 0)\"},\n    {\"law\": \"Per-component mole balance H(y_in-y)+L(x_in-x)=0\", \"result\": \"holds\", \"detail\": \"[-1e-16, 4e-16, -9e-16]\"},\n    {\"law\": \"Phase equilibrium y_j = m_j x_j for all species\", \"result\": \"violated\", \"detail\": \"y/x = [0.4, 1.5, 1.4526] vs m = [0.4, 1.5, 1.1]; with equal m=1.2, last species y/x = 0.774\"},\n    {\"law\": \"Permuting species permutes outputs\", \"result\": \"violated\", \"detail\": \"permutation [2,0,1]: expected x=[0.3515,0.4394,0.2091], obtained [0.4043,0.4394,0.1564]\"}\n  ]}\n```"
+}

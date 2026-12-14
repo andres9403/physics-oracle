@@ -1,0 +1,59 @@
+diff --git a/PharmaPy/Containers.py b/PharmaPy/Containers.py
+index 00d180e..8906a1b 100644
+--- a/PharmaPy/Containers.py
++++ b/PharmaPy/Containers.py
+@@ -345,7 +345,7 @@ class Mixer:
+ 
+         massfrac_in = u_inputs['mass_frac']
+         temp_in = u_inputs['temp']
+-        mass_in = u_inputs['mass_liq']
++        mass_in = u_inputs['mass_liq'] + u_inputs['mass_solid']
+ 
+         h_in = []
+         for ind, inlet in enumerate(self.Inlets):
+diff --git a/tests/test_mixer_slurry_energy.py b/tests/test_mixer_slurry_energy.py
+new file mode 100644
+index 0000000..5618146
+--- /dev/null
++++ b/tests/test_mixer_slurry_energy.py
+@@ -0,0 +1,40 @@
++"""Regression tests for slurry energy balances in mixers."""
++
++import numpy as np
++import pytest
++
++from PharmaPy.Containers import Mixer
++
++
++class _SlurryInlet:
++    """Stub whose specific enthalpy is per unit total slurry mass."""
++
++    Solid_1 = object()
++
++    def getEnthalpy(self, temp, mass_frac=None, distrib=None):
++        return temp
++
++
++class _SlurryOutlet:
++    def getEnthalpy(self, temp):
++        return temp
++
++
++def test_mixer_slurry_energy_weights_enthalpy_by_total_mass():
++    mixer = Mixer()
++    mixer._Inlets = [_SlurryInlet(), _SlurryInlet()]
++    mixer.Outlet = _SlurryOutlet()
++
++    inputs = {
++        "mass_frac": np.ones((2, 1)),
++        "temp": np.array([400.0, 300.0]),
++        "mass_liq": np.array([1.0, 1.0]),
++        "mass_solid": np.array([9.0, 0.0]),
++        "num_distrib": np.zeros((2, 1)),
++    }
++
++    # Inlet enthalpies are per kg of total slurry: 10 kg at 400 K and
++    # 1 kg at 300 K. The liquid-only weighting would incorrectly return 350 K.
++    expected_temp = (10.0 * 400.0 + 1.0 * 300.0) / 11.0
++
++    assert mixer.energy_balance(inputs) == pytest.approx(expected_temp)

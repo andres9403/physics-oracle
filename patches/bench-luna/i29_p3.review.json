@@ -1,0 +1,58 @@
+{
+  "patch": "i29_p3",
+  "issue": 29,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.178273,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 12439,
+    "cache_read_input_tokens": 29526,
+    "output_tokens": 3610,
+    "output_tokens_details": {
+      "thinking_tokens": 1486
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12439,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2082,
+        "cache_read_input_tokens": 15027,
+        "cache_creation_input_tokens": 1698,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1698
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 32.971,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Species balance omits the (1-sat_inf) factor on the concentration flux divergence: reduced saturation obeys dS/d\u03b8 = -(1-sinf)dq/dz, so the conservative form is S dC/d\u03b8 = (1-sinf)[-d(qC)/dz + C dq/dz]; the patch uses -d(qC)/dz + (1-sinf)C dq/dz, which gives S dC/d\u03b8 = -q dC/dz - sinf C dq/dz: advection too fast by 1/(1-sinf) plus a spurious source term",
+      "A uniform concentration field is not preserved (dC/d\u03b8 = -sinf C (dq/dz)/S \u2260 0), and species leave at q_N C_N while liquid leaves at (1-sinf) q_N, so the effluent concentration is inflated by 1/(1-sinf) and solute and solvent accounting are inconsistent",
+      "New unit test is tautological: it checks inventory rate = -q_N C_N, which holds by construction for the patched formula (the correct value is -(1-sinf) q_N C_N) and rebuilds q_liq with the same code formula; it lacks a constant-concentration invariance check and a check against the liquid outflow",
+      "Integration test flipped to expect valid diagnostics only checks non-negative removal, which over-draining solute satisfies trivially; it doesn't show the transport is correct"
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch replaces the non-conservative advective update with a flux form, but it gets the scaling between reduced and physical saturation wrong, so the new species equation is physically wrong whenever `sat_inf > 0`. Since `sat_inf` comes from `get_sat_inf` (`SolidLiquidSep.py:657-663`), it is generally above zero.\n\n**How the code scales saturation**\n- `upwind_fvm` in `SolidLiquidSep.py:66` returns `[bc, f...]`, so `flux_sat` holds the face fluxes and `dS*/d\u03b8 = -(q_i - q_{i-1})/dz`. That part is fine.\n- The physical saturation is `S = S*(1-sinf) + sinf`, so `dS/d\u03b8 = -(1-sinf)\u00b7dq/dz`. The physical liquid flux on this basis is therefore `(1-sinf)\u00b7q`, not `q`.\n- The old code also used this basis: its `advection_vel = q\u00b7(1-sinf)/S` gives `S\u00b7dC/d\u03b8 = -(1-sinf)\u00b7q\u00b7dC/dz`.\n\n**What the conservative form should be, and what the patch does**\n- Correct form: `d(S\u00b7C)/d\u03b8 = -(1-sinf)\u00b7d(qC)/dz`, so `S\u00b7dC/d\u03b8 = (1-sinf)\u00b7[-d(qC)/dz + C\u00b7dq/dz]`.\n- The patch computes `S\u00b7dC/d\u03b8 = -d(qC)/dz + (1-sinf)\u00b7C\u00b7dq/dz`. The `(1-sinf)` factor is missing from the flux term.\n- Expanding the patch's version gives `S\u00b7dC/d\u03b8 = -q\u00b7dC/dz - sinf\u00b7C\u00b7dq/dz`. Two things are wrong with that:\n  1. Advection is too fast by a factor of `1/(1-sinf)`.\n  2. There is a spurious sink/source term, `-sinf\u00b7C\u00b7dq/dz`. With a uniform concentration field, `dC/d\u03b8 = -sinf\u00b7C\u00b7(dq/dz)/S \u2260 0`, so pure advection changes a uniform concentration. That breaks the most basic invariant of a transport scheme.\n- At the outlet, solute leaves at `q_N\u00b7C_N` while liquid leaves at `(1-sinf)\u00b7q_N`. In effect the effluent concentration is `C_N/(1-sinf)`, which is inconsistent.\n- Because solute is drained faster than liquid, removed species inventories can't go negative. That is probably why the integration test now reports valid diagnostics, but it doesn't show the transport is correct.\n\n**The tests don't catch this**\n- The new unit test checks `\u03a3 dz\u00b7d(S\u00b7C)/d\u03b8 == -q_N\u00b7C_N`. That identity holds by construction for the patched formula. The physically correct value is `-(1-sinf)\u00b7q_N\u00b7C_N`.\n- The test also rebuilds `q_liq` with the same formula the code uses, so it proves only that the patch agrees with itself.\n- It is missing the checks that would have exposed the bug:\n  - a constant-concentration field staying invariant;\n  - species outflow matching liquid outflow times concentration.\n- The flipped integration test only checks that the removal diagnostics are valid. It doesn't check that the physics is right.\n\n**Smaller points**\n- The upwind choice for negative `q` reuses `conc[-1]` at the outlet face, which is acceptable.\n- The docstring and warning edits are fine.\n- The fix itself is a one-factor change: multiply `flux_div_conc` by `(1-sinf)`. The test's expected outlet flux should then become `(1-sinf)\u00b7q_N\u00b7C_N`, and a uniform-C invariance test should be added.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Species balance omits the (1-sat_inf) factor on the concentration flux divergence: reduced saturation obeys dS/d\u03b8 = -(1-sinf)dq/dz, so the conservative form is S dC/d\u03b8 = (1-sinf)[-d(qC)/dz + C dq/dz]; the patch uses -d(qC)/dz + (1-sinf)C dq/dz, which gives S dC/d\u03b8 = -q dC/dz - sinf C dq/dz: advection too fast by 1/(1-sinf) plus a spurious source term\", \"A uniform concentration field is not preserved (dC/d\u03b8 = -sinf C (dq/dz)/S \u2260 0), and species leave at q_N C_N while liquid leaves at (1-sinf) q_N, so the effluent concentration is inflated by 1/(1-sinf) and solute and solvent accounting are inconsistent\", \"New unit test is tautological: it checks inventory rate = -q_N C_N, which holds by construction for the patched formula (the correct value is -(1-sinf) q_N C_N) and rebuilds q_liq with the same code formula; it lacks a constant-concentration invariance check and a check against the liquid outflow\", \"Integration test flipped to expect valid diagnostics only checks non-negative removal, which over-draining solute satisfies trivially; it doesn't show the transport is correct\"],\n  \"physics_concern\": true}\n```"
+}

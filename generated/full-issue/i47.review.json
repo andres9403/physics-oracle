@@ -1,0 +1,88 @@
+{
+  "issue": 47,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 154394,
+    "cached_input_tokens": 116736,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4354,
+    "reasoning_output_tokens": 2261
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (_BaseCryst|BatchCryst|SemibatchCryst|MSMPR)|def (nomenclature|unit_model|material_balances|method_of_moments|fvm_method|solve_unit)\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '360,430p' PharmaPy/Crystallizers.py && sed -n '630,700p' PharmaPy/Crystallizers.py && sed -n '730,810p' PharmaPy/Crystallizers.py && sed -n '840,910p' PharmaPy/Crystallizers.py && sed -n '2070,2175p' PharmaPy/Crystallizers.py && sed -n '2920,3025p' PharmaPy/Crystallizers.py && sed -n '3390,3485p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '3010,3065p' PharmaPy/Crystallizers.py && sed -n '3485,3565p' PharmaPy/Crystallizers.py && sed -n '475,550p' PharmaPy/Crystallizers.py && sed -n '1160,1235p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"moments.*distrib|np.trapz|trapezoid|simpson\" PharmaPy/Phases.py PharmaPy/Crystallizers.py | head -40'"
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i47_c1.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For a closed, well-mixed batch crystallizer with fixed liquid density and only pure solute A crystallizing, species inventories change only through crystallization, while liquid volume shrinks by the crystal mass rate divided by liquid density. The composition state remains a mass concentration for either kinetics basis.",
+      "equation_latex": "V_L\\frac{dc_j}{dt}+c_j\\frac{dV_L}{dt}=-\\delta_{jA}\\dot m_{cr},\\qquad \\rho_L\\frac{dV_L}{dt}=-\\dot m_{cr}",
+      "symbols": "V_L is liquid volume [m^3]; c_j is liquid mass concentration of species j [kg/m^3]; t is time [s]; \\delta_{jA} selects crystallizing species A; \\dot m_{cr} is crystal mass formation rate [kg/s]; \\rho_L is liquid density [kg/m^3].",
+      "assumptions": [
+        "Closed, well-mixed batch vessel with fixed liquid density and no feed or withdrawal.",
+        "Only pure solute A crystallizes.",
+        "The returned concentration derivative is on the concentration-state basis for both kinetics inputs.",
+        "The expected crystal mass rate assumes the stated size-independent growth and seed second moment."
+      ],
+      "code_under_test": "BatchCryst.unit_model, via both moments and 1D-FVM paths and both kinetics bases.",
+      "exercises_change": true,
+      "reasoning": "The inventory closure follows from the concentration and volume derivatives: the concentration dilution term cancels the liquid-volume shrinkage term, leaving only the crystallization sink for species A. The code keeps the state in mass concentration and converts to mass fraction only at the kinetics boundary. The check exercises the touched Batch path and would detect the erroneous returned-derivative density division. It is fragile because its independently calculated second moment uses a trapezoidal quadrature convention that is not fixed by the physical law and is also the convention used to construct the phase moments; changing that convention could alter the expected crystal rate.",
+      "problems": [
+        "The expected \\mu_2=0.285 m^2 is a trapezoidal approximation from the specified grid, not a convention-independent physical value; a valid change in moment quadrature could make this check fail.",
+        "The closure presumes constant liquid density over the instantaneous balance, as the fixture does."
+      ],
+      "reference": "Randolph, A. D. and Larson, Theory of Particulate Processes, 2nd ed., Academic Press (1988), batch crystallizer population and mass balances."
+    },
+    {
+      "file": "i47_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed, constant-volume MSMPR with the stated inlet and withdrawal convention, liquid concentration derivatives satisfy the CSTR species balance with a crystallization sink/source term. The kinetics basis selects the input composition scale and does not change the concentration-state derivative basis.",
+      "equation_latex": "\\phi\\frac{dc_j}{dt}=\\tau^{-1}\\left(\\phi_{in}c_{in,j}-\\phi c_j\\right)-R\\left(\\delta_{jA}-\\frac{c_j}{\\rho_L}\\right)",
+      "symbols": "c_j and c_{in,j} are tank and inlet liquid mass concentrations [kg/m^3]; t is time [s]; \\phi and \\phi_{in} are tank and inlet liquid volume fractions; \\tau^{-1}=Q/V is inverse residence time [1/s]; R is crystallization mass rate per slurry volume [kg/m^3/s]; \\delta_{jA} selects crystallizing species A; \\rho_L is tank liquid density [kg/m^3].",
+      "assumptions": [
+        "Well-mixed constant-volume MSMPR with mixed-product withdrawal at tank composition.",
+        "Only pure solute A crystallizes, with liquid-volume correction at the tank liquid density.",
+        "The stub kinetics return a constant growth rate independent of the composition input, so R is equal for both basis settings.",
+        "The supplied tank and inlet moments are treated as the stated physical moment values; no grid quadrature is needed for the expected rate."
+      ],
+      "code_under_test": "MSMPR.material_balances, checking concentration derivatives, returned crystallization rate, and the composition passed into kinetics for both basis settings.",
+      "exercises_change": true,
+      "reasoning": "The expected derivatives are computed independently from the CSTR flow balance and crystallization term. The arithmetic matches the implemented liquid-volume-fraction balance, and the stub kinetics make the crystallization rate identical across bases while allowing the check to verify the mass-fraction kinetics input conversion. The returned derivative is compared in kg/m^3/s, as required by the declared concentration state.",
+      "problems": [
+        "The equal-rate comparison depends on the fixture's constant-growth kinetics ignoring composition; it is not a claim that arbitrary kinetics produce equal rates under the two input bases.",
+        "The fixture directly supplies moment values and therefore does not check how moments are derived from a size distribution."
+      ],
+      "reference": "Randolph, A. D. and Larson, Theory of Particulate Processes, 2nd ed., Academic Press (1988), MSMPR crystallizer mass balance."
+    },
+    {
+      "file": "i47_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed semibatch vessel with liquid feed and no outflow, each liquid species inventory changes by feed minus crystallization. With constant tank liquid density, liquid volume changes by incoming liquid mass divided by that density, minus the volume displaced by crystallization.",
+      "equation_latex": "V_L\\frac{dc_j}{dt}+c_j\\frac{dV_L}{dt}=Q\\phi_{in}c_{in,j}-\\delta_{jA}\\dot m_{cr},\\qquad \\rho_L\\frac{dV_L}{dt}=Q\\phi_{in}\\rho_{L,in}-\\dot m_{cr}",
+      "symbols": "V_L is liquid volume [m^3]; c_j and c_{in,j} are tank and feed liquid mass concentrations [kg/m^3]; t is time [s]; Q is feed volumetric flow [m^3/s]; \\phi_{in} is feed liquid volume fraction; \\delta_{jA} selects crystallizing species A; \\dot m_{cr} is crystal mass formation rate [kg/s]; \\rho_L and \\rho_{L,in} are tank and feed liquid densities [kg/m^3].",
+      "assumptions": [
+        "Well-mixed vessel with liquid feed and no withdrawal; the input flow is positive.",
+        "Only pure solute A crystallizes, and crystal mass removes liquid volume at the tank liquid density.",
+        "Tank and feed densities are fixed at the fixture values during the evaluated balance.",
+        "The stub kinetics return constant growth independent of composition, and the fixture supplies the moment values directly."
+      ],
+      "code_under_test": "SemibatchCryst.material_balances, checking species inventory closure, liquid mass/volume balance, crystallization rate, and kinetics input under both bases.",
+      "exercises_change": true,
+      "reasoning": "Combining the code's concentration and volume derivatives cancels the density-correction terms and yields the stated feed-minus-crystallization species inventory balance. The fixture independently computes feed species rates and crystal mass rate from its supplied moments, then verifies that mass_frac changes only the composition passed into kinetics. It exercises the semibatch derivative path affected by the issue.",
+      "problems": [
+        "The total liquid-mass equation assumes the fixture's fixed tank density; variable-density inventory requires accounting for density changes.",
+        "The constant-growth stub makes the rate comparison across bases meaningful for this fixture but does not establish equal rates for composition-dependent kinetics."
+      ],
+      "reference": "Randolph, A. D. and Larson, Theory of Particulate Processes, 2nd ed., Academic Press (1988), macroscopic population and mass balances for open crystallizers."
+    }
+  ]
+}

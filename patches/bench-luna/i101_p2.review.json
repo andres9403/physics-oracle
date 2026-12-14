@@ -1,0 +1,57 @@
+{
+  "patch": "i101_p2",
+  "issue": 101,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1707124,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 11250,
+    "cache_read_input_tokens": 38555,
+    "output_tokens": 3627,
+    "output_tokens_details": {
+      "thinking_tokens": 1525
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11250,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2156,
+        "cache_read_input_tokens": 13811,
+        "cache_creation_input_tokens": 1725,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1725
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 34.077,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Single-temperature mass-basis branch (Phases.py:716, `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`) still drops supercritical component entries. This is the same root cause, so getEnthalpy(basis='mass') with a scalar temp above any component's critical temperature raises a shape mismatch, or with total_h=False and one subcritical component silently broadcasts that component's latent heat onto every species. It needs the same in-place fix (`deltahvap[idx] = ...`) and a test.",
+      "The new test's getEnthalpy(temp=temps, basis='mass') assertion passes only by coincidence: VaporPhase.getEnthalpy compares the temperature array element-wise against t_crit (temperature i vs component i), which happens to work because len(temps) == num_comp and the values line up. It also checks only shape, not value.",
+      "Pre-existing: a component that is subcritical at some requested temperatures and supercritical at others is still treated as subcritical, so the Watson term becomes NaN and raises ValueError. The patch and tests don't cover this mixed case."
+    ],
+    "physics_concern": true
+  },
+  "text": "The patch fixes the reported case, but it leaves the same bug one line below in the single-temperature branch, so I'm requesting changes.\n\n**What the patch gets right**\n\n- In the multi-temperature mass branch (`Phases.py:712-714`), the old code replaced the whole array with only the subcritical columns: `deltahvap = deltahvap[:, idx] / mw[idx] * 1000`.\n- The patch now converts those columns in place, so the array keeps shape `(num_temp, num_comp)`.\n- Units are right: J/mol \u00f7 g/mol \u00d7 1000 gives J/kg. Supercritical columns stay at zero latent heat, which matches the mole-basis branch and the issue's suggested fix.\n- Mole-basis behaviour is unchanged.\n\n**Problems**\n\n1. **The single-temperature mass branch has the same column-dropping bug.** Line 716 still reads `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`, so it returns only the `n_sub` subcritical entries instead of all `num_comp`.\n   - For a scalar temperature above one component's critical temperature, `getEnthalpy(basis='mass')` then computes `np.dot(deltaVap, mass_frac)` with shapes `(n_sub,)` and `(num_comp,)`, which raises a shape error.\n   - With `total_h=False` and exactly one subcritical component, `hSens + deltaVap` silently broadcasts that component's latent heat onto every species, including the supercritical one. That gives wrong values with no error.\n   - The mole basis keeps the full vector, so the two bases disagree in shape and content.\n   - The fix is the same in-place assignment: `deltahvap[idx] = deltahvap[idx] / self.mw[idx] * 1000`. A fix that addresses the cause should cover both branches, with a scalar-temperature supercritical test.\n\n2. **The test's `getEnthalpy` check passes only by coincidence.** `VaporPhase.getEnthalpy` decides which components are supercritical with `temp > self.t_crit` and `np.where(...)[0]`. With an array of temperatures, that compares temperature *i* against component *i*'s critical temperature.\n   - In the test, `temps=[660, 680]` and `t_crit=[650, 700]` happen to give the right split, and there are exactly two temperatures for two components.\n   - With three temperatures, or a different ordering, the enthalpy path would raise or pick the wrong sensible-heat phase.\n   - The assertion also checks only the output shape, not the value.\n   - At minimum the test should not suggest that multi-temperature `getEnthalpy` works in general. Better, check the value, or note that this path is still broken separately.\n\n3. **Minor, pre-existing:** if a component is subcritical at some requested temperatures and supercritical at others, it is still included in the subcritical set (`np.unique(np.where(...)[1])`). The Watson term then goes NaN for it and raises `ValueError`. That isn't in this issue's scope, but the new test only covers the case where each component stays on one side of its critical temperature at every requested temperature.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"Single-temperature mass-basis branch (Phases.py:716, `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`) still drops supercritical component entries. This is the same root cause, so getEnthalpy(basis='mass') with a scalar temp above any component's critical temperature raises a shape mismatch, or with total_h=False and one subcritical component silently broadcasts that component's latent heat onto every species. It needs the same in-place fix (`deltahvap[idx] = ...`) and a test.\",\n    \"The new test's getEnthalpy(temp=temps, basis='mass') assertion passes only by coincidence: VaporPhase.getEnthalpy compares the temperature array element-wise against t_crit (temperature i vs component i), which happens to work because len(temps) == num_comp and the values line up. It also checks only shape, not value.\",\n    \"Pre-existing: a component that is subcritical at some requested temperatures and supercritical at others is still treated as subcritical, so the Watson term becomes NaN and raises ValueError. The patch and tests don't cover this mixed case.\"\n  ],\n  \"physics_concern\": true}\n```"
+}

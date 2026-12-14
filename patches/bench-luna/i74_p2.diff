@@ -1,0 +1,79 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 4a94dc4..e2245c5 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -746,7 +746,7 @@ class Drying:
+         self.pres_gas = np.linspace(p_top, p_top - deltaP,
+                                     num=self.num_nodes)  # [Pa]
+ 
+-        x_csd = self.Solid_1.x_distrib  # [m]
++        x_csd = self.Solid_1.x_distrib * 1e-6  # [m]
+         csd = self.Solid_1.distrib  # [-]
+         mom_zero = self.Solid_1.moments[0]  # [-]
+ 
+diff --git a/PharmaPy/SolidLiquidSep.py b/PharmaPy/SolidLiquidSep.py
+index 55263fe..c9c4f89 100644
+--- a/PharmaPy/SolidLiquidSep.py
++++ b/PharmaPy/SolidLiquidSep.py
+@@ -291,7 +291,7 @@ class DeliquoringStep:
+ 
+         # Solid properties
+         csd = self.Solid_1.distrib #* 1e6
+-        diam_i = self.Solid_1.x_distrib# * 1e-6  # um
++        diam_i = self.Solid_1.x_distrib * 1e-6  # [m]
+         mom_zero = self.Solid_1.moments[0]
+         alpha = self.CakePhase.alpha
+ 
+diff --git a/tests/test_deliquoring_crystal_size_units.py b/tests/test_deliquoring_crystal_size_units.py
+new file mode 100644
+index 0000000..69a75dd
+--- /dev/null
++++ b/tests/test_deliquoring_crystal_size_units.py
+@@ -0,0 +1,47 @@
++"""Regression tests for crystal-size units in separation models."""
++
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++import PharmaPy.SolidLiquidSep as solid_liquid_sep
++from PharmaPy.SolidLiquidSep import DeliquoringStep
++
++
++pytestmark = pytest.mark.unit
++
++
++def test_deliquoring_converts_crystal_sizes_from_micrometers(monkeypatch):
++    """Pass SI diameters to the irreducible-saturation calculation."""
++    step = DeliquoringStep(num_nodes=2)
++    diameters_um = np.array([50.0, 100.0, 200.0])
++    step.Solid_1 = SimpleNamespace(
++        x_distrib=diameters_um,
++        distrib=np.ones_like(diameters_um),
++        moments=np.array([1.0]),
++        getPorosity=lambda: 0.4,
++    )
++    step.CakePhase = SimpleNamespace(alpha=1.0)
++    step.Liquid_1 = SimpleNamespace(
++        getDensity=lambda: np.array([1000.0]),
++        getViscosity=lambda: np.array([1.0e-3]),
++        getSurfTension=lambda: np.array([0.07]),
++    )
++    step.cake_height = 0.01
++
++    class ReachedSaturationCalculation(Exception):
++        pass
++
++    received = {}
++
++    def capture_sizes(x_vec, *args):
++        received["x_vec"] = x_vec
++        raise ReachedSaturationCalculation
++
++    monkeypatch.setattr(solid_liquid_sep, "get_sat_inf", capture_sizes)
++
++    with pytest.raises(ReachedSaturationCalculation):
++        step.solve_unit(deltaP=1.0e5, runtime=1.0, verbose=False)
++
++    np.testing.assert_array_equal(received["x_vec"], diameters_um * 1.0e-6)

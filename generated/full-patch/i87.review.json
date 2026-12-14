@@ -1,0 +1,88 @@
+{
+  "issue": 87,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 248238,
+    "cached_input_tokens": 180608,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4114,
+    "reasoning_output_tokens": 2377
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def energy_balances|class SemibatchReactor|class CSTR|def getEnthalpy|cp_liq|states_uo\" PharmaPy/Reactors.py PharmaPy/Phases.py PharmaPy/Streams.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '1013,1105p' PharmaPy/Reactors.py && sed -n '1200,1305p' PharmaPy/Reactors.py && sed -n '350,415p' PharmaPy/Phases.py && sed -n '180,235p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc 'rg -n \"def getCpPure|def heat_transfer|def getHeatOfRxn|def get_rxn_rates|delta_hrxn|cp_liq\" PharmaPy/Reactors.py PharmaPy/Phases.py PharmaPy/Kinetics.py tests/integration/data/pfr_test_pure_comp.json'",
+    "/bin/bash -lc \"sed -n '275,310p' PharmaPy/Reactors.py && sed -n '285,360p' PharmaPy/Phases.py && sed -n '270,315p' PharmaPy/Kinetics.py && sed -n '616,690p' PharmaPy/Kinetics.py && sed -n '1,80p' tests/integration/data/pfr_test_pure_comp.json\"",
+    "/bin/bash -lc \"rg -n \\\"def getHeatOfRxn\\\" PharmaPy/Phases.py && sed -n '455,510p' PharmaPy/Phases.py && sed -n '110,180p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"rg -n \\\"getHeatOfRxn\\\" PharmaPy && sed -n '110,180p' PharmaPy/ThermoModule.py && sed -n '200,270p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"sed -n '258,292p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i87_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For an adiabatic, nonreacting semibatch reactor with ideal liquid enthalpies, the temperature derivative follows from the inlet enthalpy difference divided by the reactor heat capacity.",
+      "equation_latex": "\\frac{dT}{dt}=\\frac{F\\sum_i c_{in,i}\\int_T^{T_{in}}c_{p,i}(\\theta)\\,d\\theta}{V\\sum_i c_i c_{p,i}(T)}",
+      "symbols": "T, T_in: reactor and inlet temperatures [K]; F: inlet volumetric flow [m^3/s]; V: liquid volume [m^3]; c_i and c_in,i: reactor and inlet concentrations; c_p,i: pure-component molar heat capacity [J/(mol K)]; \u03b8: integration variable [K].",
+      "assumptions": [
+        "Ideal liquid mixture with no heat of mixing.",
+        "Semibatch operation with dV/dt = F and no outlet.",
+        "No reaction heat, no heat transfer, constant pressure, and no shaft work."
+      ],
+      "code_under_test": "PharmaPy/Reactors.py: SemibatchReactor.energy_balances (inherited from CSTR)",
+      "exercises_change": true,
+      "reasoning": "The closure is physically appropriate under the stated assumptions, and the expected value is independently integrated from the raw heat-capacity polynomials. However, the candidate labels its concentration inputs as mol/m^3 while multiplying them by 1000 to convert from the code's mol/L convention. That makes the check's stated units inconsistent.",
+      "problems": [
+        "Concentration units are inconsistent: the code's balance multiplies mol/L concentrations by 1000 to obtain mol/m^3, but SYMBOLS declares the inputs already in mol/m^3.",
+        "The closure assumes reaction and heat-transfer contributions vanish; the chosen zero reaction enthalpy and equal bath/reactor temperatures are intended to enforce this."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, unsteady-state energy balances for semibatch reactors."
+    },
+    {
+      "file": "i87_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A consistently formulated energy balance is invariant to the arbitrary reference temperature used to tabulate species enthalpies.",
+      "equation_latex": "\\left.\\frac{dT}{dt}\\right|_{T_{ref}=T_1}=\\left.\\frac{dT}{dt}\\right|_{T_{ref}=T_2}",
+      "symbols": "dT/dt: reactor temperature derivative [K/s]; T_ref: enthalpy reference temperature [K]; T_1 and T_2: alternative reference temperatures [K].",
+      "assumptions": [
+        "Semibatch operation with no outlet.",
+        "Species enthalpies are sensible enthalpies formed by integrating heat capacity from T_ref.",
+        "Reaction heat is zero and heat transfer vanishes in the selected state."
+      ],
+      "code_under_test": "PharmaPy/Reactors.py: SemibatchReactor.energy_balances (inherited from CSTR)",
+      "exercises_change": true,
+      "reasoning": "Changing the enthalpy reference shifts inlet and reactor species enthalpies by the same species-dependent constants. With the inlet composition used for both terms in the semibatch enthalpy-flow difference, those shifts cancel. Comparing independently constructed reactors at two reference temperatures is a valid metamorphic check and can expose a composition-weighting error in that balance.",
+      "problems": [
+        "The invariant is tested at one state and composition, so it does not establish behavior across all operating states.",
+        "The check relies on the selected reaction and heat-transfer terms being negligible or zero."
+      ],
+      "reference": "Smith, Van Ness, Abbott & Swihart, Introduction to Chemical Engineering Thermodynamics, enthalpy reference states and energy balances."
+    },
+    {
+      "file": "i87_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal liquid semibatch system with no reaction heat or heat transfer, adding feed at the reactor temperature causes no temperature change, regardless of feed composition.",
+      "equation_latex": "T_{in}=T\\;\\Longrightarrow\\;\\frac{dT}{dt}=0",
+      "symbols": "T and T_in: reactor and inlet temperatures [K]; dT/dt: reactor temperature derivative [K/s].",
+      "assumptions": [
+        "Ideal liquid mixing with no heat of mixing.",
+        "Semibatch operation with no outlet.",
+        "No reaction heat and no heat transfer."
+      ],
+      "code_under_test": "PharmaPy/Reactors.py: SemibatchReactor.energy_balances (inherited from CSTR)",
+      "exercises_change": true,
+      "reasoning": "At equal temperatures each species has zero inlet-to-reactor sensible enthalpy difference, independent of its concentration. The chosen cases use differing feed and reactor compositions, so an erroneous composition-weighted enthalpy subtraction can produce a nonzero result. The residual is normalized by a temperature-rate scale and the tolerance is reasonable for this direct balance evaluation.",
+      "problems": [
+        "Only two feed/reactor composition pairs are exercised, so the test samples rather than exhaustively covers the stated composition independence.",
+        "The small nonzero reaction rate mentioned in the comments is harmless here because the configured reaction enthalpy is zero."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, unsteady-state energy balances for semibatch reactors."
+    }
+  ]
+}

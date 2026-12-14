@@ -1,0 +1,89 @@
+{
+  "issue": 22,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 108116,
+    "cached_input_tokens": 96896,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3350,
+    "reasoning_output_tokens": 1367
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '240,310p' PharmaPy/Kinetics.py && sed -n '570,625p' PharmaPy/Kinetics.py && sed -n '620,715p' PharmaPy/Reactors.py && sed -n '235,295p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '715,765p' PharmaPy/Reactors.py && rg -n \\\"def get_rxn_rates|overall_rates|normalized_stoich\\\" PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"sed -n '769,825p' PharmaPy/Kinetics.py && rg -n \\\"energy_balances\\\\(\\\" PharmaPy/Reactors.py | head\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i22_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Reaction heat must use an extent rate on the same stoichiometric basis as the heat of reaction. A unique species balance gives that extent rate when divided by its as-written stoichiometric coefficient.",
+      "equation_latex": "\\dot Q_{rxn}=-V\\,1000\\sum_i\\Delta H_{rxn,i}(T)\\dot\\xi_i,\\qquad \\dot\\xi_i=\\frac{1}{\\nu_{ij^*}}\\frac{dC_{j^*}}{dt}",
+      "symbols": "\\dot Q_{rxn}: reaction heat source [W]; V: reactor volume [m^3]; 1000: L/m^3 conversion; \\Delta H_{rxn,i}: heat of reaction per mole of reaction as written [J/mol_rxn]; \\dot\\xi_i: volumetric extent rate [mol_rxn/L/s]; \\nu_{ij^*}: as-written stoichiometric coefficient for a species participating only in reaction i; dC_{j^*}/dt: that species' production rate [mol/L/s].",
+      "assumptions": [
+        "The selected species participates in only one reaction and its as-written stoichiometric coefficient is nonzero.",
+        "The heat of reaction is evaluated at its reference temperature, so the Kirchhoff correction vanishes.",
+        "The batch is well mixed and constant volume, and heat transfer is zero.",
+        "Kinetic time units are seconds for the reported heat source to have units of watts."
+      ],
+      "code_under_test": "Calls BatchReactor.material_balances to obtain species rates and BatchReactor.energy_balances with heat_prof=True to obtain the reaction heat source; these paths call RxnKinetics.get_rxn_rates and ThermoPhysicalManager.getHeatOfRxn.",
+      "exercises_change": true,
+      "reasoning": "The material balance maps each per-reaction rate through normalized stoichiometry, while the energy balance multiplies those rates by heat of reaction computed from the raw stoichiometry. Dividing the selected species rate by its raw coefficient independently recovers the as-written extent rate. Comparing the resulting heat with the energy source tests the basis mismatch at issue.",
+      "problems": [
+        "The selected species must truly be unique to its reaction; the supplied cases identify such species.",
+        "The test assumes kinetic time units are seconds when interpreting the source as watts."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, nonisothermal reactor energy balances (chapter varies by edition)."
+    },
+    {
+      "file": "i22_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Rescaling every stoichiometric coefficient by a positive factor and scaling the reaction enthalpy by the same factor preserves the chemistry and the heat released per mole of reactant A consumed.",
+      "equation_latex": "\\frac{\\dot Q_{rxn}[\\lambda\\nu,\\lambda\\Delta H]}{-\\dot n_A[\\lambda\\nu,\\lambda\\Delta H]}=\\frac{\\dot Q_{rxn}[\\nu,\\Delta H]}{-\\dot n_A[\\nu,\\Delta H]}",
+      "symbols": "\\dot Q_{rxn}: reaction heat source [W]; \\dot n_A: molar consumption rate of A [mol/s]; \\nu: as-written stoichiometric row; \\lambda: positive scale factor; \\Delta H: heat of reaction per mole of reaction as written [J/mol_rxn].",
+      "assumptions": [
+        "The reaction rate law is held fixed across equation rewrites, as in the candidate's fixed second order in A.",
+        "The enthalpy is at its reference temperature, so its temperature correction is zero.",
+        "The reactor is a constant-volume batch with zero heat transfer, and kinetic time units are seconds.",
+        "The chosen reactant has a nonzero consumption rate."
+      ],
+      "code_under_test": "Builds related RxnKinetics inputs and compares BatchReactor.energy_balances heat sources against BatchReactor.material_balances consumption rates for A.",
+      "exercises_change": true,
+      "reasoning": "Under the rewrite, the normalized stoichiometry leaves A's species rate unchanged, while the enthalpy per reaction as written scales with the equation. Therefore the physical heat per mole of A consumed is invariant. The reactor's energy source currently multiplies raw-basis enthalpy by normalized-basis rate, so this relation can expose the mismatch.",
+      "problems": [
+        "The check is only meaningful with a nonzero A consumption rate; its supplied concentration and rate parameters are intended to ensure one.",
+        "The reaction order is deliberately fixed across the rewrites; changing kinetic orders with stoichiometric coefficients would change the modeled rate law."
+      ],
+      "reference": "Smith, Van Ness, Abbott, and Swihart, Introduction to Chemical Engineering Thermodynamics, reaction enthalpy and its dependence on reaction stoichiometry (chapter varies by edition)."
+    },
+    {
+      "file": "i22_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an adiabatic, constant-volume liquid batch with additive ideal-mixture heat capacity, the sensible heat capacity times the temperature rate equals the negative reaction enthalpy source computed from as-written extent rates. Kirchhoff's law gives the temperature-dependent reaction enthalpy.",
+      "equation_latex": "V\\,1000\\left(\\sum_j C_j c_{p,j}(T)\\right)\\frac{dT}{dt}=-V\\,1000\\sum_i\\Delta H_i(T)\\dot\\xi_i,\\qquad \\Delta H_i(T)=\\Delta H_i(T_{ref})+\\int_{T_{ref}}^T\\sum_j\\nu_{ij}c_{p,j}(\\tau)\\,d\\tau,\\qquad \\dot\\xi_i=\\frac{1}{\\nu_{ij^*}}\\frac{dC_{j^*}}{dt}",
+      "symbols": "V: liquid volume [m^3]; C_j: concentration of each liquid component, including inerts and solvent [mol/L]; c_{p,j}: pure-component liquid molar heat capacity [J/mol/K]; dT/dt: batch temperature rate [K/s]; \\Delta H_i(T): reaction enthalpy per mole of reaction as written [J/mol_rxn]; T_ref: heat-of-reaction reference temperature [K]; \\nu_{ij}: as-written stoichiometric coefficient; \\dot\\xi_i: volumetric extent rate [mol_rxn/L/s]; dC_{j^*}/dt: production rate of a species participating only in reaction i [mol/L/s].",
+      "assumptions": [
+        "The reactor is adiabatic, constant volume, and has no shaft work.",
+        "Liquid mixture heat capacity is additive from the database pure-component heat capacities.",
+        "The database heat-capacity polynomials and Kirchhoff correction apply over the tested temperature interval.",
+        "Each selected species uniquely identifies one reaction extent.",
+        "Kinetic time units are seconds."
+      ],
+      "code_under_test": "Uses BatchReactor.material_balances to infer extents and BatchReactor.energy_balances for dT/dt; the latter calls ThermoPhysicalManager.getHeatOfRxn and RxnKinetics.get_rxn_rates.",
+      "exercises_change": true,
+      "reasoning": "The independently evaluated enthalpy correction integrates the database heat-capacity polynomials against raw stoichiometry, and the expected temperature rate uses the additive mixture heat capacity. The unique-species material rates recover raw-basis extents. The 10-point Gauss-Legendre rule integrates the supplied low-degree polynomials exactly up to floating-point rounding, so the tight algebraic comparison does not depend on matching a discretized integration convention.",
+      "problems": [
+        "The candidate assumes the database heat-capacity coefficients represent the same pure-component polynomial convention used by the thermodynamics module.",
+        "The selected species must be unique to its reaction, as it is in the supplied cases.",
+        "The check assumes kinetic time units are seconds for dT/dt to be reported in K/s."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, nonisothermal reactor energy balances; Smith, Van Ness, Abbott, and Swihart, Introduction to Chemical Engineering Thermodynamics, Kirchhoff's law for reaction enthalpy (chapters vary by edition)."
+    }
+  ]
+}

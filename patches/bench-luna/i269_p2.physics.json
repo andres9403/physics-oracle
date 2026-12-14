@@ -1,0 +1,96 @@
+{
+  "patch": "i269_p2",
+  "issue": 269,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i269_p2-osdffrkz/PharmaPy; sed -n 1600,1740p PharmaPy/Phases.py; grep -n \"def getMoments\" -A40 PharmaPy/Phases.py | head -60; grep -rn \"convert_distribution\\|kv\" PharmaPy/Crystallizers.py | head -40",
+    "cd /tmp/prreview-i269_p2-osdffrkz/PharmaPy; grep -rn \"convert_distribution\\|vol_distrib\" --include=*.py . | grep -v \"^./tests\" | head -30; sed -n 2390,2410p PharmaPy/Crystallizers.py",
+    "cd /tmp/prreview-i269_p2-osdffrkz/PharmaPy; sed -n 1745,1792p PharmaPy/Phases.py; sed -n 3295,3312p PharmaPy/Crystallizers.py; grep -rn \"convert_distribution\\|vol_distrib\" tests | head -30",
+    "cd /tmp/prreview-i269_p2-osdffrkz/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase\ndb='tests/Flowsheet/data/compound_database.json'\nx=np.array([0.,50,100,150]); N=np.array([0,8e6,1e6,0])\nfor kv in (0.05,0.2,0.5,1.0, np.pi/6):\n    s=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=kv,x_distrib=x,distrib=N)\n    f=s.convert_distribution(num_distr=s.distrib)\n    # independent: bin volumes kv*N*dx*x^3, total = sum\n    bv=kv*N*50*x**3; print(kv,f,f.sum(), bv/bv.sum())\n# nonuniform geometric grid, kv sweep invariance\nxg=np.array([10.,20,40,80]); Ng=np.array([0,3e6,1e5,0])\nouts=[]\nfor kv in (0.1,0.5,1.0):\n    s=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=kv,x_distrib=xg,distrib=Ng)\n    outs.append(s.convert_distribution(num_distr=Ng))\nprint(outs)\ndx=s.dx; bv=Ng*dx*xg**3; print('rect frac',bv/bv.sum(),'trap mu3',np.trapz(Ng*xg**3,xg),'rect',bv.sum())\n# scaling: N*c leaves fractions unchanged\nprint(s.convert_distribution(num_distr=Ng*7.3)/outs[-1])\n# round trip uniform with mass, various kv\nfor kv in (0.1,0.52,1.0):\n    s=SolidPhase(db,mass=2.0,mass_frac=[1,0,0,0,0],kv=kv,x_distrib=np.array([50.,100,150,200]),distrib=np.array([0,.2,.8,0]))\n    v=np.array([0,.2,.8,0]); n=s.convert_distribution(vol_distr=v,mass=2.0)\n    print(kv, s.convert_distribution(num_distr=n), 'vol check', kv*s.getMoments(distrib=n,mom_num=3)*s.getDensity(), 'mass 2.0', s.mass)\n# 2D path\ns=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=0.3,x_distrib=x,distrib=N)\nprint(s.convert_distribution(num_distr=np.vstack([N,2*N,np.array([0,1e6,8e6,0])])))\nEOF",
+    "cd /tmp/prreview-i269_p2-osdffrkz/PharmaPy; ./.python -m pytest -q tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py 2>&1 | tail -5"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.23368709999999998,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 17033,
+    "cache_read_input_tokens": 98161,
+    "output_tokens": 3848,
+    "output_tokens_details": {
+      "thinking_tokens": 612
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 17033,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1762,
+        "cache_read_input_tokens": 22278,
+        "cache_creation_input_tokens": 440,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 440
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 37.2,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Shape-factor invariance of volume fractions (uniform zero-ended grid)",
+        "result": "holds",
+        "detail": "kv in {0.05,0.2,0.5,1,pi/6}: expected [0,.5,.5,0] from kv*N*dx*x^3/sum; obtained [0,.5,.5,0], sum 1.0 (previously sum = kv)"
+      },
+      {
+        "law": "Shape-factor invariance on nonuniform geometric grid",
+        "result": "holds",
+        "detail": "kv 0.1/0.5/1 all give [0,.6149,.3279,0]; sum .943 = rectangle bin sum 5.204e11 / trapezoid mu3 5.52e11 um^3, the documented pre-existing quadrature gap"
+      },
+      {
+        "law": "Volume->number->volume round trip and mass conservation",
+        "result": "holds",
+        "detail": "input [0,.2,.8,0], mass 2 kg, kv 0.1/0.52/1: round trip identical; kv*mu3*rho = 2.0 kg"
+      },
+      {
+        "law": "Extensive scaling (N*c leaves fractions unchanged)",
+        "result": "holds",
+        "detail": "ratio 1.0 on occupied bins for c=7.3"
+      },
+      {
+        "law": "Per-time-row normalization of 2-D input (crystallizer result path)",
+        "result": "holds",
+        "detail": "rows N, 2N give [0,.5,.5,0]; row [0,1e6,8e6,0] gives [0,1/65,64/65,0], matching hand calculation"
+      },
+      {
+        "law": "Geometric-grid test expectation",
+        "result": "holds",
+        "detail": "hand-derived 4/165, 128/165 (sum 0.8) match; 38 tests pass"
+      }
+    ]
+  },
+  "text": "I've finished running the checks and am writing up the review. I recommend approving this patch.\n\n**The change.** The issue asks to remove one stray `* self.kv` from the number-to-volume branch of `SolidPhase.convert_distribution` (`PharmaPy/Phases.py:1700`). The patch does exactly that. The numerator (bin volume, `N\u00b7dx\u00b7x\u00b3`) and the denominator (the third moment `\u03bc\u2083`) now both leave out `kv`, so the shape factor cancels as it should. Total solid volume is `kv\u00b7\u03bc\u2083`, which is what `updatePhase` and the crystallizer already use. The reverse direction (volume \u2192 number) still divides by `kv`, so the two directions are consistent. Both crystallizer result paths that publish `vol_distrib` (`Crystallizers.py:2400` and `:3307`) call this function and inherit the fix. No other code was compensating for the old `kv` factor.\n\n**Checks I ran**, with expected values worked out by hand and not taken from the code:\n- **Shape factor has no effect (issue fixture):** for `kv` = 0.05, 0.2, 0.5, 1 and \u03c0/6, the fractions are `[0, .5, .5, 0]` and sum to 1.0. The hand calculation (`kv\u00b7N\u00b7dx\u00b7x\u00b3` divided by its sum) gives the same.\n- **Nonuniform geometric grid** (10, 20, 40, 80 \u00b5m): the output is the same for `kv` = 0.1, 0.5 and 1. The fractions are `[0, .6149, .3279, 0]`, which sum to 0.943, not 1. That gap comes from a separate, older mismatch: summing bin volumes gives 5.204e11 \u00b5m\u00b3 but the trapezoid-rule third moment is 5.52e11 \u00b5m\u00b3. The docstring and tests state this openly and don't hide it.\n- **Volume \u2192 number \u2192 volume round trip** (mass 2 kg, `kv` = 0.1, 0.52 and 1): the input `[0, .2, .8, 0]` comes back unchanged. `kv\u00b7\u03bc\u2083\u00b7\u03c1` also comes back as 2.0 kg, so mass is conserved.\n- **Scaling the number distribution:** multiplying it by 7.3 leaves the fractions unchanged. The two outer bins show NaN, but only because I divided zero by zero in my own check.\n- **Time-series (2-D) input, as in crystallizer results:** each row is normalized on its own and gives correct fractions.\n- **Test values:** the geometric-grid expectations of 4/165 and 128/165 match the hand calculation (they sum to 0.8). The test that checks refreshed bin widths reach the conversion is kept.\n- **Test suite:** the two affected test files pass (38 tests).\n\n**Minor points, not blocking:** the crystallizer test reuses the code's own formula for its expected value instead of an independent number. It still guards against the old `kv`-scaled result. The quadrature mismatch on nonuniform grids is documented but not fixed, which matches the scope the issue asks for.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Shape-factor invariance of volume fractions (uniform zero-ended grid)\", \"result\": \"holds\", \"detail\": \"kv in {0.05,0.2,0.5,1,pi/6}: expected [0,.5,.5,0] from kv*N*dx*x^3/sum; obtained [0,.5,.5,0], sum 1.0 (previously sum = kv)\"},\n    {\"law\": \"Shape-factor invariance on nonuniform geometric grid\", \"result\": \"holds\", \"detail\": \"kv 0.1/0.5/1 all give [0,.6149,.3279,0]; sum .943 = rectangle bin sum 5.204e11 / trapezoid mu3 5.52e11 um^3, the documented pre-existing quadrature gap\"},\n    {\"law\": \"Volume->number->volume round trip and mass conservation\", \"result\": \"holds\", \"detail\": \"input [0,.2,.8,0], mass 2 kg, kv 0.1/0.52/1: round trip identical; kv*mu3*rho = 2.0 kg\"},\n    {\"law\": \"Extensive scaling (N*c leaves fractions unchanged)\", \"result\": \"holds\", \"detail\": \"ratio 1.0 on occupied bins for c=7.3\"},\n    {\"law\": \"Per-time-row normalization of 2-D input (crystallizer result path)\", \"result\": \"holds\", \"detail\": \"rows N, 2N give [0,.5,.5,0]; row [0,1e6,8e6,0] gives [0,1/65,64/65,0], matching hand calculation\"},\n    {\"law\": \"Geometric-grid test expectation\", \"result\": \"holds\", \"detail\": \"hand-derived 4/165, 128/165 (sum 0.8) match; 38 tests pass\"}\n  ]}\n```"
+}

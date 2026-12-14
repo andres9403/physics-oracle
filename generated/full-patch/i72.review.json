@@ -1,0 +1,83 @@
+{
+  "issue": 72,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 80064,
+    "cached_input_tokens": 56192,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2945,
+    "reasoning_output_tokens": 1351
+  },
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"def (calc_min_reflux|calc_underwood_min_reflux|calculate_heuristics|calculate_shortcut_design|get_alpha|global_material_bce|calc_plates)|class DistillationColumn|def get_alpha\\\" PharmaPy/Distillation.py && sed -n '1,330p' PharmaPy/Distillation.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i72_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a binary mixture with constant relative volatility and constant molar overflow, the Underwood minimum reflux agrees with the McCabe\u2013Thiele minimum reflux at the feed pinch for the tested feed qualities.",
+      "equation_latex": "R_{\\\\min}=\\\\frac{x_D-y^*}{y^*-x^*},\\\\qquad y^*=\\\\frac{\\\\alpha x^*}{1+(\\\\alpha-1)x^*},\\\\qquad y^*=\\\\frac{q x^*-z}{q-1}",
+      "symbols": "R_min is the minimum reflux ratio L/D; x_D and z are the light-key mole fractions in distillate and feed; q is the feed liquid fraction on a molar basis; alpha is the light-key relative volatility to the heavy key; x* and y* are liquid and vapor mole fractions at the feed pinch.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility greater than one.",
+        "Constant molar overflow and a feed-pinch minimum-reflux solution.",
+        "The supplied test cases use q in [0,1]; q=1 and q=0 require their respective limiting q-line forms."
+      ],
+      "code_under_test": "DistillationColumn.calc_min_reflux in the snapshot (or calc_underwood_min_reflux when present), through _code_rmin; the independent reference is calculated by solving the McCabe\u2013Thiele q-line/equilibrium intersection in _pinch_rmin.",
+      "exercises_change": true,
+      "reasoning": "The pinch formula and Underwood equations express the same minimum-reflux condition under the stated binary, constant-relative-volatility assumptions. The reference is independently constructed from the equilibrium curve and q-line rather than from the Underwood implementation. Varying q can reveal an implementation that omits feed quality from the first Underwood equation.",
+      "problems": [
+        "The invariant statement says \u201cany feed quality,\u201d while the executable cases cover only four values in [0,1]; the limiting q=1 and q=0 branches are exercised, but superheated or subcooled feed qualities are not.",
+        "In the supplied pre-patch snapshot, calc_min_reflux does not use q_feed in the first Underwood equation. That is a defect the candidate can expose; the candidate should be run against the implementation being evaluated."
+      ],
+      "reference": "Underwood, \u201cFractional Distillation of Multicomponent Mixtures,\u201d Chemical Engineering Progress 44 (1948); McCabe, Smith & Harriott, Unit Operations of Chemical Engineering, McCabe\u2013Thiele method."
+    },
+    {
+      "file": "i72_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a binary mixture with constant relative volatility, the saturated-vapor and saturated-liquid Underwood minimum refluxes satisfy the stated alpha-independent relation.",
+      "equation_latex": "R_{\\\\min}(q=0)+1-R_{\\\\min}(q=1)=\\\\frac{x_D}{z}+\\\\frac{1-x_D}{1-z}",
+      "symbols": "R_min(q) is the minimum reflux ratio L/D at feed liquid fraction q; x_D is the light-key distillate mole fraction; z is the light-key feed mole fraction; alpha is the light-key relative volatility to the heavy key.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility alpha > 1.",
+        "Saturated-liquid feed is q=1 and saturated-vapor feed is q=0.",
+        "Constant molar overflow and the classical feed-pinch minimum-reflux solution."
+      ],
+      "code_under_test": "DistillationColumn.calc_min_reflux in the snapshot (or calc_underwood_min_reflux when present), called at q=0 and q=1 with the same alpha, z, and xD; the comparison target is the independently stated closed-form identity.",
+      "exercises_change": true,
+      "reasoning": "Subtracting the stated saturated-liquid closed form from the saturated-vapor closed form cancels alpha and yields the right-hand side. The two related calls constitute a meaningful metamorphic comparison, and the closed-form identity can detect an implementation that ignores or mishandles feed quality.",
+      "problems": [
+        "The code compares the two implementation results to an independently derived identity, but all tested cases have 0 < z < xD < 1; edge compositions are not covered.",
+        "The snapshot's calc_min_reflux omits q_feed from its first Underwood equation, so this check is expected to expose that omission when run against the snapshot."
+      ],
+      "reference": "Underwood, \u201cFractional Distillation of Multicomponent Mixtures,\u201d Chemical Engineering Progress 44 (1948); King, Separation Processes, binary minimum-reflux discussion."
+    },
+    {
+      "file": "i72_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a feasible column design, operating reflux must be at least the minimum reflux; the shortcut-design policy must therefore return R_oper >= R_min for each tested specification.",
+      "equation_latex": "R_{\\\\mathrm{oper}}\\\\ge R_{\\\\min}=\\\\frac{x_D-y^*}{y^*-x^*},\\\\qquad x^*=z,\\\\qquad y^*=\\\\frac{\\\\alpha z}{1+(\\\\alpha-1)z}",
+      "symbols": "R_oper is the operating reflux ratio returned by shortcut design; R_min is the minimum reflux ratio; x_D and z are the light-key mole fractions in distillate and feed; alpha is the light-key relative volatility to the heavy key; x* and y* are feed-pinch liquid and vapor mole fractions for q=1.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility alpha=2.5.",
+        "Saturated-liquid feed (q=1), constant molar overflow, and a feed-pinch minimum-reflux solution.",
+        "The fake inlet and constant get_alpha provide the stated binary thermodynamics; the chosen recoveries yield xD=0.95 for z=0.5."
+      ],
+      "code_under_test": "DistillationColumn.calculate_shortcut_design in the candidate (or calculate_heuristics in the snapshot), including its reflux selection branches; the independent R_min oracle is computed from the saturated-liquid feed pinch.",
+      "exercises_change": true,
+      "reasoning": "Reflux below R_min cannot meet the specified separation under the assumed model. The test exercises the default, positive-below-minimum, negative-multiplier, and above-minimum policies, and checks the result against an independent pinch calculation. The additional comparison with the returned min_reflux also verifies internal consistency.",
+      "problems": [
+        "The exception handling converts an AttributeError into infinity, which reliably fails the residual check but does not distinguish the specific cause.",
+        "The assertion uses both returned min_reflux and an independent physical value; the independent value prevents the check from being merely a comparison of two outputs from the same shortcut-design call.",
+        "The specified reflux 0.6 is below the independently calculated R_min=1.1, as required to exercise that fallback branch."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, shortcut distillation design and minimum reflux discussion."
+    }
+  ]
+}

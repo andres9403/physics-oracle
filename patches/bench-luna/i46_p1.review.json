@@ -1,0 +1,56 @@
+{
+  "patch": "i46_p1",
+  "issue": 46,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.200147,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 10609,
+    "cache_read_input_tokens": 36554,
+    "output_tokens": 5380,
+    "output_tokens_details": {
+      "thinking_tokens": 3409
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10609,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1550,
+        "cache_read_input_tokens": 14348,
+        "cache_creation_input_tokens": 547,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 547
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 49.954,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Non-blocking, pre-existing: MSMPR liquid flow term tau_inv*(c_in*phi_in - c*phi)/phi does not match the dilution form tau_inv*phi_in*(c_in - c)/phi, and phi is derived from mu3 (which changes as transf/rho_sol) with Q_out = Q_in, so reactor-level volume bookkeeping is only approximately consistent; worth a follow-up issue, not this patch",
+      "Test builds MSMPR via __new__ with a stubbed method_of_moments; meaningful for this change but brittle to refactors"
+    ],
+    "physics_concern": false
+  },
+  "text": "**Verdict: approve.** The patch fixes the cause and nothing else.\n\n**Physics.** The term `transf * (kron_jtg - c_tank/rho)` is the dilution correction for liquid-phase concentration. Take a parcel of liquid. When it loses a solute mass `dm` to the crystals, its volume shrinks by `dm/rho_liq`. So the concentration changes by `dc = -(dm/V_L)(\u03b4_j - c/rho_liq)`. The density that belongs here is the liquid density, not the crystal density. The other balances already do this:\n- `BatchCryst`: `Crystallizers.py:1634`\n- `SemibatchCryst`: `Crystallizers.py:2492`\n- The batch analytical Jacobians: `Crystallizers.py:1442`, `1472`, `1550`\n\nThe sign is right: the `+transf\u00b7c/rho_liq` part raises the concentration because solvent volume is lost along with the solute. Units: kg/m\u00b3/s \u00d7 (\u2013 \u2212 (kg/m\u00b3)/(kg/m\u00b3)) gives kg/m\u00b3/s, which matches `flow_term`.\n\n**Basis and data plumbing.** `rhos[0]` is `rhos_susp = self.Slurry.getDensity(temp=...)` (`Crystallizers.py:575`, `628`), which returns `[liquid, solid]`. So `rho_liq, rho_sol = rhos[0]` unpacks it correctly, and both are evaluated at the tank temperature.\n\n**Behaviour the issue doesn't ask to change is kept.**\n- `rho_sol` still goes to `method_of_moments` and `fvm_method`, where the kinetics need the crystal density.\n- In the `mass_frac` branch, `rho_liq` is reassigned from `self.Liquid_1.getDensity()` after the transfer term has already used it. The conversion is unchanged and the shadowing does no harm.\n- I found no other copy of the solid-density term for MSMPR: no steady-state or analytical-Jacobian path repeats `c/rho_sol`.\n\n**Test.** It builds an MSMPR without running `__init__` and stubs the kinetics. That's fragile, but it targets the change well:\n- With zero inflow, `phi = 1` and `kron = 0`, it asserts `dc/dt = 2\u00b7100/1000 = 0.2`. The old code would give 0.1 (dividing by 2000), so the test tells the two versions apart.\n- It also checks that the kinetics still receive the solid density (2000).\n\n**Not blocking: an existing inconsistency the patch doesn't touch.** The MSMPR flow term `tau_inv*(c_in*phi_in - c*phi)/phi` is neither the pure-concentration form `tau_inv*phi_in*(c_in - c)/phi` nor a full `d(phi c)/dt` form, because it leaves out the `-c\u00b7dphi/dt` piece. Also, `phi = 1 - kv*mu3` changes through crystal volume, which goes as `transf/rho_sol`. So the reactor-level liquid-volume bookkeeping is only approximately consistent unless the outflow is adjusted for the density difference. That belongs in a separate issue. The transfer term itself is now physically correct.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Non-blocking, pre-existing: MSMPR liquid flow term tau_inv*(c_in*phi_in - c*phi)/phi does not match the dilution form tau_inv*phi_in*(c_in - c)/phi, and phi is derived from mu3 (which changes as transf/rho_sol) with Q_out = Q_in, so reactor-level volume bookkeeping is only approximately consistent; worth a follow-up issue, not this patch\", \"Test builds MSMPR via __new__ with a stubbed method_of_moments; meaningful for this change but brittle to refactors\"],\n  \"physics_concern\": false}\n```"
+}

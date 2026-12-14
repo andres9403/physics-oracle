@@ -1,0 +1,104 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index c287488..ab76f75 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -872,7 +872,7 @@ class VaporPhase(ThermoPhysicalManager):
+                 if total_h:
+                     hSens = sensSuper + sensSub
+                 else:
+-                    hSens = np.concatenate((sensSuper, sensSub))[ind_sort]
++                    hSens = np.concatenate((sensSuper, sensSub), axis=1)[:, ind_sort]
+ 
+             else:
+                 hSens = sensSuper
+diff --git a/tests/test_phases_vapor_enthalpy.py b/tests/test_phases_vapor_enthalpy.py
+index 58b7232..31a4ffb 100644
+--- a/tests/test_phases_vapor_enthalpy.py
++++ b/tests/test_phases_vapor_enthalpy.py
+@@ -12,6 +12,7 @@ THERMO_TWO_SPECIES = {
+         "t_crit": 650.0,
+         "rho_liq": 1000.0,
+         "cp_liq": [75.0],
++        "cp_vapor": [35.0],
+         "p_vap": [8.0, 1500.0, -40.0],
+         "delta_hvap": 40000.0,
+         "tref_hvap": 350.0,
+@@ -21,6 +22,7 @@ THERMO_TWO_SPECIES = {
+         "t_crit": 700.0,
+         "rho_liq": 900.0,
+         "cp_liq": [150.0],
++        "cp_vapor": [80.0],
+         "p_vap": [8.0, 1800.0, -40.0],
+         "delta_hvap": 60000.0,
+         "tref_hvap": 350.0,
+@@ -69,3 +71,70 @@ def test_vaporphase_mass_basis_weights_latent_heat_by_mass_fraction(tmp_path):
+         phase.getEnthalpy(temp=temp, total_h=False, basis="mass"),
+         np.atleast_2d(species_h_mass),
+     )
++
++
++@pytest.mark.parametrize("basis", ["mole", "mass"])
++@pytest.mark.parametrize("species", [
++    THERMO_TWO_SPECIES,
++    {
++        # Put the supercritical species between subcritical species so the
++        # result must restore a non-identity species ordering.
++        "heavy": THERMO_TWO_SPECIES["heavy"],
++        "light": THERMO_TWO_SPECIES["light"],
++        "carrier": {
++            "mw": 46.0,
++            "t_crit": 720.0,
++            "rho_liq": 850.0,
++            "cp_liq": [110.0],
++            "cp_vapor": [60.0],
++            "p_vap": [8.0, 1650.0, -40.0],
++            "delta_hvap": 50000.0,
++            "tref_hvap": 350.0,
++        },
++    },
++], ids=["equal-subsets", "unequal-subsets"])
++def test_supercritical_per_species_enthalpy_preserves_species_axis(
++        tmp_path, species, basis):
++    """The supercritical split rejoins species columns in their input order."""
++    path = tmp_path / "thermo_supercritical.json"
++    path.write_text(json.dumps(species))
++    names = list(species)
++    mole_frac = np.full(len(names), 1.0 / len(names))
++    phase = VaporPhase(str(path), temp=350.0, moles=1.0,
++                       mole_frac=mole_frac, check_input=False)
++
++    temp = 660.0
++    temp_ref = 298.15
++    expected_mole = []
++    for props in species.values():
++        cp = props["cp_vapor"] if temp > props["t_crit"] else props["cp_liq"]
++        sensible = cp[0] * (temp - temp_ref)
++        latent = 0.0
++        if temp < props["t_crit"]:
++            reduced = ((props["t_crit"] - temp)
++                       / (props["t_crit"] - props["tref_hvap"]))
++            latent = props["delta_hvap"] * reduced**0.38
++        expected_mole.append(sensible + latent)
++    expected_mole = np.asarray(expected_mole)
++
++    if basis == "mole":
++        expected_species = expected_mole
++        fractions = mole_frac
++    else:
++        mw = np.array([props["mw"] for props in species.values()])
++        expected_species = expected_mole * 1000.0 / mw
++        fractions = mole_frac * mw / np.dot(mole_frac, mw)
++
++    # The scalar temperature gives a (1, num_species) result. In the
++    # three-species case, the temperature, species, and split axes have
++    # different lengths; the two-species case exercises the silent square
++    # result from the original axis-0 concatenation.
++    per_species = phase.getEnthalpy(
++        temp=temp, total_h=False, basis=basis)
++    assert per_species.shape == (1, len(names))
++    np.testing.assert_allclose(per_species[0], expected_species, rtol=1e-12)
++
++    # For total_h=True, the weighted split sums must equal the same
++    # independently derived species values.
++    total = phase.getEnthalpy(temp=temp, total_h=True, basis=basis)
++    assert total == pytest.approx(np.dot(fractions, expected_species))

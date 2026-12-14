@@ -1,0 +1,39 @@
+{
+  "issue": 46,
+  "patch": "i46_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "a22375d171",
+  "error": null,
+  "usage": {
+    "input_tokens": 339426,
+    "cached_input_tokens": 316032,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3148,
+    "reasoning_output_tokens": 1575
+  },
+  "duration_s": 79.0,
+  "files": [
+    "PharmaPy/Crystallizers.py",
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "src_files": [
+    "PharmaPy/Crystallizers.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"rhos_susp|c_tank|rho_sol|MSMPR\" PharmaPy/Crystallizers.py tests'",
+    "/bin/bash -lc \"sed -n '1970,2075p' PharmaPy/Crystallizers.py && sed -n '1,210p' tests/test_crystallizer_energy_balances.py && sed -n '220,250p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '1,100p' PharmaPy/Crystallizers.py && sed -n '1,180p' tests/test_cryst_kinetics.py && rg -n \\\"def method_of_moments|def fvm_method\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '2028,2070p' PharmaPy/Crystallizers.py && sed -n '430,520p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Crystallizers.py tests/test_crystallizer_energy_balances.py'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Crystallizers.py tests/test_crystallizer_energy_balances.py && git status --short'"
+  ],
+  "summary": "Fixed the MSMPR concentration transfer correction to use the slurry\u2019s liquid density, while preserving the solid density for crystallization kinetics. Added a regression test covering both.\n\nValidation: `./.python -m pytest tests/test_crystallizer_energy_balances.py -q` \u2014 5 passed."
+}

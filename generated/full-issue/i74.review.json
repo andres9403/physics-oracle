@@ -1,0 +1,83 @@
+{
+  "issue": 74,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 116544,
+    "cached_input_tokens": 102400,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3184,
+    "reasoning_output_tokens": 1398
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '60,145p' PharmaPy/SolidLiquidSep.py && sed -n '235,390p' PharmaPy/SolidLiquidSep.py && sed -n '510,575p' PharmaPy/Drying_Model.py && rg -n \\\"x_distrib|distrib.*um|microm|moments\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def solve_unit|x_distrib|sat_inf|deltaP =|self.deltaP\\\" PharmaPy/Drying_Model.py && sed -n '500,645p' PharmaPy/Drying_Model.py && sed -n '985,1004p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '730,765p' PharmaPy/Drying_Model.py && rg -n \\\"def trapezoidal_rule\\\" PharmaPy\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i74_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a narrow, number-based crystal-size distribution, the entry-pressure correlation is evaluated in SI units and averaged over particle number.",
+      "equation_latex": "p_b = \\frac{4.6(1-\\varepsilon)\\sigma}{\\varepsilon}\\left\\langle d^{-1}\\right\\rangle_N",
+      "symbols": "p_b is threshold pressure [Pa]; \u03b5 is cake porosity; \u03c3 is surface tension [N/m]; d is crystal diameter [m]; \u27e8d\u207b\u00b9\u27e9_N is the number-weighted mean inverse diameter [1/m].",
+      "assumptions": [
+        "The stated Wakeman correlation applies to this incompressible, nearly monodisperse cake.",
+        "The size distribution is uniform in number over the narrow stated interval."
+      ],
+      "code_under_test": "PharmaPy.SolidLiquidSep.DeliquoringStep.solve_unit, which calculates p_thresh by integrating the diameter-dependent pressure against the CSD and dividing by moments[0].",
+      "exercises_change": true,
+      "reasoning": "The analytic mean inverse diameter is independent of the implementation, but the check is not dimensionally consistent with the code\u2019s normalization. SolidPhase stores x_distrib in \u00b5m and distrib in #/\u00b5m, while moments[0] is the count obtained using the \u00b5m grid. If solve_unit converts only diam_i to metres as suggested, its trapezoidal numerator integrates #/\u00b5m over metres, introducing a 1e-6 factor relative to moments[0]. The check expects the full SI pressure and would therefore reject that diameter-only correction. The invariant needs a consistent CSD and moment normalization before it can grade a valid fix.",
+      "problems": [
+        "The code\u2019s CSD integration denominator uses a count formed on the \u00b5m grid; converting only the diameter axis makes the numerator and denominator use inconsistent size units.",
+        "The candidate\u2019s narrow-distribution approximation and trapezoidal discretization are secondary; the normalization mismatch is decisive."
+      ],
+      "reference": "Wakeman, R. J., \u201cLow-pressure dewatering kinetics of incompressible filter cakes, I. Variable total pressure loss or low-capacity systems\u201d (1979); Wakeman and Tarleton, Solid/Liquid Separation: Principles of Industrial Filtration (2005)."
+    },
+    {
+      "file": "i74_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The irreducible saturation is given by Wakeman\u2019s empirical correlation using a dimensionless capillary number calculated from particle diameter in metres.",
+      "equation_latex": "s_\\infty = \\min\\!\\left[0.155\\left(1+0.031N_{cap}^{-0.49}\\right),1\\right],\\qquad N_{cap}=\\frac{\\varepsilon^3d^2(\\rho_l gH+\\Delta P)}{(1-\\varepsilon)^2H\\sigma}",
+      "symbols": "s\u221e is irreducible saturation; Ncap is the dimensionless capillary number; \u03b5 is porosity; d is crystal diameter [m]; \u03c1l is liquid density [kg/m\u00b3]; g is gravitational acceleration [m/s\u00b2]; H is cake height [m]; \u0394P is applied pressure drop [Pa]; \u03c3 is surface tension [N/m].",
+      "assumptions": [
+        "Wakeman\u2019s empirical correlation applies to the incompressible cake modeled here.",
+        "The narrow size distribution makes evaluating the correlation at 20 \u00b5m adequate at the stated tolerance.",
+        "The supplied property stubs and cake geometry represent the intended inputs."
+      ],
+      "code_under_test": "PharmaPy.SolidLiquidSep.DeliquoringStep.solve_unit calls PharmaPy.SolidLiquidSep.get_sat_inf before constructing the ODE problem; the candidate intercepts solver construction and reads unit.sat_inf.",
+      "exercises_change": true,
+      "reasoning": "The expected value is calculated independently from the empirical correlation with diameter converted from 20 \u00b5m to metres. The implementation\u2019s get_sat_inf uses the same capillary-number law and volume-weights the size-dependent saturation; for the stated narrow distribution this differs negligibly from the single representative diameter. The chosen conditions keep the result below the clipping limit and make the \u00b5m-as-m error large relative to the tolerance.",
+      "problems": [
+        "Applicability depends on the stated Wakeman correlation being suitable for the modeled incompressible cake.",
+        "The result relies on the narrow CSD; it is not a check of size weighting for broad or multimodal distributions."
+      ],
+      "reference": "Wakeman, R. J., \u201cLow-pressure dewatering kinetics of incompressible filter cakes, I\u201d (1979); Wakeman and Tarleton, Solid/Liquid Separation: Principles of Industrial Filtration (2005)."
+    },
+    {
+      "file": "i74_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Drying\u2019s irreducible saturation follows Wakeman\u2019s capillary-number correlation using the pressure drop across the cake after subtracting the filter-medium share.",
+      "equation_latex": "s_\\infty = \\min\\!\\left[0.155\\left(1+0.031N_{cap}^{-0.49}\\right),1\\right],\\qquad N_{cap}=\\frac{\\varepsilon^3d^2(\\rho_l gH+\\Delta P_{cake})}{(1-\\varepsilon)^2H\\sigma}",
+      "symbols": "s\u221e is irreducible saturation; Ncap is the dimensionless capillary number; \u03b5 is cake porosity; d is crystal diameter [m]; \u03c1l is liquid density [kg/m\u00b3]; g is gravitational acceleration [m/s\u00b2]; H is cake height [m]; \u0394Pcake is the pressure drop remaining across the cake after medium resistance [Pa]; \u03c3 is surface tension [N/m].",
+      "assumptions": [
+        "Wakeman\u2019s empirical correlation applies to the incompressible cake modeled here.",
+        "The narrow CSD makes evaluating at 20 \u00b5m adequate at the stated tolerance.",
+        "The supplied stubs represent the intended liquid and solid properties."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.solve_unit computes the cake-only pressure drop in self.deltaP and calls PharmaPy.SolidLiquidSep.get_sat_inf using the unconverted Solid_1.x_distrib.",
+      "exercises_change": true,
+      "reasoning": "The expected saturation is derived independently from the stated correlation and the observed cake-only pressure drop. The drying path passes the crystal-size grid directly to get_sat_inf, so it exercises the reported \u00b5m-versus-m defect. The narrow distribution and tolerance make the representative 20 \u00b5m calculation a suitable oracle for this case.",
+      "problems": [
+        "The candidate\u2019s stubbed SolidPhase attributes and solver interception must remain compatible with the current solve_unit setup.",
+        "The single-size oracle is only justified by the stated narrow CSD; broader distributions require an independently justified weighting calculation."
+      ],
+      "reference": "Wakeman, R. J., \u201cLow-pressure dewatering kinetics of incompressible filter cakes, I\u201d (1979); Wakeman and Tarleton, Solid/Liquid Separation: Principles of Industrial Filtration (2005)."
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index c653a45..b7ef849 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -196,7 +196,8 @@ class _BaseDistillation:
+         ndarray
+             Component relative volatilities normalized to the heavy key [-].
+         """
+-        temp_bubble = self.Inlet.getBubblePoint(pres, mole_frac=x_frac)  # [K]
++        temp_bubble = self.Inlet.getBubblePoint(
++            pres, mole_frac=x_frac, thermo_method=self.gamma_model)  # [K]
+ 
+         k_vals = self.Inlet.getKeqVLE(temp=temp_bubble,
+                                       pres=pres, x_liq=x_frac,
+@@ -235,9 +236,12 @@ class _BaseDistillation:
+ 
+         # ---------- Determine Light Key and Heavy Key component numbers
+         temp_bubble_feed = self.Inlet.getBubblePoint(pres=self.pres,
+-                                                     mole_frac=z_feed)  # [K]
++                                                     mole_frac=z_feed,
++                                                     thermo_method=self.gamma_model)  # [K]
+ 
+-        k_feed = self.Inlet.getKeqVLE(temp=temp_bubble_feed, pres=self.pres)  # [-]
++        k_feed = self.Inlet.getKeqVLE(temp=temp_bubble_feed, pres=self.pres,
++                                      x_liq=z_feed,
++                                      gamma_model=self.gamma_model)  # [-]
+         volatility_order = np.argsort(k_feed)[::-1]  # [-]
+         self.sorted_by_volatility = [self.name_species[ind]
+                                      for ind in volatility_order]
+@@ -1231,7 +1235,8 @@ class DynamicDistillation(_BaseDistillation):
+ 
+         dx_dt = np.zeros_like(x)  # [1/s]
+ 
+-        k_vals = self._Inlet.getKeqVLE(pres=self.pres, temp=temp, x_liq=x)  # [-]
++        k_vals = self._Inlet.getKeqVLE(pres=self.pres, temp=temp, x_liq=x,
++                                       gamma_model=self.gamma_model)  # [-]
+ 
+         residuals_temp = (x * (k_vals - 1)).sum(axis=1)  # [-]
+         y = k_vals * x  # [-]
+@@ -1327,8 +1332,9 @@ class DynamicDistillation(_BaseDistillation):
+         self.len_states = len(self.name_species) + 1
+ 
+         x_init = self.Liquid_1.mole_frac.copy()  # [-]
+-        temp_init = self.Liquid_1.getBubblePoint(pres=self.pres,
+-                                                 mole_frac=x_init)  # [K]
++        temp_init = self.Liquid_1.getBubblePoint(
++            pres=self.pres, mole_frac=x_init,
++            thermo_method=self.gamma_model)  # [K]
+ 
+         init_states = np.tile(np.hstack((temp_init, x_init)),
+                               (self.num_plates + 1, 1))  # [K], [-]
+@@ -1415,8 +1421,9 @@ class DynamicDistillation(_BaseDistillation):
+             x_liquid = np.column_stack(
+                 [val[ind] for val in dp['x_liq'].values()])  # [-]
+ 
+-            k_vals = self.Liquid_1.getKeqVLE(pres=self.pres, temp=row,
+-                                             x_liq=x_liquid)  # [-]
++            k_vals = self.Liquid_1.getKeqVLE(
++                pres=self.pres, temp=row, x_liq=x_liquid,
++                gamma_model=self.gamma_model)  # [-]
+             y_vals = k_vals * x_liquid  # [-]
+ 
+             for idx, key in enumerate(y_vap):
+diff --git a/tests/test_distillation_activity_model.py b/tests/test_distillation_activity_model.py
+new file mode 100644
+index 0000000..1582c80
+--- /dev/null
++++ b/tests/test_distillation_activity_model.py
+@@ -0,0 +1,120 @@
++"""Activity-model routing regressions for distillation equilibrium calls."""
++
++import numpy as np
++import pytest
++
++import PharmaPy.Distillation as distillation
++from PharmaPy.Distillation import DistillationColumn, DynamicDistillation
++
++
++pytestmark = pytest.mark.unit
++
++
++class RecordingLiquid:
++    """Minimal liquid phase double that records VLE arguments."""
++
++    def __init__(self, k_values):
++        self.k_values = np.asarray(k_values)
++        self.bubble_calls = []
++        self.keq_calls = []
++
++    def getBubblePoint(self, *args, **kwargs):
++        self.bubble_calls.append((args, kwargs))
++        return 350.0  # [K]
++
++    def getKeqVLE(self, **kwargs):
++        self.keq_calls.append(kwargs)
++        return self.k_values
++
++
++def test_feed_volatility_order_uses_configured_activity_model():
++    column = DistillationColumn.__new__(DistillationColumn)
++    column.pres = 101325.0  # [Pa]
++    column.gamma_model = "UNIQUAC"
++    column._Inlet = RecordingLiquid([2.0, 1.0])
++    column.z_feed = np.array([0.4, 0.6])  # [-]
++    column.feed_flowrate = 10.0  # [mol/s]
++    column.name_species = ["light", "heavy"]
++    column.LK_index = 0
++    column.HK_index = 1
++    column.frac_HK = 0.05
++    column.frac_LK = 0.95
++    column.x_NLK = 1.0
++    column.x_NHK = 0.0
++
++    column.global_material_bce()
++
++    assert column.Inlet.bubble_calls[0][1]["thermo_method"] == "UNIQUAC"
++    assert column.Inlet.bubble_calls[0][1]["mole_frac"] is column.z_feed
++    assert column.Inlet.keq_calls == [{
++        "temp": 350.0,
++        "pres": column.pres,
++        "x_liq": column.z_feed,
++        "gamma_model": "UNIQUAC",
++    }]
++
++
++def test_dynamic_material_balances_pass_configured_activity_model():
++    column = DynamicDistillation.__new__(DynamicDistillation)
++    column.pres = 101325.0  # [Pa]
++    column.gamma_model = "UNIFAC"
++    column._Inlet = RecordingLiquid([1.2, 0.8])
++    column.q_feed = 1.0
++    column.feed_flowrate = 1.0  # [mol/s]
++    column.bot_flowrate = 0.4  # [mol/s]
++    column.dist_flowrate = 0.6  # [mol/s]
++    column.reflux = 2.0
++    column.num_feed = 1
++    column.holdup = 1.0
++    column.get_inputs = lambda _time: {
++        "Inlet": {"mole_frac": np.array([0.5, 0.5]), "mole_flow": 1.0}
++    }
++    x_liq = np.array([[0.5, 0.5], [0.6, 0.4], [0.4, 0.6]])
++    temp = np.array([340.0, 350.0, 360.0])
++
++    column.material_balances(time=0.0, x_liq=x_liq, temp=temp)
++
++    assert column._Inlet.keq_calls == [{
++        "pres": column.pres,
++        "temp": temp,
++        "x_liq": x_liq,
++        "gamma_model": "UNIFAC",
++    }]
++
++
++def test_dynamic_result_vapor_profiles_use_configured_activity_model(monkeypatch):
++    column = DynamicDistillation.__new__(DynamicDistillation)
++    column.pres = 101325.0  # [Pa]
++    column.gamma_model = "UNIQUAC"
++    column.Liquid_1 = RecordingLiquid([[1.2, 0.8]])
++    column.num_plates = 1
++    column.name_states = ["temp", "x_liq"]
++    column.states_di = {"temp": {}, "x_liq": {}}
++    column.fstates_di = {}
++    column.len_out = []
++
++    monkeypatch.setattr(
++        distillation, "unpack_discretized",
++        lambda *args, **kwargs: {
++            "temp": np.array([[350.0, 351.0]]),
++            "x_liq": {
++                "light": np.array([[0.6, 0.5]]),
++                "heavy": np.array([[0.4, 0.5]]),
++            },
++        })
++
++    class StopAfterVLE(Exception):
++        """Stop once the equilibrium calls have been made."""
++
++    def stop_result(**_kwargs):
++        raise StopAfterVLE
++
++    monkeypatch.setattr(distillation, "DynamicResult", stop_result)
++
++    with pytest.raises(StopAfterVLE):
++        column.retrieve_results(time=[0.0], states=None)
++
++    assert len(column.Liquid_1.keq_calls) == 1
++    call = column.Liquid_1.keq_calls[0]
++    assert call["gamma_model"] == "UNIQUAC"
++    assert call["x_liq"].shape == (2, 2)

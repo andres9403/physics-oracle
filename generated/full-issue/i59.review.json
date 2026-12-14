@@ -1,0 +1,88 @@
+{
+  "issue": 59,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 148142,
+    "cached_input_tokens": 131840,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3178,
+    "reasoning_output_tokens": 1439
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (material_balances|retrieve_results|global_material_bce)|getKeqVLE|sorted_by_volatility|gamma_model|def getActivityCoeff\" PharmaPy/Distillation.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '180,260p' PharmaPy/Distillation.py && sed -n '620,720p' PharmaPy/Distillation.py && sed -n '1185,1245p' PharmaPy/Distillation.py && sed -n '1380,1435p' PharmaPy/Distillation.py && sed -n '830,925p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getBubblePoint|def __init__|def Inlet|Liquid_1\\\" PharmaPy/Distillation.py PharmaPy/ThermoModule.py | head -50 && sed -n '575,640p' PharmaPy/ThermoModule.py && sed -n '930,1020p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc 'rg -n \"BubblePoint\" PharmaPy/ThermoModule.py'"
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i59_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At the modified-Raoult bubble point, the vapor mole fractions sum to one, so the dynamic column's bubble-point residual vanishes.",
+      "equation_latex": "r_j=\\sum_i x_{ij}(K_{ij}-1)=0,\\qquad K_{ij}=\\frac{\\gamma_i(x_j,T_j)P_i^{\\mathrm{sat}}(T_j)}{P},\\qquad T_j=T^{\\mathrm{bub}}(x_j,P)",
+      "symbols": "x_{ij} is the liquid mole fraction of species i on plate j; K_{ij} is its vapor-liquid equilibrium ratio; gamma_i is the UNIQUAC activity coefficient; P_i^sat is saturation pressure; P is column pressure; T_j is the bubble-point temperature; r_j is the column's temperature residual.",
+      "assumptions": [
+        "Ideal vapor phase and modified Raoult's law apply.",
+        "The stated UNIQUAC parameters are valid and attached to the liquid phase.",
+        "The selected temperatures remain on the Antoine branch.",
+        "The independently solved bubble-point equation has a root in the specified bracket."
+      ],
+      "code_under_test": "DynamicDistillation.material_balances, which computes the first residual column from x * (k_vals - 1).",
+      "exercises_change": true,
+      "reasoning": "The oracle solves the bubble-point equation independently using UNIQUAC activity coefficients and saturation pressures, then checks the residual returned by the dynamic material balance. The implementation call omits gamma_model, so this check exercises the reported defect and can distinguish ideal K-values from the configured nonideal model.",
+      "problems": [
+        "The fixture depends on the compound database containing the stated species and valid UNIQUAC parameter support.",
+        "The vector-temperature call relies on paired two-dimensional temperature and composition inputs being supported by the VLE implementation."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (modified Raoult's law and bubble-point calculations)."
+    },
+    {
+      "file": "i59_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At a bubble point under modified Raoult's law, the equilibrium vapor composition sums to one and each component fraction is nonnegative.",
+      "equation_latex": "\\sum_i y_{ij}=1,\\qquad y_{ij}=K_{ij}x_{ij},\\qquad K_{ij}=\\frac{\\gamma_i(x_j,T_j)P_i^{\\mathrm{sat}}(T_j)}{P},\\qquad T_j=T^{\\mathrm{bub}}(x_j,P)",
+      "symbols": "y_{ij} is the reported vapor mole fraction of species i on plate j; x_{ij} is its liquid mole fraction; K_{ij} is the equilibrium ratio; gamma_i is the UNIQUAC activity coefficient; P_i^sat is saturation pressure; P is column pressure; T_j is the bubble-point temperature.",
+      "assumptions": [
+        "Ideal vapor phase and modified Raoult's law apply.",
+        "UNIQUAC parameters are valid and available on the liquid phase used by result retrieval.",
+        "The chosen bubble-point temperatures remain on the Antoine branch.",
+        "The supplied synthetic state history is accepted by result retrieval."
+      ],
+      "code_under_test": "DynamicDistillation.retrieve_results, which recomputes vapor compositions from K-values and liquid compositions.",
+      "exercises_change": true,
+      "reasoning": "The candidate independently computes bubble temperatures with UNIQUAC, then inspects vapor compositions produced by the touched result-retrieval path. Because that path omits gamma_model, its reported vapor composition need not normalize at those bubble points, so the check can expose the defect.",
+      "problems": [
+        "The broad exception handler can hide downstream post-processing errors if col.result was already set; the returned residual still checks the vapor-composition property.",
+        "The fixture depends on database species and attached UNIQUAC parameters matching the specified setup."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (modified Raoult's law and bubble-point calculations)."
+    },
+    {
+      "file": "i59_c3.py",
+      "verdict": "correct",
+      "confidence": "medium",
+      "law": "At a specified feed composition and bubble-point temperature, components with larger equilibrium K-values have greater volatility and must precede components with smaller K-values in the volatility ordering.",
+      "equation_latex": "K_i>K_k\\;\\Longrightarrow\\;\\operatorname{rank}(i)<\\operatorname{rank}(k),\\qquad K_i=\\frac{\\gamma_i(z,T_b)P_i^{\\mathrm{sat}}(T_b)}{P}",
+      "symbols": "K_i is the equilibrium ratio for species i; gamma_i is its UNIQUAC activity coefficient at feed composition z and bubble temperature T_b; P_i^sat is saturation pressure; P is column pressure; rank(i) is the position in the column's volatility ordering, with zero denoting most volatile.",
+      "assumptions": [
+        "Ideal vapor phase and modified Raoult's law apply.",
+        "The UNIQUAC parameters are valid and attached to the inlet liquid phase.",
+        "The stated feed composition and database produce non-tied K-value pairs separated by the candidate's 5% threshold.",
+        "The bubble-point calculation and K-value comparison use the same feed composition, pressure, and subcritical temperature regime."
+      ],
+      "code_under_test": "DistillationColumn.global_material_bce, which computes feed K-values and stores sorted_by_volatility.",
+      "exercises_change": true,
+      "reasoning": "The expected ordering is derived from independently calculated nonideal K-values, and the source path sorts using an ideal-default K-value call. The threshold excludes near-ties, while the reported fixture has a strongly separated pair whose ordering can expose the omitted activity model.",
+      "problems": [
+        "The implementation's bubble-point call in global_material_bce also omits an explicit activity-model argument; the candidate's expected bubble point is nonideal, so the check covers the intended end-to-end ordering behavior but not solely the K-value argument omission.",
+        "The candidate labels this metamorphic, but it is an independent-oracle ordering check; that label does not undermine the physical relation."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (multicomponent distillation and relative volatility/K-value ordering)."
+    }
+  ]
+}

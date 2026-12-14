@@ -1,0 +1,87 @@
+{
+  "issue": 50,
+  "run": "test-i50",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 138030,
+    "cached_input_tokens": 67968,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3041,
+    "reasoning_output_tokens": 1102
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g 'AGENTS.md' -g 'Phases.py' -g 'Streams.py' -g 'ThermoModule.py' -g 'compound_database.json'\"",
+    "/bin/bash -lc \"sed -n '175,330p' PharmaPy/Streams.py; cat tests/Flowsheet/data/compound_database.json; rg -n 'def (getDensity|frac_to_frac|__init__)|mw|mass_frac|rho' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '1,280p' PharmaPy/Phases.py; sed -n '790,1110p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n 'moments|SolidPhase|mass_flow|um\\\\*\\\\*|micron|micrometer' README* doc* --glob '*.md' --glob '*.rst' --glob '*.py'; rg -n 'def trapezoidal_rule' PharmaPy/Commons.py; rg --files -g 'AGENTS.md' -g '*solid*' -g '*Solid*' -g '*phase*' -g '*Phase*'\"",
+    "/bin/bash -lc \"sed -n '1,145p' PharmaPy/ThermoModule.py; sed -n '282,325p' PharmaPy/ThermoModule.py; sed -n '398,421p' PharmaPy/ThermoModule.py; rg -n 'moments=|moments =|init_mom|mom_init|SolidPhase\\\\(' tests PharmaPy doc* examples* --glob '*.py' --glob '*.rst' --glob '*.md'\"",
+    "/bin/bash -lc \"sed -n '104,172p' PharmaPy/MixedPhases.py; sed -n '673,695p' PharmaPy/Commons.py; nl -ba PharmaPy/Phases.py | sed -n '882,927p'; nl -ba PharmaPy/Streams.py | sed -n '222,240p'; nl -ba PharmaPy/Phases.py | sed -n '1056,1082p'\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i50_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Total amount of substance equals the sum of component masses divided by their molar masses.",
+      "equation_latex": "n=\\sum_i\\frac{10^3 m w_i}{M_i}",
+      "symbols": "n: total amount [mol]; m: solid mass [kg]; w_i: component mass fraction; M_i: component molar mass [g/mol].",
+      "assumptions": [
+        "Mass fractions sum to one.",
+        "The fixture retains the verified species order and molar masses."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, especially the mole calculation at line 927; ThermoPhysicalManager.frac_to_frac.",
+      "exercises_change": true,
+      "reasoning": "The hard-coded molar masses and species order match the database and its parser. The expected amount comes independently from component inventories, without using the constructor's mole fractions or average molar mass. The tolerance comfortably accommodates epsilon substitution while detecting the missing conversion.",
+      "problems": [
+        "Hard-coded property values and species order must track the fixture.",
+        "Covers explicit masses only; it does not test stale constructor mass after moment-derived mass initialization."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, chapter on Processes and Process Variables."
+    },
+    {
+      "file": "i50_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Particle volume follows the third size moment; additive component volumes determine mixture density, and component masses determine mole inventory.",
+      "equation_latex": "\\rho_s^{-1}=\\sum_i\\frac{w_i}{\\rho_i},\\qquad m=k_v\\mu_3\\rho_s,\\qquad n=10^3 k_v\\mu_3\\rho_s\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "rho_s: mixture density [kg/m^3]; rho_i: pure solid density [kg/m^3]; w_i: mass fraction; k_v: dimensionless particle volume factor; mu_3: absolute third size moment [m^3]; m: solid mass [kg]; M_i: molar mass [g/mol]; n: amount [mol].",
+      "assumptions": [
+        "Supplied moments use the implementation's absolute, metre-based internal basis.",
+        "Component volumes are additive, as implemented by getDensityMix.",
+        "Particle volume is k_v times characteristic length cubed."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, moment-derived volume and mass at lines 919\u2013922 and mole calculation at line 927; SolidPhase.getDensity.",
+      "exercises_change": true,
+      "reasoning": "Both expected quantities are calculated from supplied moments and independently specified fixture properties. The harmonic density rule matches the implemented mixing model. Although the constructor docstring describes micrometre moments, getMoments converts them to metre-based moments before the same mass calculation. On that internal basis, the check correctly tests both mass derivation and use of finalized mass for moles.",
+      "problems": [
+        "The moment basis is undocumented in the candidate and conflicts with the constructor docstring; volume-normalized or micrometre-based moments would require conversion.",
+        "The first moment vector is not exactly realizable by a nonnegative particle population: its first three moments imply zero size variance, but its third moment disagrees with that monodisperse population. This does not invalidate the tested third-moment identity, but a realizable fixture would be preferable.",
+        "Hard-coded densities assume the fixture's constant-density, additive-volume model."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes; Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes."
+    },
+    {
+      "file": "i50_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Mass flow and molar flow describe the same component throughput.",
+      "equation_latex": "\\dot n=10^3\\dot m\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "dot n: total molar flow [mol/s]; dot m: solid mass flow [kg/s]; w_i: component mass fraction; M_i: component molar mass [g/mol].",
+      "assumptions": [
+        "Mass and molar flows refer to the same solid composition and time basis.",
+        "The distribution represents an absolute number throughput per size interval for the stream."
+      ],
+      "code_under_test": "PharmaPy/Streams.py: SolidStream.__init__, lines 230\u2013237; PharmaPy/Phases.py: SolidPhase.__init__, getDistribution, and getMoments.",
+      "exercises_change": true,
+      "reasoning": "SolidStream invokes the affected constructor and copies its mass and moles into flow attributes. Case A independently predicts molar flow from prescribed mass flow. Case B independently checks the conversion between two reported flow bases. Using reported mass is legitimate here: the expected molar flow is not calculated from reported moles, and no particular quadrature result is required.",
+      "problems": [
+        "Case B cannot detect a common multiplicative error affecting both reported mass and molar flows consistently.",
+        "The distribution comment does not specify its time and volume basis; a per-volume number concentration would require a volumetric throughput.",
+        "Hard-coded molar masses and ordering depend on the fixture."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, chapter on Processes and Process Variables."
+    }
+  ]
+}

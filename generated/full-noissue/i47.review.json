@@ -1,0 +1,86 @@
+{
+  "issue": 47,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 118594,
+    "cached_input_tokens": 101120,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3187,
+    "reasoning_output_tokens": 1475
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (BatchCryst|SemibatchCryst)|def unit_model|mu_3|distr|adiabatic|mass_conc|vol_flow\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '850,980p' PharmaPy/Crystallizers.py && sed -n '2080,2170p' PharmaPy/Crystallizers.py && sed -n '2240,2290p' PharmaPy/Crystallizers.py && sed -n '3460,3520p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '790,858p' PharmaPy/Crystallizers.py && sed -n '100,190p' PharmaPy/Crystallizers.py && sed -n '3350,3380p' PharmaPy/Crystallizers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i47_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a closed batch, the liquid inventory of each species changes only by transfer into the crystals. For pure target crystals, that transfer is the target species\u2019 crystal mass formation rate.",
+      "equation_latex": "\\frac{d(C_j V_L)}{dt}=V_L\\frac{dC_j}{dt}+C_j\\frac{dV_L}{dt}=-\\delta_{jt}\\rho_s k_v\\frac{d\\mu_3}{dt}",
+      "symbols": "C_j is liquid mass concentration of species j; V_L is liquid volume; \\delta_{jt} selects the crystallizing target; \\rho_s is crystal density; k_v is the crystal volume shape factor; \\mu_3 is the total third moment, expressed in SI units.",
+      "assumptions": [
+        "Batch has no inlet or outlet.",
+        "Crystals contain only the target species.",
+        "Crystal volume is k_v\\mu_3 and crystal mass is \\rho_s k_v\\mu_3.",
+        "The model uses the mass_conc basis and prescribed temperature as configured.",
+        "The moment method\u2019s third-moment derivative represents crystal volume formation, including the configured nucleation contribution."
+      ],
+      "code_under_test": "BatchCryst.unit_model \u2192 BatchCryst.material_balances (moment method)",
+      "exercises_change": true,
+      "reasoning": "The code computes the liquid concentration and liquid-volume rates from the crystallization transfer rate. Combining those rates gives V_L dC_j/dt + C_j dV_L/dt = -\u03b4_jt transf. The moment-method population balance independently supplies the third-moment rate; for the stated pure-solid model, \u03c1_s k_v d\u03bc_3/dt is the corresponding crystal mass rate. The check compares these independently formed quantities at one state and can detect a mismatch.",
+      "problems": [],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, population-balance moments and coupled solute balance."
+    },
+    {
+      "file": "i47_c2.py",
+      "verdict": "correct",
+      "confidence": "medium",
+      "law": "For a well-mixed semibatch vessel receiving slurry, liquid-species inventory changes by liquid feed minus crystallization of the target. Crystal formation in the vessel excludes the solid crystals carried in with the feed.",
+      "equation_latex": "V_L\\frac{dC_j}{dt}+C_j\\frac{dV_L}{dt}=Q\\phi_{in}C_{in,j}-\\delta_{jt}\\rho_s k_v\\left(\\frac{d\\mu_3}{dt}-Q\\mu_{3,in}\\right),\\qquad \\phi_{in}=1-k_v\\mu_{3,in}",
+      "symbols": "C_j and C_{in,j} are tank and feed liquid concentrations; V_L is tank liquid volume; Q is slurry volumetric feed rate; \\phi_{in} is feed liquid volume fraction; \\mu_3 is total tank third moment; \\mu_{3,in} is feed third moment per slurry volume; \\rho_s is crystal density; k_v is the crystal volume shape factor; \\delta_{jt} selects the target species.",
+      "assumptions": [
+        "Semibatch has inflow and no outflow.",
+        "The slurry feed has liquid fraction 1-k_v\\mu_{3,in} and its feed moments use the stated per-slurry-volume basis.",
+        "Feed and tank liquid densities are equal; the candidate configures equal temperature and composition.",
+        "Crystals contain only the target species, with volume k_v\\mu_3.",
+        "The moment method\u2019s third-moment derivative includes the solid feed term and crystal growth/nucleation."
+      ],
+      "code_under_test": "SemibatchCryst.unit_model \u2192 SemibatchCryst.material_balances (moment method)",
+      "exercises_change": true,
+      "reasoning": "Combining the code\u2019s liquid concentration and volume rates cancels the liquid-density correction when feed and tank liquid densities are equal, leaving liquid feed Q\u03c6_in C_in,j minus target transfer. The independent third-moment-rate calculation subtracts the feed contribution Q\u03bc_3,in to isolate newly formed crystals. With the stated equal-density and pure-solid assumptions, this is a meaningful closure check.",
+      "problems": [
+        "The identity relies on equal tank and inlet liquid densities; the configured equal temperature and composition are intended to provide that condition.",
+        "The feed third moment must be per slurry volume, as expected by the semibatch moment balance."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, population balances with feed terms and coupled solute balances."
+    },
+    {
+      "file": "i47_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed batch with unchanged intensive state, scaling liquid volume and total crystal moments by k scales extensive rates by k and leaves intensive rates unchanged, provided kinetics and energy terms are extensive in vessel inventory.",
+      "equation_latex": "f(k\\boldsymbol{\\mu},\\mathbf{C},kV_L,T)=\\left(k\\frac{d\\boldsymbol{\\mu}}{dt},\\frac{d\\mathbf{C}}{dt},k\\frac{dV_L}{dt},\\frac{dT}{dt}\\right)",
+      "symbols": "\\boldsymbol{\\mu} is the vector of total crystal moments; \\mathbf{C} is the vector of liquid concentrations; V_L is liquid volume; T is slurry temperature; k is a positive dimensionless scale factor; f is the crystallizer RHS.",
+      "assumptions": [
+        "Kinetics depend on intensive composition, temperature, and moments per slurry volume.",
+        "The batch model is adiabatic, so vessel geometry does not introduce a non-scaling heat-transfer term.",
+        "The primary nucleation rate is per slurry volume and the configured secondary nucleation depends on an intensive solid fraction.",
+        "Heat capacity and crystallization heat scale with the inventory."
+      ],
+      "code_under_test": "BatchCryst.unit_model (moment method, adiabatic)",
+      "exercises_change": true,
+      "reasoning": "The related states have the same concentration, temperature, and moments per slurry volume, while liquid volume and total moments are multiplied by k. The batch moment balance evaluates volumetric kinetics and multiplies nucleation by slurry volume, so moment rates scale with inventory. The material and adiabatic energy balances consequently leave concentration and temperature rates unchanged while volume and moment rates scale. This is a meaningful metamorphic relation.",
+      "problems": [
+        "The test fixes tank geometry from the unscaled initial volume; this is harmless for the configured adiabatic case because the energy balance excludes utility heat transfer.",
+        "The relation assumes no additional size-independent extensive source or sink outside the configured crystallizer model."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, population-balance moments and extensive batch balances."
+    }
+  ]
+}

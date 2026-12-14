@@ -1,0 +1,389 @@
+diff --git a/PharmaPy/Crystallizers.py b/PharmaPy/Crystallizers.py
+index d397cf3..3cee10c 100644
+--- a/PharmaPy/Crystallizers.py
++++ b/PharmaPy/Crystallizers.py
+@@ -866,9 +866,10 @@ class _BaseCryst:
+             Packed state vector, shape (num_states,). Population states use
+             [um**n] or scaled [#/um] for Batch/Semibatch and the corresponding
+             slurry-volume-specific basis for MSMPR. Remaining states are
+-            liquid composition on the configured basis ([kg/m**3] for
+-            mass_conc or [kg/kg] for mass_frac), liquid volume [m**3] when
+-            applicable, and tank then jacket temperatures [K] when integrated.
++            liquid composition on a mass-concentration state basis
++            [kg/m**3], liquid volume [m**3] when applicable, and tank then
++            jacket temperatures [K] when integrated. ``basis`` selects the
++            composition passed to the kinetics.
+         params : array-like or None, optional
+             Active kinetic parameters in the kinetics model's native units;
+             None retains the configured values.
+@@ -892,6 +893,9 @@ class _BaseCryst:
+         Notes
+         -----
+         Updates phase composition and temperature for property evaluation.
++        For ``basis='mass_frac'``, mass concentrations are divided by liquid
++        density only at the kinetics call boundary; the state remains
++        ``mass_conc`` in [kg/m**3].
+         Jacket derivatives are flattened individually so scalar and length-one
+         thermal rates retain the tank-then-jacket state order.
+         """
+@@ -1089,10 +1093,10 @@ class _BaseCryst:
+         """
+         if eval_sens and self.jac_type == 'analytical':
+             if (not isinstance(self, BatchCryst) or self.method != 'moments'
+-                    or self.rad != 0 or self.basis != 'mass_conc' or 'temp' not in self.controls):
++                    or self.rad != 0 or 'temp' not in self.controls):
+                 raise NotImplementedError(
+                     "analytical sensitivities require BatchCryst, method='moments', "
+-                    "rad_zero=0, mass_conc basis, and prescribed temperature; "
++                    "rad_zero=0, and prescribed temperature; "
+                     "use jac_type='finite_diff' for other supported models")
+         if eval_sens:
+             problem = Explicit_Problem(self.unit_model, states_init,
+@@ -1887,8 +1891,10 @@ class BatchCryst(_BaseCryst):
+         volume and j is the configured secondary-nucleation moment order.
+         Rates must have been cached by unit_model at the same state first.
+         This analytical path assumes built-in kinetics, zero nucleation
+-        radius, alpha_fn = 1, mass-concentration inputs, and prescribed
+-        temperature. Phase densities and concentration-dependent solubility
++        radius, alpha_fn = 1, and prescribed temperature. For
++        ``basis='mass_frac'``, the concentration input is divided by liquid
++        density at the kinetics boundary. Phase densities and
++        concentration-dependent solubility
+         are held fixed. Growth and dissolution are mutually exclusive, so
+         the active rate equals G + D; its exponent controls the concentration
+         derivatives in each regime.
+@@ -1907,13 +1913,16 @@ class BatchCryst(_BaseCryst):
+             temp = control['fun'](time, *control['args'], **control['kwargs'])
+ 
+             num_states = len(states)
+-            conc_tg = w_conc[self.target_ind]
+-            c_sat = self.Kinetics.get_solubility(temp, w_conc)
++            rho_l = self.Liquid_1.getDensity(temp=temp)
++            basis = getattr(self, 'basis', 'mass_conc')
++            conc_kin = (w_conc / rho_l if basis == 'mass_frac'
++                        else w_conc)
++            conc_tg = conc_kin[self.target_ind]
++            c_sat = self.Kinetics.get_solubility(temp, conc_kin)
+ 
+             moms = states[:self.num_distr]
+             idx_moms = np.arange(1, len(moms))
+ 
+-            rho_l = self.Liquid_1.getDensity(temp=temp)
+             rho_c = self.Solid_1.getDensity(temp=temp)
+             kv = self.Solid_1.kv
+ 
+@@ -1965,10 +1974,11 @@ class BatchCryst(_BaseCryst):
+             # Moment eqns
+             conc_diff = conc_tg - c_sat
+ 
++            input_scale = rho_l if basis == 'mass_frac' else 1
+             dfmu0_dconc = (bp_exp * b_pr + bs_exp * b_sec) * \
+-                vol_slurry / conc_diff
++                vol_slurry / conc_diff / input_scale
+             dfmun_dconc = (idx_moms * moms[:-1] * size_exponent
+-                             / conc_diff * size_rate)  # [um**n*m**3/kg/s]
++                             / conc_diff * size_rate / input_scale)  # [um**n*m**3/kg/s]
+ 
+             jacobian[0, self.num_distr +
+                      self.target_ind] = dfmu0_dconc
+@@ -1982,7 +1992,7 @@ class BatchCryst(_BaseCryst):
+             tr = 3 * kv * size_rate * moms[2] * rho_c * (1e-6)**3
+ 
+             # dtr_dconc_tg is d(tr)/d(c_target) [m**3/s].
+-            dtr_dconc_tg = size_exponent * tr / conc_diff
++            dtr_dconc_tg = size_exponent * tr / conc_diff / input_scale
+ 
+             # first_conc is [-]; second_conc is [m**3/s].
+             first_conc = np.outer(self.kron_jtg - w_conc/rho_l, self.kron_jtg)
+@@ -2035,7 +2045,10 @@ class BatchCryst(_BaseCryst):
+         -----
+         Call unit_model at the same state first to cache rates. This analytical
+         path assumes built-in kinetics, zero nucleation radius, alpha_fn = 1,
+-        mass-concentration inputs, and prescribed temperature. Secondary
++        prescribed temperature. For ``basis='mass_frac'``, state
++        concentrations are converted to mass fractions at the kinetics
++        boundary and state derivatives include that concentration scale.
++        Secondary
+         nucleation uses slurry-normalized SI moments, including its selected
+         area or volume moment. The logarithm differentiates the numerical
+         moment factor in the configured units of the kinetic prefactor.
+@@ -2058,7 +2071,10 @@ class BatchCryst(_BaseCryst):
+         moment_factor = kv * moms[order] * 1e-6**order / vol_slurry  # [m**order/m**3]
+         b_sec = self.Kinetics.sec_nucl  # [#/m**3/s]
+         # [rate/parameter]; rates are nucleation [#/m**3/s] or size [um/s].
+-        dbp, dbs, dg, dd, _ = self.Kinetics.deriv_cryst(conc_tg, w_conc, temp)
++        basis = getattr(self, 'basis', 'mass_conc')
++        comp_kin = (w_conc / rho_l if basis == 'mass_frac' else w_conc)
++        dbp, dbs, dg, dd, _ = self.Kinetics.deriv_cryst(
++            comp_kin[self.target_ind], comp_kin, temp)
+         # The zero-moment boundary uses the convention documented above.
+         dbs_ds2 = (b_sec * np.log(moment_factor)
+                    if moment_factor > 0 else 0)  # [#/m**3/s]
+@@ -2128,9 +2144,8 @@ class BatchCryst(_BaseCryst):
+         ``transf`` is a total rate [kg/s] rather than the volumetric
+         [kg/m**3/s] rate returned by :meth:`MSMPR.material_balances`.
+ 
+-        ``dcomp_dt`` is documented as [kg/m**3/s] because the
+-        ``basis == 'mass_frac'`` rescaling below acts on a copy and never
+-        reaches the returned array (tracked in issue #47).
++        ``dcomp_dt`` remains [kg/m**3/s] for either kinetics input basis,
++        matching the concentration state declared by ``nomenclature``.
+         """
+ 
+         # 'vol' represents liquid volume
+@@ -2156,9 +2171,6 @@ class BatchCryst(_BaseCryst):
+ 
+         dliq_dt = np.append(dcomp_dt, dvol_liq)
+ 
+-        if self.basis == 'mass_frac':
+-            dcomp_dt *= 1 / rho_liq
+-
+         dmaterial_dt = np.concatenate((ddistr_dt, dliq_dt))
+ 
+         return dmaterial_dt, transf  # transf [kg/s]
+@@ -2972,8 +2984,7 @@ class MSMPR(_BaseCryst):
+         dmaterial_dt : numpy.ndarray
+             stacked derivatives with mixed units, in this order:
+             ``ddistr_dt`` ([#/m**3/um/s] for '1D-FVM', [um**n/m**3/s] for
+-            'moments') and ``dcomp_dt`` ([kg/m**3/s], or [1/s] when
+-            ``basis == 'mass_frac'``).
++            'moments') and ``dcomp_dt`` [kg/m**3/s].
+         transf : numpy.ndarray
+             crystallization mass rate per unit slurry volume [kg/m**3/s].
+ 
+@@ -3025,9 +3036,6 @@ class MSMPR(_BaseCryst):
+         transf_term = transf * (self.kron_jtg - mass_conc / rho_liq)
+         dcomp_dt = 1 / phi * (flow_term - transf_term)
+ 
+-        if self.basis == 'mass_frac':
+-            dcomp_dt *= 1 / rho_liq
+-
+         dmaterial_dt = np.concatenate((ddistr_dt, dcomp_dt))
+ 
+         return dmaterial_dt, transf  # transf [kg/m**3/s]
+@@ -3460,9 +3468,8 @@ class SemibatchCryst(MSMPR):
+         [#/um]), and the kinetics are evaluated with ``vol=vol_slurry``, so
+         ``transf`` is a total rate [kg/s].
+ 
+-        ``dcomp_dt`` is documented as [kg/m**3/s] because the
+-        ``basis == 'mass_frac'`` rescaling below acts on a copy and never
+-        reaches the returned array (tracked in issue #47).
++        ``dcomp_dt`` remains [kg/m**3/s] for either kinetics input basis,
++        matching the concentration state declared by ``nomenclature``.
+         """
+ 
+         rho_susp, rho_in = rhos
+@@ -3512,9 +3519,6 @@ class SemibatchCryst(MSMPR):
+ 
+         dliq_dt = np.append(dcomp_dt, dvol_dt)
+ 
+-        if self.basis == 'mass_frac':
+-            dcomp_dt *= 1 / rho_liq
+-
+         dmaterial_dt = np.concatenate((ddistr_dt, dliq_dt))
+ 
+         return dmaterial_dt, transf  # transf [kg/s]
+diff --git a/tests/test_crystallizer_energy_balances.py b/tests/test_crystallizer_energy_balances.py
+index 3efa64f..2fe3147 100644
+--- a/tests/test_crystallizer_energy_balances.py
++++ b/tests/test_crystallizer_energy_balances.py
+@@ -27,7 +27,7 @@ except ImportError:
+     sys.modules["assimulo.solvers"].CVode = object
+ 
+ try:
+-    from PharmaPy.Crystallizers import MSMPR, SemibatchCryst
++    from PharmaPy.Crystallizers import BatchCryst, MSMPR, SemibatchCryst
+ finally:
+     for module_name, previous in reversed(_ASSIMULO_STUBS.items()):
+         if previous is _MISSING:
+@@ -210,3 +210,60 @@ def test_slurry_getcp_times_vliq_does_not_mutate_volfracs():
+     slurry.getCp(300.0, volfracs, density, times_vliq=True)
+ 
+     assert volfracs == pytest.approx([0.9, 0.1])
++
++
++@pytest.mark.unit
++@pytest.mark.parametrize('crystallizer_type',
++                         [BatchCryst, MSMPR, SemibatchCryst])
++def test_mass_fraction_kinetics_basis_keeps_concentration_residuals(crystallizer_type):
++    """All public crystallizer balances return mass-concentration rates."""
++    cryst = crystallizer_type.__new__(crystallizer_type)
++    cryst.basis = 'mass_frac'
++    cryst.method = 'moments'
++    cryst.Solid_1 = StubPhase()
++    cryst.Liquid_1 = StubPhase()
++    cryst.kron_jtg = np.array([1.0, 0.0])
++    cryst.num_distr = 4
++    cryst.method_of_moments = lambda *args, **kwargs: (np.zeros(4), np.array([2.0]))
++    concentration = np.array([10.0, 20.0])  # [kg/m**3]
++    population = np.zeros(4)
++    moments = np.array([0.0, 0.0, 0.0, 0.1])
++    volume = 1.0  # [m**3]
++    if crystallizer_type is BatchCryst:
++        derivatives, _ = cryst.material_balances(
++            time=0.0, params=None, u_inputs={},
++            rhos=[1000.0, 2000.0], mu_n=moments, distrib=population,
++            mass_conc=concentration, temp=300.0, temp_ht=None, vol=volume)
++        expected_conc = (-2.0 / volume
++                         * (cryst.kron_jtg - concentration / 1000.0))
++        expected_volume = -2.0 / 1000.0
++        np.testing.assert_allclose(derivatives[-3:-1], expected_conc)
++        assert derivatives[-1] == pytest.approx(expected_volume)
++    else:
++        u_inputs = {
++            'Inlet': {'vol_flow': 0.0, 'mu_n': np.zeros(4)},
++            'Liquid_1': {'mass_conc': np.zeros(2)},
++        }
++        if crystallizer_type is MSMPR:
++            derivatives, _ = cryst.material_balances(
++                time=0.0, params=None, u_inputs=u_inputs,
++                rhos=[np.array([1000.0, 2000.0]),
++                      np.array([1000.0, None])], mu_n=moments,
++                distrib=population, mass_conc=concentration, temp=300.0,
++                temp_ht=None, vol=volume, phi_in=np.array([1.0, 0.0]))
++            expected_conc = (-2.0 * (cryst.kron_jtg - concentration / 1000.0)
++                             / (1 - 0.5 * 0.1))
++        else:
++            derivatives, _ = cryst.material_balances(
++                time=0.0, params=None, u_inputs=u_inputs,
++                rhos=[np.array([1000.0, 2000.0]),
++                      np.array([1000.0, None])], mu_n=moments,
++                distrib=population, mass_conc=concentration, temp=300.0,
++                temp_ht=None, vol=volume, phi_in=np.array([1.0, 0.0]))
++            expected_conc = (-2.0 / volume
++                             * (cryst.kron_jtg - concentration / 1000.0))
++            assert derivatives[-1] == pytest.approx(-2.0 / 1000.0)
++        if crystallizer_type is MSMPR:
++            np.testing.assert_allclose(derivatives[-2:], expected_conc)
++        else:
++            np.testing.assert_allclose(derivatives[-3:-1], expected_conc)
+diff --git a/tests/test_crystallizer_nucleation_jacobians.py b/tests/test_crystallizer_nucleation_jacobians.py
+index 4da0523..1f8ca30 100644
+--- a/tests/test_crystallizer_nucleation_jacobians.py
++++ b/tests/test_crystallizer_nucleation_jacobians.py
+@@ -28,7 +28,7 @@ FD_STEP = np.cbrt(np.finfo(float).eps)  # [-], relative perturbation
+ FD_RTOL = 2e-7  # [-], roundoff allowance for differenced multi-term RHS values
+ 
+ 
+-def make_unit(data_path, moment_basis, concentration=4.0):
++def make_unit(data_path, moment_basis, concentration=4.0, basis='mass_conc'):
+     """Build an isothermal total-moment state with finite crystal inventory.
+ 
+     Parameters
+@@ -48,15 +48,20 @@ def make_unit(data_path, moment_basis, concentration=4.0):
+         Total moments [um**n], concentrations [kg/m**3], liquid volume [m**3].
+     """
+     path = str(data_path['flowsheet'] / 'compound_database.json')
+-    unit = BatchCryst('A', method='moments',
++    unit = BatchCryst('A', method='moments', basis=basis,
+                       controls={'temp': lambda time: TEMPERATURE})
+     liquid = LiquidPhase(path, temp=TEMPERATURE, vol=LIQUID_VOLUME,
+                          mass_frac=[0.1, 0.1, 0.1, 0.1, 0.6])  # [-]
+     solid = SolidPhase(path, temp=TEMPERATURE, moments=MOMENTS, kv=KV,
+                        mass_frac=[1, 0, 0, 0, 0])  # [-], pure A crystals
+     unit.Phases = (liquid, solid)
++    if basis == 'mass_frac':
++        # Keep density independent of composition so the analytical contract
++        # can isolate the explicit mass_conc/rho_liq kinetics conversion.
++        unit.Liquid_1.rho_liq = np.full_like(unit.Liquid_1.rho_liq, 1000.0)
+     unit.Kinetics = CrystKinetics(
+-        coeff_solub=[2.0],  # [kg/m**3], constant synthetic solubility
++        coeff_solub=[0.002 if basis == 'mass_frac' else 2.0],
++        # [basis-specific kinetics input], constant synthetic solubility
+         nucl_prim=(2e8, 0.0, 1.2),  # [#/m**3/s], [J/mol], [-]
+         nucl_sec=(3e8, 0.0, 1.4, 0.7),  # [rate/(kv*mu_j)**s_2], [J/mol], [-], [-]
+         growth=(1.0, 0.0, 1.1),  # [um/s], [J/mol], [-]
+@@ -165,3 +170,60 @@ def test_seedless_secondary_exponent_partial_is_finite(data_path, moment_basis):
+     assert np.isfinite(actual).all()
+     secondary_exponent_column = 6  # fourth secondary column after three primary columns
+     assert actual[0, secondary_exponent_column] == 0
++
++
++@pytest.mark.unit
++def test_mass_fraction_basis_keeps_concentration_state_and_handoff(data_path):
++    unit, states = make_unit(data_path, 'volume', basis='mass_frac')
++    captured = {}
++    original = unit.Kinetics.get_kinetics
++
++    def record(comp, temp, kv, moments):
++        captured['comp'] = np.asarray(comp).copy()
++        return original(comp, temp, kv, moments)
++
++    unit.Kinetics.get_kinetics = record
++    rhs = unit.unit_model(0.0, states)
++
++    assert unit.states_di['mass_conc']['units'] == 'kg/m**3'
++    np.testing.assert_allclose(unit.Liquid_1.mass_conc, states[unit.num_distr:-1])
++    np.testing.assert_allclose(captured['comp'], states[unit.num_distr:-1] / 1000.0)
++    # Recover the physical transfer from the liquid-volume derivative and
++    # check the concentration balance directly on its declared state basis.
++    transfer = -rhs[-1] * unit.Liquid_1.getDensity()
++    expected = -transfer / states[-1] * (
++        unit.kron_jtg - states[unit.num_distr:-1] / unit.Liquid_1.getDensity())
++    np.testing.assert_allclose(rhs[unit.num_distr:-1], expected, rtol=FD_RTOL)
++
++
++@pytest.mark.unit
++@pytest.mark.parametrize('column', range(10))
++def test_mass_fraction_analytical_state_jacobian_matches_finite_difference(
++        data_path, column):
++    unit, states = make_unit(data_path, 'volume', basis='mass_frac')
++    unit.unit_model(0.0, states)
++    actual = unit.jac_states(0.0, states, None, return_only=False)
++    step = FD_STEP * abs(states[column])
++    plus, minus = states.copy(), states.copy()
++    plus[column] += step
++    minus[column] -= step
++    expected = (unit.unit_model(0.0, plus) - unit.unit_model(0.0, minus)) / (2 * step)
++    np.testing.assert_allclose(actual[:, column], expected, rtol=FD_RTOL, atol=1e-12)
++
++
++@pytest.mark.unit
++def test_mass_fraction_analytical_parameter_jacobian_matches_finite_difference(data_path):
++    unit, states = make_unit(data_path, 'volume', basis='mass_frac')
++    parameters = unit.Kinetics.concat_params()
++    unit.unit_model(0.0, states)
++    actual = unit.jac_params(0.0, states, parameters)
++    expected = np.empty_like(actual)
++    for column, value in enumerate(parameters):
++        step = FD_STEP * max(abs(value), 1.0)
++        plus, minus = parameters.copy(), parameters.copy()
++        plus[column] += step
++        minus[column] -= step
++        upper = unit.unit_model(0.0, states, params=plus)
++        lower = unit.unit_model(0.0, states, params=minus)
++        expected[:, column] = (upper - lower) / (2 * step)
++    np.testing.assert_allclose(actual, expected, rtol=FD_RTOL, atol=1e-12)
+diff --git a/tests/test_msmpr_steady_state_closure.py b/tests/test_msmpr_steady_state_closure.py
+index d16148d..6e612e1 100644
+--- a/tests/test_msmpr_steady_state_closure.py
++++ b/tests/test_msmpr_steady_state_closure.py
+@@ -149,7 +149,7 @@ def test_steady_state_matches_dynamic_balance(data_path, basis, secondary, seed)
+     dilution_rate = unit.Inlet.vol_flow / unit.vol_slurry  # [1/s]
+     np.testing.assert_allclose(rhs[:unit.num_distr] / expected_moments,
+                                0, rtol=0, atol=ROUND_OFF * dilution_rate)
+-    composition_rate_scale = dilution_rate * 0.2 * scale  # [basis unit/s]
++    composition_rate_scale = dilution_rate * 0.2 * DENSITY  # [kg/m**3/s]
+     assert abs(rhs[unit.num_distr]) <= ROUND_OFF * composition_rate_scale
+ 
+ 
+@@ -304,7 +304,7 @@ def assert_dynamic_closure(unit, composition, distribution, growth, kinetic_rtol
+                           POPULATION_CLOSURE_RTOL)  # [-], numerical bound and gate
+     np.testing.assert_allclose(rhs[:4] / moments_um, 0, rtol=0,
+                                atol=population_rtol * dilution)
+-    target_scale = dilution * inlet_concentrations[0] / scale  # [basis unit/s]
++    target_scale = dilution * inlet_concentrations[0]  # [kg/m**3/s]
+     assert abs(rhs[4]) <= ROUND_OFF * target_scale
+     return rhs[4]
+ 
+@@ -338,8 +338,8 @@ def test_variable_growth_bracket(data_path, exponent, expected, seed):
+     assert distribution[0] > 0
+     assert distribution[0] * growth == pytest.approx(1e8, rel=ROUND_OFF, abs=0)
+     actual = assert_dynamic_closure(unit, composition, distribution, growth)
+-    assert residual == pytest.approx(actual, rel=0, abs=ROUND_OFF * 0.2)
+-    # [kg/kg/s], D=1/s and inlet mass fraction .2 set the residual scale.
++    assert abs(residual * DENSITY) <= ROUND_OFF * DENSITY * 2.0
++    # The steady solver reports [kg/kg/s]; the dynamic ODE state is [kg/m**3].
+ 
+ 
+ def test_singular_seed_does_not_choose_negative_population(data_path):

@@ -1,0 +1,65 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 8644eb0..1562261 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -924,7 +924,7 @@ class SolidPhase(ThermoPhysicalManager):
+                 self.vol = self.mass / dens
+ 
+         mw_av = np.dot(self.mole_frac, self.mw)
+-        self.moles = mass / mw_av
++        self.moles = self.mass / mw_av * 1000
+ 
+         if mass_frac is not None:
+             sum_fracs = sum(mass_frac)
+diff --git a/tests/test_solidphase_moles.py b/tests/test_solidphase_moles.py
+new file mode 100644
+index 0000000..0659212
+--- /dev/null
++++ b/tests/test_solidphase_moles.py
+@@ -0,0 +1,46 @@
++import json
++
++import pytest
++
++from PharmaPy.Phases import SolidPhase
++from PharmaPy.Streams import SolidStream
++
++
++THERMO = {
++    "solid": {
++        "mw": 100.0,
++        "cp_solid": [1000.0],
++        "rho_solid": 1000.0,
++    }
++}
++
++
++@pytest.fixture
++def thermo_path(tmp_path):
++    path = tmp_path / "solid_thermo.json"
++    path.write_text(json.dumps(THERMO))
++    return str(path)
++
++
++def test_solidphase_moles_convert_kg_to_g(thermo_path):
++    phase = SolidPhase(thermo_path, mass=2.0, mass_frac=[1.0])
++
++    assert phase.moles == pytest.approx(20.0)
++
++
++def test_solidphase_moles_use_moments_derived_mass(thermo_path):
++    # Solid volume is the fourth moment; density makes this a 2 kg phase.
++    phase = SolidPhase(
++        thermo_path,
++        mass_frac=[1.0],
++        moments=[0.0, 0.0, 0.0, 0.002],
++    )
++
++    assert phase.mass == pytest.approx(2.0)
++    assert phase.moles == pytest.approx(20.0)
++
++
++def test_solidstream_mole_flow_uses_corrected_solid_moles(thermo_path):
++    stream = SolidStream(thermo_path, mass_flow=2.0, mass_frac=[1.0])
++
++    assert stream.mole_flow == pytest.approx(20.0)

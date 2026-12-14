@@ -1,0 +1,41 @@
+{
+  "issue": 30,
+  "patch": "i30_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "91f829dead",
+  "error": null,
+  "usage": {
+    "input_tokens": 293135,
+    "cached_input_tokens": 235648,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5296,
+    "reasoning_output_tokens": 3055
+  },
+  "duration_s": 108.2,
+  "files": [
+    "PharmaPy/DynamicExtraction.py",
+    "tests/test_dynamic_extractor_default_k_fun.py"
+  ],
+  "src_files": [
+    "PharmaPy/DynamicExtraction.py"
+  ],
+  "test_files": [
+    "tests/test_dynamic_extractor_default_k_fun.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"equilibrium_alg|class DynamicExtraction|DynamicExtraction\" PharmaPy tests'",
+    "/bin/bash -lc 'rg --files tests | sort'",
+    "/bin/bash -lc \"sed -n '1,180p' PharmaPy/DynamicExtraction.py && sed -n '360,450p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc \"sed -n '1,240p' tests/test_dynamic_extractor_default_k_fun.py && rg -n \\\"Extraction|extractor|equilibrium|sum\\\\(.*axis\\\" tests\"",
+    "/bin/bash -lc 'rg -n \"material_balances|states_di|equilibrium_alg|complete_molefrac|x_i|y_i\" PharmaPy/DynamicExtraction.py'",
+    "/bin/bash -lc \"sed -n '155,380p' PharmaPy/DynamicExtraction.py && sed -n '500,630p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_default_k_fun.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_default_k_fun.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_default_k_fun.py -q'"
+  ],
+  "summary": "The equilibrium relation produced unnormalized heavy phase fractions when component distribution coefficients differed. I normalized the predicted heavy phase in both the runtime stage equations and initial-state correction. Added a single-stage regression test that checks both phase sums and the balance residuals.\n\nValidation: `./.python -m pytest tests/test_dynamic_extractor_default_k_fun.py -q` \u2014 4 passed; `git diff --check` passed.\n\nChanged [DynamicExtraction.py](/tmp/patch-i30_p1-n059hyqo/PharmaPy/PharmaPy/DynamicExtraction.py:416) and [test_dynamic_extractor_default_k_fun.py](/tmp/patch-i30_p1-n059hyqo/PharmaPy/tests/test_dynamic_extractor_default_k_fun.py:92)."
+}

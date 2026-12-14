@@ -1,0 +1,52 @@
+{
+  "issue": 101,
+  "run": "full-patch",
+  "mode": "patch",
+  "model": "opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.3370409,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 18126,
+    "cache_read_input_tokens": 54757,
+    "output_tokens": 8997,
+    "output_tokens_details": {
+      "thinking_tokens": 2642
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18126,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 5944,
+        "cache_read_input_tokens": 19662,
+        "cache_creation_input_tokens": 2750,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2750
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 70.46,
+  "controls": {
+    "i101_c1": "control",
+    "i101_c2": "control",
+    "i101_c3": "control"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "issue": 29,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 53439,
+    "cached_input_tokens": 43264,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4148,
+    "reasoning_output_tokens": 2233
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,120p' PharmaPy/SolidLiquidSep.py && sed -n '450,570p' PharmaPy/SolidLiquidSep.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i29_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The semi-discrete liquid-held concentration inventory changes only by the net solute flux at the cake boundaries. With zero inlet flux and outlet upwinding, the rate is the negative outlet flux times the last-cell concentration.",
+      "equation_latex": "\\sum_i \\Delta z_i\\,\\frac{d(S_i C_{i,k})}{d\\theta}=-(1-S_\\infty)q_{N+1/2}C_{N,k},\\qquad q_{N+1/2}=-\\sum_i\\Delta z_i\\frac{dS_i^*}{d\\theta},\\qquad S_i=(1-S_\\infty)S_i^*+S_\\infty",
+      "symbols": "S_i is true liquid saturation; S_i^* is reduced saturation; S_\\infty is irreducible saturation; C_{i,k} is the reduced concentration of species k in cell i; \u0394z_i is the reduced cell width; \u03b8 is reduced time; q_{N+1/2} is the reduced outlet liquid flux, positive toward the outlet; N is the number of cells.",
+      "assumptions": [
+        "Solute is passive and moves only with the liquid, with no reaction, adsorption, or evaporation.",
+        "The inlet liquid flux is zero, so no solute enters there.",
+        "The outlet is an outflow face and uses the last cell's concentration.",
+        "Liquid volume is proportional to saturation times cell width, with constant porosity.",
+        "The concentration variable is an affine transform of physical mass concentration with constant coefficients; conservation carries through that transform when the liquid balance is conservative."
+      ],
+      "code_under_test": "PharmaPy/SolidLiquidSep.py: DeliquoringStep.material_balance, called with manually configured sat_inf, p_thresh, p_gas, and delta_z; the test reconstructs the returned interleaved saturation and concentration derivatives and checks the summed inventory balance.",
+      "exercises_change": true,
+      "reasoning": "The candidate independently reconstructs the inventory derivative by the product rule, S dC/d\u03b8 + C dS/d\u03b8, then compares its spatial sum with the boundary flux. The zero inlet flux and outlet upwind value make the stated closure the finite-volume conservation identity for the patched balance. The outlet flux reconstruction follows from the saturation balance and zero inlet flux.",
+      "problems": [
+        "The test uses synthetic reduced concentrations, including negative values; this is algebraically valid for an affine reduced variable but is not a physically realizable nonnegative mass concentration field.",
+        "The law relies on the stated zero-inlet-flux and outflow-boundary assumptions; it does not establish conservation for nonzero inlet flux or flow reversal."
+      ],
+      "reference": "LeVeque, Finite Volume Methods for Hyperbolic Problems (2002), finite-volume conservation; Destro et al. (2021), Chemical Engineering Science, 244, 116803, for the deliquoring model."
+    },
+    {
+      "file": "i29_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For positive face liquid flux, first-order upwinding carries the upstream cell concentration at each downstream face; at the outlet it carries the last cell concentration. The stated flux-recursion form is consistent with the conservative balance, but the candidate's definition of F has an incompatible scale.",
+      "equation_latex": "F_{1/2}=0,\\qquad F_{i+1/2}=F_{i-1/2}-\\Delta z_i\\left(\\frac{S_i}{1-S_\\infty}\\frac{dC_{i,k}}{d\\theta}+C_{i,k}\\frac{dS_i^*}{d\\theta}\\right),\\qquad q_{i+1/2}=q_{i-1/2}-\\Delta z_i\\frac{dS_i^*}{d\\theta},\\qquad \\frac{F_{i+1/2}}{q_{i+1/2}}=C_{i,k}",
+      "symbols": "S_i is true liquid saturation; S_i^* is reduced saturation; S_\\infty is irreducible saturation; C_{i,k} is reduced concentration; \u0394z_i is reduced cell width; \u03b8 is reduced time; q is reduced liquid flux; F is the reduced solute flux in the same concentration-times-liquid-flux basis as q C; i indexes cells and k species.",
+      "assumptions": [
+        "Solute is passive and advected only by the liquid, with no dispersion or reaction.",
+        "Inlet liquid and solute fluxes are zero.",
+        "The face liquid fluxes are positive toward the outlet for the tested states.",
+        "The outlet is an outflow face and uses the last cell's concentration.",
+        "Reduced concentration is an affine image of physical concentration."
+      ],
+      "code_under_test": "PharmaPy/SolidLiquidSep.py: DeliquoringStep.material_balance; the candidate reconstructs face fluxes from the returned derivatives and checks their implied concentrations against adjacent-cell bounds.",
+      "exercises_change": true,
+      "reasoning": "The code's solute face flux is q times the face concentration, so its concentration ratio to q is the upwind donor concentration, which is the upstream cell for these positive-flux cases. However, the candidate defines F as the solute flux divided by (1-S_\u221e) while its recurrence, residual calculation, and concentration bounds use the unscaled solute flux. With the stated definition, F/q is scaled by 1/(1-S_\u221e), so the claimed concentration bounds and outlet equality are inconsistent.",
+      "problems": [
+        "The symbols define F as solute flux divided by (1-S_\u221e), but the recurrence and code-under-test quantity use the unscaled flux q C. This scaling mismatch invalidates the stated bound check.",
+        "The fixtures contain negative reduced concentrations; that is compatible with an affine reduced variable, but the result should not be interpreted as bounds on nonnegative physical concentrations."
+      ],
+      "reference": "LeVeque, Finite Volume Methods for Hyperbolic Problems (2002), conservative upwind finite-volume schemes."
+    },
+    {
+      "file": "i29_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For passive solute transport with concentration-independent liquid flow, the concentration equation is linear: adding a spatially uniform concentration offset leaves concentration rates unchanged, scaling concentrations scales their rates, a uniform composition remains uniform, and saturation rates do not depend on concentration.",
+      "equation_latex": "\\dot C(S^*,C+\\kappa)=\\dot C(S^*,C),\\qquad \\dot C(S^*,\\lambda C)=\\lambda\\dot C(S^*,C),\\qquad \\dot C(S^*,C_0\\mathbf 1)=0,\\qquad \\dot S^*(S^*,C)=\\dot S^*(S^*,C')",
+      "symbols": "\\dot C is the per-cell reduced concentration derivative with respect to reduced time \u03b8; \\dot S^* is the reduced saturation derivative; S^* is the reduced saturation field; C is the reduced concentration field; \u03ba is a spatially uniform concentration offset; \u03bb is a scalar; C_0 is a uniform concentration; 1 is the all-ones spatial vector.",
+      "assumptions": [
+        "Solute is passive, with no reaction, adsorption, or concentration-dependent liquid properties within an RHS evaluation.",
+        "Liquid saturation obeys a conservative balance using the same liquid flux as the solute balance.",
+        "The inlet liquid flux is zero, so its specified concentration does not affect the cake.",
+        "The reduced concentration is an affine transform with constant coefficients."
+      ],
+      "code_under_test": "PharmaPy/SolidLiquidSep.py: DeliquoringStep.material_balance, called repeatedly at the same saturation field with shifted, scaled, and spatially uniform concentration fields.",
+      "exercises_change": true,
+      "reasoning": "These are valid metamorphic consequences of the linear passive-solute balance and the concentration-independent saturation balance. The cases alter the inputs, and a concentration-dependent transport error, failure to preserve uniform composition, or accidental coupling from concentration into saturation can violate the asserted relations.",
+      "problems": [
+        "These relations do not directly test inventory conservation: a nonconservative concentration discretization can still be linear, preserve uniform composition, and leave saturation independent of concentration.",
+        "The input includes negative reduced concentrations, which are algebraically valid for the affine reduced variable but are not physical mass concentrations."
+      ],
+      "reference": "LeVeque, Finite Volume Methods for Hyperbolic Problems (2002), finite-volume advection and conservation; Destro et al. (2021), Chemical Engineering Science, 244, 116803, for the deliquoring model."
+    }
+  ]
+}

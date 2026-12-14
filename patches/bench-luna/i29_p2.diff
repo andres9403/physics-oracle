@@ -1,0 +1,132 @@
+diff --git a/PharmaPy/SolidLiquidSep.py b/PharmaPy/SolidLiquidSep.py
+index 9ae8552..6f8b61c 100644
+--- a/PharmaPy/SolidLiquidSep.py
++++ b/PharmaPy/SolidLiquidSep.py
+@@ -503,19 +503,28 @@ class DeliquoringStep:
+         q_liq = -k_rl * dpliq_dz  # Non-dimensional liquid flux
+ 
+         sinf = self.sat_inf
+-        sat_fun = (1 - sinf) / (sat_star*(1 - sinf) + sinf)
+-        advection_vel = q_liq * sat_fun
+-
+-        conc_bound = conc_star[0]  # dC/dt|_{z=0} = 0
+         flux_sat = upwind_fvm(q_liq, boundary_cond=0)
+-        flux_conc = upwind_fvm(conc_star, boundary_cond=conc_bound)
+-
+-        numerical_fluxes = np.column_stack((flux_sat, flux_conc))
+-
+-        dstates_dtheta = -np.diff(numerical_fluxes, axis=0).T / self.delta_z
+-        dstates_dtheta[1:] = dstates_dtheta[1:] * advection_vel
+-
+-        return dstates_dtheta.T.ravel()
++        sat_rate = -np.diff(flux_sat) / self.delta_z
++
++        # The conserved species inventory is S*C. Form the species flux from
++        # the same upwind liquid flux as saturation, then apply the quotient
++        # rule using the local liquid-holdup rate to recover dC/dtheta.
++        contrast = self.rho_j - self.conc_mean_init
++        concentration = conc_star * contrast + self.conc_mean_init
++        concentration_faces = np.concatenate((concentration[:1], concentration), axis=0)
++        flux_conc = flux_sat[:, None] * concentration_faces
++        inventory_rate = -np.diff(flux_conc, axis=0) / self.delta_z[:, None]
++
++        saturation = sat_star * (1 - sinf) + sinf
++        saturation_rate = sat_rate * (1 - sinf)
++        concentration_rate = (
++            inventory_rate - concentration * saturation_rate[:, None]
++        ) / saturation[:, None]
++        conc_star_rate = np.divide(
++            concentration_rate, contrast,
++            out=np.zeros_like(concentration_rate), where=contrast != 0)
++
++        return np.column_stack((sat_rate, conc_star_rate)).ravel()
+ 
+     def initialize_states(self, span_rtol: float = 1e-9) -> np.ndarray:
+         """Remap cake fields and construct the reduced deliquoring state.
+diff --git a/tests/test_separation_balance_fixes.py b/tests/test_separation_balance_fixes.py
+index c1f07f0..038253e 100644
+--- a/tests/test_separation_balance_fixes.py
++++ b/tests/test_separation_balance_fixes.py
+@@ -22,7 +22,7 @@ from scipy.special import erfc
+ from PharmaPy.Drying_Model import Drying
+ from PharmaPy.MixedPhases import Cake
+ from PharmaPy.Phases import LiquidPhase, SolidPhase, VaporPhase
+-from PharmaPy.SolidLiquidSep import DisplacementWashing, Filter
++from PharmaPy.SolidLiquidSep import DeliquoringStep, DisplacementWashing, Filter
+ import PharmaPy.SolidLiquidSep as separation
+ from PharmaPy.Streams import VaporStream
+ from test_phases_vapor_latent_heat_shape import THERMO_THREE_SPECIES
+@@ -35,6 +35,36 @@ GRID = np.array([100., 200., 300.])  # [um], uniform coarse crystals
+ POPULATION = np.array([1e4, 2e4, 1e4])  # [#/um], asymmetric size weighting
+ 
+ 
++def test_deliquoring_species_inventory_rate_is_boundary_flux_only():
++    """The coupled saturation and species RHS conserves each species."""
++    unit = DeliquoringStep(num_nodes=4)
++    unit.delta_z = np.array([0.1, 0.2, 0.3, 0.4])  # [-], control-volume widths
++    unit.sat_inf = 0.15  # [-]
++    unit.p_gas = 2.0  # [reduced pressure]
++    unit.p_thresh = 1.0  # [reduced pressure]
++    unit.rho_j = np.array([2.0, 3.0])  # [kg/m**3]
++    unit.conc_mean_init = np.tile([0.5, 1.0], (4, 1))  # [kg/m**3]
++    sat_star = np.array([0.2, 0.4, 0.65, 0.85])  # [-], nonuniform field
++    conc_star = np.array([[0.2, 0.7], [0.8, 0.3],
++                          [0.4, 0.9], [0.7, 0.1]])  # [-]
++
++    derivative = unit.material_balance(
++        0.0, sat_star, conc_star).reshape(4, 3)
++    sat_rate = derivative[:, 0] * (1 - unit.sat_inf)  # [1/theta]
++    saturation = sat_star * (1 - unit.sat_inf) + unit.sat_inf  # [-]
++    concentration = (conc_star * (unit.rho_j - unit.conc_mean_init)
++                     + unit.conc_mean_init)  # [kg/m**3]
++    concentration_rate = derivative[:, 1:] * (
++        unit.rho_j - unit.conc_mean_init)  # [kg/m**3/theta]
++
++    # Integrating d(S*C)/dtheta over the cake leaves only its two boundary
++    # fluxes. The prescribed zero-gradient outlet and zero inlet flux are zero.
++    inventory_rate = unit.delta_z @ (
++        sat_rate[:, None] * concentration
++        + saturation[:, None] * concentration_rate)
++    np.testing.assert_allclose(inventory_rate, 0.0, rtol=0, atol=1e-14)
++
++
+ @pytest.fixture
+ def separation_phases(data_path):
+     """Construct a dilute, litre-scale slurry from the shipped database.
+diff --git a/tests/test_separation_spatial_handoff.py b/tests/test_separation_spatial_handoff.py
+index 86095b3..2dc966a 100644
+--- a/tests/test_separation_spatial_handoff.py
++++ b/tests/test_separation_spatial_handoff.py
+@@ -899,14 +899,8 @@ def test_washing_bulk_concentrations_close_species_inventory(separation_phases,
+ 
+ @pytest.mark.assimulo
+ @pytest.mark.integration
+-def test_nonconservative_deliquoring_surfaces_invalid_removal(data_path):
+-    """Expose the unresolved species-advection defect in #29 during accounting.
+-
+-    The synthetic 1 Pa wash creates a nonuniform field that makes the existing
+-    deliquoring equation increase a species inventory. Once
+-    https://github.com/PharmaPy-org/PharmaPy/issues/29 is repaired, replace this
+-    provisional invalid-diagnostic expectation with valid, nonnegative removal.
+-    """
++def test_conservative_deliquoring_keeps_species_removal_valid(data_path):
++    """A heterogeneous washed cake retains valid species removal accounting."""
+     pytest.importorskip('assimulo')
+     from PharmaPy.Phases import LiquidPhase, SolidPhase
+     path = str(data_path['flowsheet'] / 'compound_database.json')
+@@ -920,11 +914,10 @@ def test_nonconservative_deliquoring_surfaces_invalid_removal(data_path):
+     washer.solve_unit(deltaP=1., wash_ratio=.1, dynamic=False)  # [Pa], [-]
+     unit = DeliquoringStep(num_nodes=4, diam_unit=.1)  # [m]
+     unit.Phases = washer.Outlet
+-    with pytest.warns(RuntimeWarning, match='nonconservative.*#29'):
+-        unit.solve_unit(deltaP=5e4, runtime=.03, verbose=False)  # [Pa], [s]
+-    assert not unit.removal_diagnostics_valid
+-    assert np.any(unit.liquid_removed_species < 0)
+-    assert np.isnan(unit.liquid_removed_mass_frac).all()
++    unit.solve_unit(deltaP=5e4, runtime=.03, verbose=False)  # [Pa], [s]
++    assert unit.removal_diagnostics_valid
++    assert np.all(unit.liquid_removed_species >= 0)
++    assert np.isfinite(unit.liquid_removed_mass_frac).all()
+     assert unit.liquid_removed == pytest.approx(unit.liquid_removed_species.sum(), rel=1e-12)
+     assert unit.result.mass_liquid_removed[-1] == pytest.approx(unit.liquid_removed, rel=1e-12)
+     assert unit.result.mass_liquid_removed[0] == 0

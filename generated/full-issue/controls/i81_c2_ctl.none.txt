@@ -1,0 +1,1 @@
+The checked velocity is the vel_gas value from unit_model, and that value always comes from the defective line

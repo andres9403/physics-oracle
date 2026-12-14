@@ -1,0 +1,89 @@
+{
+  "issue": 47,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 220987,
+    "cached_input_tokens": 199040,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3156,
+    "reasoning_output_tokens": 982
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def material_balances|def _get_inputs|basis|mass_conc|def population|dcomp_dt|transf\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc 'pwd; rg --files | head -50'",
+    "/bin/bash -lc 'rg -n \"def material_balances|basis|mass_conc|dcomp_dt|transf\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '650,725p' PharmaPy/Crystallizers.py; sed -n '790,860p' PharmaPy/Crystallizers.py; sed -n '2078,2164p' PharmaPy/Crystallizers.py; sed -n '2934,3033p' PharmaPy/Crystallizers.py; sed -n '3400,3522p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"def get_kinetics|coeff_solub|get_solubility|supersat|growth\" PharmaPy/Kinetics.py'",
+    "/bin/bash -lc \"sed -n '1310,1345p' PharmaPy/Kinetics.py; sed -n '1350,1475p' PharmaPy/Kinetics.py; sed -n '2150,2210p' PharmaPy/Crystallizers.py; sed -n '3015,3035p' PharmaPy/Crystallizers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i47_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With no crystals, no crystallization transfer, and a constant-volume, well-mixed MSMPR, each liquid species follows the CSTR dilution balance. The returned composition derivative is on a mass-concentration basis for either kinetics-input basis.",
+      "equation_latex": "\\frac{dc_j}{dt}=\\frac{Q}{V}\\left(c_{in,j}-c_j\\right)",
+      "symbols": "c_j is tank liquid mass concentration of species j [kg/m^3]; c_{in,j} is inlet mass concentration [kg/m^3]; Q is inlet volumetric flow [m^3/s]; V is slurry volume [m^3].",
+      "assumptions": [
+        "All crystal moments are zero and the nuclei radius is zero, so the crystal mass-transfer rate is zero.",
+        "The inlet liquid volume fraction is one and slurry volume is constant.",
+        "The check supplies inlet concentrations in [kg/m^3] and compares the returned concentration derivative in [kg/m^3/s]."
+      ],
+      "code_under_test": "MSMPR.material_balances; with zero solids, phi=1 and transf=0, its flow term reduces to (Q/V)(c_in-c).",
+      "exercises_change": true,
+      "reasoning": "The balance follows directly from the CSTR species balance. The method returns the concentration derivative in its assembled dmaterial_dt; the mass-fraction rescaling in the snapshot acts on dcomp_dt after dliq_dt has already copied it, so it does not alter the returned derivative. This is precisely the basis-sensitive balance behavior changed by the patch.",
+      "problems": [
+        "The setup uses finite, positive moments in the distribution argument but passes zero SI moments to the balance; the zero SI moments determine the liquid volume fraction and transfer contribution, so the stated no-crystal condition is met for the balance call.",
+        "The check assumes the inlet volume fraction is one and does not test nonzero solids or feed solids."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, chapter on nonreactive CSTRs; Randolph and Larson, Theory of Particulate Processes, MSMPR balances."
+    },
+    {
+      "file": "i47_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the same liquid concentration, density, crystal moments, and temperature, concentration-basis and mass-fraction-basis kinetics with correspondingly converted solubility have the same relative supersaturation and therefore the same rates and crystal mass transfer. The physical concentration-state derivative should consequently agree between the two units.",
+      "equation_latex": "\\left.\\frac{d\\mathbf{c}}{dt}\\right|_{\\mathrm{mass\\_frac}}=\\left.\\frac{d\\mathbf{c}}{dt}\\right|_{\\mathrm{mass\\_conc}},\\qquad \\frac{c_A-c^*}{c^*}=\\frac{w_A-w^*}{w^*},\\quad w_A=\\frac{c_A}{\\rho_l},\\quad w^*=\\frac{c^*}{\\rho_l}",
+      "symbols": "\\mathbf{c} is the vector of liquid species mass concentrations [kg/m^3]; c_A is the target-species concentration [kg/m^3]; c^* is its solubility on a concentration basis [kg/m^3]; w_A and w^* are the corresponding mass fractions [kg/kg]; rho_l is liquid density [kg/m^3].",
+      "assumptions": [
+        "The same tank state gives the same liquid density in both evaluations.",
+        "The two kinetic setups represent the same relative supersaturation; the candidate uses a temperature-polynomial solubility and the same power-law growth parameters.",
+        "The same moments and zero-solid inlet are used in both units.",
+        "The law concerns the physical concentration-state derivative, not a derivative of mass fraction."
+      ],
+      "code_under_test": "MSMPR.material_balances calls _BaseCryst.method_of_moments for rates, converts concentration to mass fraction for kinetics when configured, then assembles the liquid balance. It compares both the returned derivative and transfer rate across related inputs.",
+      "exercises_change": true,
+      "reasoning": "This is a metamorphic comparison of physically equivalent kinetic inputs. The kinetic method converts tank concentration by rho_l for the mass-fraction case; paired solubility conversion preserves relative supersaturation, and the shared moments, density, and alpha factor preserve the crystal transfer rate. The balance law then requires the same concentration derivative. In the snapshot, MSMPR.material_balances additionally divides the mass-fraction case derivative by rho_l, so the check can detect the touched behavior.",
+      "problems": [
+        "The equivalence relies on using kinetics whose driving force and solubility scaling are compatible with the stated conversion; it is established for the candidate's built-in polynomial solubility and relative-supersaturation growth setup, not arbitrary custom kinetics.",
+        "The test uses the same code for both sides, as appropriate for a metamorphic check, so it does not independently establish the absolute correctness of either derivative."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, sections on MSMPR population and solute balances."
+    },
+    {
+      "file": "i47_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "In a closed batch crystallizer where only target species A forms pure crystals, the liquid inventory rate of each species equals the negative rate at which that species enters the solid. The target crystal mass rate is rho_s k_v times the total third-moment rate.",
+      "equation_latex": "V_L\\frac{dc_j}{dt}+c_j\\frac{dV_L}{dt}=-\\delta_{jA}\\,\\rho_s k_v\\frac{d\\mu_3}{dt}",
+      "symbols": "V_L is liquid volume [m^3]; c_j is liquid mass concentration of species j [kg/m^3]; delta_{jA} is one for the crystallizing species A and zero otherwise; rho_s is crystal density [kg/m^3]; k_v is the crystal volume shape factor [-]; mu_3 is the total third moment [m^3].",
+      "assumptions": [
+        "The batch has no feed or withdrawal.",
+        "Only species A crystallizes, as pure solid.",
+        "The nucleus radius is zero, so nucleation adds no crystal mass through finite-size nuclei.",
+        "The third moment derivative is converted from the method's micrometre units to SI before computing crystal mass rate."
+      ],
+      "code_under_test": "BatchCryst.material_balances and _BaseCryst.method_of_moments; the check reconstructs liquid inventory rates from returned composition and volume derivatives and compares them with the returned third-moment derivative.",
+      "exercises_change": true,
+      "reasoning": "The liquid balance removes transf from species A and includes the volume change caused by the same transfer. For non-target species, the concentration change exactly offsets the volume change, preserving liquid inventory. For A, the two liquid terms sum to -transf. The independently reconstructed crystal mass rate from dmu3 is rho_s k_v dmu3, matching the moment method's mass-transfer definition under the stated zero-radius assumption.",
+      "problems": [
+        "This check covers the moment method and a pure-A solid only; it does not validate FVM or mixed-composition crystals.",
+        "The setup depends on the state ordering placing the third moment at index 3, which is the expected four-moment ordering used here."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, section on batch crystallizer population and solute balances."
+    }
+  ]
+}

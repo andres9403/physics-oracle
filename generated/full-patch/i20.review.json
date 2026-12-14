@@ -1,0 +1,81 @@
+{
+  "issue": 20,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 76507,
+    "cached_input_tokens": 41856,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3154,
+    "reasoning_output_tokens": 1664
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (get_drying_rate|material_balance)|class Drying|rho_liq|idx_volatiles|dxliq_dt|dsat_dt\" PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc \"sed -n '160,355p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i20_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a pore liquid whose density changes with composition, the total liquid-mass balance must include the density change. The candidate omits it, while the model recalculates liquid density from composition.",
+      "equation_latex": "\\varepsilon\\left(\\rho_L\\frac{dS}{dt}+S\\frac{d\\rho_L}{dt}\\right)=-\\sum_{i\\in\\mathrm{vol}}r_i\\frac{M_i}{1000}",
+      "symbols": "\\varepsilon is cake porosity; \\rho_L is liquid mass density; S is liquid saturation; t is time; r_i is volatile-species molar drying rate per bed volume; M_i is molar mass in g/mol.",
+      "assumptions": [
+        "Rigid cake with constant porosity.",
+        "The liquid density may vary with composition, as it does in this model: unit_model recalculates it from the liquid mass fractions."
+      ],
+      "code_under_test": "Drying.material_balance, called after Drying.get_drying_rate; the check compares the saturation derivative to an independently reconstructed evaporation rate.",
+      "exercises_change": true,
+      "reasoning": "The candidate checks \\varepsilon\\rho_L dS/dt alone against the mass loss. But the pore-liquid mass per bed volume is \\varepsilon S\\rho_L, whose derivative also contains \\varepsilon S d\\rho_L/dt. The stated constant-density assumption is not maintained across model states: unit_model recomputes the mixture density from composition. Thus this is not a valid total liquid-mass closure for the simulated state.",
+      "problems": [
+        "The stated equation omits the composition-dependent density term.",
+        "The test reconstructs rates independently, but that cannot make the incomplete balance law physically correct."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species and total mass conservation equations."
+    },
+    {
+      "file": "i20_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a pore-liquid species inventory with composition-dependent liquid density, its mass balance includes the density derivative. The candidate omits that term although the model recalculates density from composition.",
+      "equation_latex": "\\varepsilon\\left[\\rho_L\\left(S\\frac{dx_i}{dt}+x_i\\frac{dS}{dt}\\right)+Sx_i\\frac{d\\rho_L}{dt}\\right]=-r_i\\frac{M_i}{1000}",
+      "symbols": "\\varepsilon is cake porosity; \\rho_L is liquid mass density; S is liquid saturation; x_i is the liquid mass fraction of volatile species i; t is time; r_i is its molar drying rate per bed volume; M_i is its molar mass in g/mol.",
+      "assumptions": [
+        "Rigid cake with constant porosity.",
+        "Liquid density can vary with composition, as it does in this model when unit_model recalculates density from the mass fractions."
+      ],
+      "code_under_test": "Drying.material_balance, called after Drying.get_drying_rate; the check uses the returned saturation and liquid-composition derivatives.",
+      "exercises_change": true,
+      "reasoning": "The derivative of species inventory per bed volume, \\varepsilon S\\rho_L x_i, contains a term in d\\rho_L/dt. The candidate equation omits it. Its constant-density assumption is inconsistent with the model's recalculation of liquid density from composition, so the candidate does not state the full species mass balance for this model.",
+      "problems": [
+        "The equation omits \\varepsilon Sx_i d\\rho_L/dt.",
+        "The test's independent evaporation-rate calculation does not address the missing density term."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equation."
+    },
+    {
+      "file": "i20_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With an ideal liquid, equal volatile vapor pressures, and zero volatile vapor in the gas, each molar evaporation rate is proportional to liquid mole fraction. Converting those rates to mass gives removal proportional to liquid mass fraction, so liquid mass fractions remain constant during evaporation.",
+      "equation_latex": "P_1^{\\mathrm{sat}}=P_2^{\\mathrm{sat}},\\quad \\gamma_i=1,\\quad y_i=0\\quad\\Longrightarrow\\quad r_i\\propto x_i^{\\mathrm{mol}},\\quad r_iM_i\\propto x_i,\\quad \\frac{dx_i}{dt}=0",
+      "symbols": "P_i^{\\mathrm{sat}} is volatile-species vapor pressure; \\gamma_i is its activity coefficient; y_i is gas-phase mole fraction; r_i is molar drying rate; x_i^{\\mathrm{mol}} is liquid mole fraction; M_i is molar mass; x_i is liquid mass fraction; t is time.",
+      "assumptions": [
+        "The liquid follows Raoult's law with activity coefficients equal to one.",
+        "The volatile species have equal vapor pressures, and the gas contains no volatile species.",
+        "The volatile molar masses differ, so using molar rates directly in the liquid mass balance can cause composition drift."
+      ],
+      "code_under_test": "Drying.get_drying_rate and Drying.material_balance; the check evaluates liquid-composition derivatives for the stated equal-vapor-pressure, volatile-free-gas condition.",
+      "exercises_change": true,
+      "reasoning": "Under these conditions, r_i is proportional to liquid mole fraction. Since mass fraction is proportional to mole fraction times molar mass, the mass removal rates are proportional to the liquid mass fractions. Removing each component in that proportion preserves the liquid mass composition. The check exercises the edited liquid balance and uses a metamorphic physical condition rather than reproducing its balance formula.",
+      "problems": [
+        "The check only measures composition drift; a shared scalar error in all converted drying rates could leave dx/dt at zero while making the saturation balance wrong.",
+        "Its near-zero tolerance relies on evaluating the instantaneous algebraic derivative, not on integrating the model over time."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics, section on Raoult's law and ideal liquid mixtures."
+    }
+  ]
+}

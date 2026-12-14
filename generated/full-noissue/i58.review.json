@@ -1,0 +1,86 @@
+{
+  "issue": 58,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 103032,
+    "cached_input_tokens": 90752,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3767,
+    "reasoning_output_tokens": 2109
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def global_material_bce|def calc_underwood_min_reflux|class DynamicDistillation|def material_balances\" PharmaPy/Distillation.py'",
+    "/bin/bash -lc \"sed -n '150,270p' PharmaPy/Distillation.py && sed -n '350,470p' PharmaPy/Distillation.py && sed -n '925,1275p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '250,330p' PharmaPy/Distillation.py && sed -n '1,150p' PharmaPy/Distillation.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i58_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Steady-state component balances close across the feed, distillate, and bottoms, with the specified key recoveries and sharp non-key splits.",
+      "equation_latex": "F z_i = D x_{D,i} + B x_{B,i},\\qquad D x_{D,i}=r_i F z_i,\\qquad D=\\sum_i r_i F z_i,\\qquad \\sum_i x_{D,i}=\\sum_i x_{B,i}=1",
+      "symbols": "F: feed molar flow; z_i: feed mole fraction of species i; D and B: distillate and bottoms molar flows; x_{D,i} and x_{B,i}: product mole fractions; r_i: specified fraction of species i recovered in the distillate.",
+      "assumptions": [
+        "Steady state with no reaction.",
+        "The model's sharp non-key splits apply: all components lighter than the light key go to distillate, and all components heavier than the heavy key go to bottoms.",
+        "The feed bubble-point K-values establish the intended volatility order; the stub supplies constant values for this check."
+      ],
+      "code_under_test": "DistillationColumn.global_material_bce",
+      "exercises_change": true,
+      "reasoning": "The implementation sorts components by feed K-values, applies the key recoveries and sharp non-key splits, then computes product flows and compositions. The candidate independently derives component distillate amounts from the specified recoveries and derives bottoms by subtraction. It checks those amounts, overall species closure, both compositions, and their normalization. The deliberately shuffled species order exercises the volatility-based indexing.",
+      "problems": [
+        "The check assumes the keys are adjacent in volatility order, as they are in its supplied K-values.",
+        "It would fail if the fake inlet methods or their expected call signatures changed, even if the balance law remained correct."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, shortcut distillation design (Fenske-Underwood-Gilliland method)."
+    },
+    {
+      "file": "i58_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a binary mixture with constant relative volatility, the Underwood minimum reflux ratio agrees with the closed-form binary result for saturated-liquid and saturated-vapour feeds, independent of species array order.",
+      "equation_latex": "q=1:\\quad R_{\\min}=\\frac{1}{\\alpha-1}\\left[\\frac{x_D}{z}-\\frac{\\alpha(1-x_D)}{1-z}\\right],\\qquad q=0:\\quad R_{\\min}=\\frac{1}{\\alpha-1}\\left[\\frac{\\alpha x_D}{z}-\\frac{1-x_D}{1-z}\\right]-1",
+      "symbols": "R_min: minimum reflux ratio L_min/D; alpha: light-to-heavy relative volatility; x_D: light-key distillate mole fraction; z: light-key feed mole fraction; q: molar liquid fraction of the feed.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility.",
+        "Constant molar overflow and the Underwood minimum-reflux construction.",
+        "q is the feed liquid fraction, so the first Underwood equation has right-hand side 1-q.",
+        "The light key is more volatile than the heavy key; the test swaps array positions while preserving that physical assignment."
+      ],
+      "code_under_test": "DistillationColumn.calc_underwood_min_reflux",
+      "exercises_change": true,
+      "reasoning": "The expected reflux ratios come from the closed-form binary pinch-point expressions rather than the implementation's root-solving path. The candidate checks q=1 and q=0 and repeats each case with reversed species-array order while updating the key indices. The tolerance allows for the implementation's numerical minimization of the Underwood root and is small relative to an order-one error in the result.",
+      "problems": [
+        "The test supplies relative volatilities through an override, so it does not exercise thermodynamic K-value calculation or normalization in get_alpha.",
+        "The tolerance is numerical rather than a bound derived from a rigorous solver error estimate, though it is reasonable for these cases."
+      ],
+      "reference": "Underwood, A. J. V., \u201cFractional Distillation of Multicomponent Mixtures,\u201d Chemical Engineering Progress 44 (1948); King, Separation Processes, binary minimum-reflux treatment."
+    },
+    {
+      "file": "i58_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Summing the dynamic stage component balances telescopes internal flows, leaving feed minus distillate and bottoms component outflows. A uniform composition state with y=x is stationary when the model's total-flow closures hold.",
+      "equation_latex": "\\sum_{j=0}^{N} M\\frac{dx_{j,i}}{dt}=Fz_i-Dx_{0,i}-Bx_{N,i},\\qquad x_j=y_j=z\\ \\forall j\\ \\Longrightarrow\\ \\frac{dx_{j,i}}{dt}=0",
+      "symbols": "M: equal molar holdup per stage; x_{j,i}: liquid mole fraction of species i on stage j; y_{j,i}: vapor mole fraction on stage j; F: feed molar flow; z_i: feed mole fraction; D and B: distillate and bottoms flows; q: feed liquid fraction; j=0 and j=N: condenser/reflux drum and reboiler stages.",
+      "assumptions": [
+        "Equal constant stage holdup and the model's constant internal flow definitions.",
+        "A total condenser and equilibrium reboiler as represented by the stage equations.",
+        "Overall flow closure F=D+B; the test imposes this directly.",
+        "For the uniform-state check, K=1 gives y=x. For the telescoping check, arbitrary K and composition states are used to test the algebraic component-balance identity."
+      ],
+      "code_under_test": "DynamicDistillation.material_balances",
+      "exercises_change": true,
+      "reasoning": "The telescoping check compares the sum of the returned component derivatives, scaled by stage holdup, with the independently specified external component flows. The uniform-state check separately verifies that each stage derivative vanishes under y=x and the configured flow closures. Both checks call the touched dynamic balance implementation and can expose sign, indexing, or boundary-flow errors.",
+      "problems": [
+        "The arbitrary-K telescoping case need not satisfy the model's temperature algebraic constraints, so it tests conservation in the component-balance equations off the equilibrium manifold.",
+        "The test directly assigns internal state attributes and stubs inlet evaluation; it does not test normal column initialization or thermodynamic property calculations."
+      ],
+      "reference": "Skogestad, S., \u201cDynamics and control of distillation columns: a tutorial introduction,\u201d Transactions of the Institution of Chemical Engineers 75A (1997)."
+    }
+  ]
+}

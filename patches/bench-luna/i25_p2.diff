@@ -1,0 +1,62 @@
+diff --git a/PharmaPy/Containers.py b/PharmaPy/Containers.py
+index 00d180e..8906a1b 100644
+--- a/PharmaPy/Containers.py
++++ b/PharmaPy/Containers.py
+@@ -345,7 +345,7 @@ class Mixer:
+ 
+         massfrac_in = u_inputs['mass_frac']
+         temp_in = u_inputs['temp']
+-        mass_in = u_inputs['mass_liq']
++        mass_in = u_inputs['mass_liq'] + u_inputs['mass_solid']
+ 
+         h_in = []
+         for ind, inlet in enumerate(self.Inlets):
+diff --git a/tests/test_mixer_slurry_energy_balance.py b/tests/test_mixer_slurry_energy_balance.py
+new file mode 100644
+index 0000000..0f9e6ca
+--- /dev/null
++++ b/tests/test_mixer_slurry_energy_balance.py
+@@ -0,0 +1,43 @@
++"""Regression tests for slurry enthalpy weighting in a mixer."""
++
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++from PharmaPy.Containers import Mixer
++
++
++class _Inlet:
++    def __init__(self, enthalpy):
++        self.Solid_1 = SimpleNamespace()
++        self.enthalpy = enthalpy
++        self.name_species = ['component']
++
++    def getEnthalpy(self, temp, mass_frac=None, distrib=None):
++        return self.enthalpy
++
++
++class _Outlet:
++    def getEnthalpy(self, temp):
++        return temp
++
++
++def test_mixer_weights_slurry_enthalpy_by_total_mass():
++    """The slurry-specific enthalpy flow includes both liquid and solid."""
++    mixer = Mixer()
++    mixer.Inlets = [_Inlet(400.0), _Inlet(300.0)]
++    mixer.Outlet = _Outlet()
++
++    inputs = {
++        'mass_frac': np.array([[1.0], [1.0]]),
++        'temp': np.array([400.0, 300.0]),
++        'mass_liq': np.array([1.0, 1.0]),
++        'mass_solid': np.array([9.0, 0.0]),
++        'num_distrib': np.zeros((2, 1)),
++    }
++
++    temp_out = mixer.energy_balance(inputs)
++
++    expected_temp = (10.0 * 400.0 + 1.0 * 300.0) / 11.0
++    assert temp_out == pytest.approx(expected_temp)

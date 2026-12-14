@@ -1,0 +1,53 @@
+{
+  "patch": "i72_p3",
+  "issue": 72,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1351165,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 10125,
+    "cache_read_input_tokens": 48774,
+    "output_tokens": 2194,
+    "output_tokens_details": {
+      "thinking_tokens": 614
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10125,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1049,
+        "cache_read_input_tokens": 12978,
+        "cache_creation_input_tokens": 1433,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1433
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 22.228,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "The patch fixes both defects at their source, and I found nothing that blocks merging.\n\n**1. Crash when a positive reflux is below Rmin.** The patch changes `calculate_heuristics` (`PharmaPy/Distillation.py:267`) to use the local `min_reflux` instead of `self.min_reflux`. That attribute is only set after `calculate_heuristics` returns (`solve_unit` at line 501; `column_startup` at line 653), so this is the right fix. Both `DistillationColumn` and `DynamicDistillation` go through this shared base method, so both are fixed. The other branches already used the local value, and the rest of the reflux logic is unchanged.\n\n**2. Underwood ignoring q_feed.** The first Underwood equation is \u03a3 \u03b1\u1d62z\u1d62/(\u03b1\u1d62\u2212\u03c6) = 1 \u2212 q, where q is the liquid fraction of the feed. The docstring defines `q_feed` as the \"fraction of liquid in the feed stream in molar basis\", so the sign is right. It also matches how `calc_plates` (`Lm = Ln + F\u00b7q`) and `material_balances` (`Lm = Ln + F\u00b7q_feed`) use `q_feed`.\n- **Root still exists:** For any q, the sum runs from +\u221e to \u2212\u221e across (\u03b1_HK, \u03b1_LK), so the bounded search still has a root.\n- **Second equation:** It gives V_min in the rectifying section, so L_min = V_min \u2212 D and Rmin = L_min/D are still correct whatever q is.\n- **Saturated-liquid feed:** With q = 1 the objective is exactly the old one, so results don't change for that case.\n- **Wider effect:** Rmin feeds the default 1.5\u00b7Rmin reflux and the Gilliland/Molokanov stage count, so both will now be right for feeds that are not saturated liquid. This is the intended change, not an unwanted side effect.\n- **Existing quirks:** The bounds sit right at the singular points and there is an `eps` term in the denominator. Both were there before and are outside this issue's scope.\n\n**Tests.** I couldn't run them, but from reading the code:\n- **Reflux test:** It sets reflux to 0.5 with Rmin mocked at 2.0 and expects 3.0. It passes `num_feed`, so the Kirkbride correlation isn't called, and it stubs `calc_num_min`. This test would raise `AttributeError` on the old code, so it guards against the crash coming back.\n- **q_feed test:** It captures the objective function at \u03c6 = 1.4 with q = 0.5 and checks it equals (sum \u2212 0.5)\u00b2. Since q \u2260 1, the old code would give a different value, so the test tells the old and new behaviour apart.\n- **Gap:** Neither test runs the real optimizer through to an Rmin value. A test comparing against a hand-calculated binary Underwood result for q \u2260 1 would be stronger. That's a nice-to-have, not a blocker.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

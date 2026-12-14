@@ -1,0 +1,41 @@
+{
+  "issue": 52,
+  "patch": "i52_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "bcb8f2314d",
+  "error": null,
+  "usage": {
+    "input_tokens": 362159,
+    "cached_input_tokens": 328320,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2912,
+    "reasoning_output_tokens": 971
+  },
+  "duration_s": 78.0,
+  "files": [
+    "PharmaPy/MixedPhases.py",
+    "tests/test_mixed_phase_shape_factor.py"
+  ],
+  "src_files": [
+    "PharmaPy/MixedPhases.py"
+  ],
+  "test_files": [
+    "tests/test_mixed_phase_shape_factor.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"git status --short --branch && rg -n \\\"moments\\\\[3\\\\]|mom_three|cake_vol|class Slurry|class Cake\\\" PharmaPy/MixedPhases.py tests\"",
+    "/bin/bash -lc \"sed -n '1,330p' PharmaPy/MixedPhases.py && sed -n '523,660p' PharmaPy/MixedPhases.py && rg -n \\\"Slurry\\\\(|Cake\\\\(|getFractions|porosity\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,150p' tests/test_solid_phase_moles.py && sed -n '1,140p' PharmaPy/Phases.py && rg -n \\\"class Solid|kv|def getPorosity\\\" PharmaPy/Phases.py PharmaPy/Solid*.py\"",
+    "/bin/bash -lc \"sed -n '810,960p' PharmaPy/Phases.py && sed -n '1090,1145p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_mixed_phase_shape_factor.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_mixed_phase_shape_factor.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/MixedPhases.py tests/test_mixed_phase_shape_factor.py && git status --short'",
+    "/bin/bash -lc 'git diff --stat && git diff -- PharmaPy/MixedPhases.py && file PharmaPy/MixedPhases.py'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short'"
+  ],
+  "summary": "The slurry and cake calculations used the raw third moment as physical solid volume, omitting the solid\u2019s shape factor `kv`. Both now multiply the third moment by `kv` before calculating liquid or cake volume.\n\nAdded two regression tests in [test_mixed_phase_shape_factor.py](/tmp/patch-i52_p1-uhh5dd0d/PharmaPy/tests/test_mixed_phase_shape_factor.py). Both pass with `./.python -m pytest tests/test_mixed_phase_shape_factor.py -q`."
+}

@@ -1,0 +1,51 @@
+{
+  "issue": 81,
+  "patch": "i81_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "58bbe0ff56",
+  "error": null,
+  "usage": {
+    "input_tokens": 860730,
+    "cached_input_tokens": 819456,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 7636,
+    "reasoning_output_tokens": 3543
+  },
+  "duration_s": 169.5,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_energy_rate_basis.py",
+    "tests/test_drying_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_energy_rate_basis.py",
+    "tests/test_drying_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g '*dry*' -g '*Dry*' -g 'test*' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '200,410p' PharmaPy/Drying_Model.py && sed -n '430,610p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '1,280p' tests/test_drying_model.py && sed -n '1,260p' tests/test_drying_energy_rate_basis.py\"",
+    "/bin/bash -lc \"sed -n '310,355p' PharmaPy/Drying_Model.py && sed -n '1,180p' PharmaPy/Drying_Model.py && rg -n \\\"solve_unit|transfer_gas|k_ra|temp_cond\\\" tests\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Drying_Model.py | sed -n '395,445p'; nl -ba PharmaPy/Drying_Model.py | sed -n '620,720p';\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Drying_Model.py | sed -n '555,625p';\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Drying_Model.py | sed -n '500,555p'; rg -n \\\"def get_sat_inf\\\" PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc \"sed -n '1,100p' tests/test_drying_model.py;\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_energy_rate_basis.py -q'",
+    "/bin/bash -lc \"rg -n \\\"Drying\\\\(|k_perm\\\" tests\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py tests/test_drying_energy_rate_basis.py -q'",
+    "/bin/bash -lc 'git status --short'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py tests/test_drying_energy_rate_basis.py'",
+    "/bin/bash -lc \"python3 -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Drying_Model.py\\\"); b=p.read_bytes(); print(\\\"CRLF\\\", b.count(b\\\"\\\\r\\\\n\\\"), \\\"LF\\\", b.count(b\\\"\\\\n\\\"))' && git diff --numstat\"",
+    "/bin/bash -lc \"git diff --ignore-space-at-eol -- PharmaPy/Drying_Model.py | head -100 && git show HEAD:PharmaPy/Drying_Model.py | python3 -c 'import sys; b=sys.stdin.buffer.read(); print(\\\"HEAD CRLF\\\", b.count(b\\\"\\\\r\\\\n\\\"), \\\"LF\\\",b.count(b\\\"\\\\n\\\"))'\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py tests/test_drying_energy_rate_basis.py'"
+  ],
+  "summary": "Fixed all three drying defects: Darcy velocity now uses relative permeability, the gas evaporation source divides by the gas void fraction once, and single-node initialization includes both temperatures.\n\nAdded regression coverage for those cases and updated the energy-test fixture. Both focused test files pass: **6 passed**. `git diff --check` also passes with the repository\u2019s CRLF line endings accounted for."
+}

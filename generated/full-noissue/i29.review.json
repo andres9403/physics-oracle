@@ -1,0 +1,84 @@
+{
+  "issue": 29,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 100844,
+    "cached_input_tokens": 90112,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3314,
+    "reasoning_output_tokens": 1578
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class DeliquoringStep|def material_balance|class Filter|p_thresh|sat_inf|delta_z\" PharmaPy/SolidLiquidSep.py'",
+    "/bin/bash -lc \"sed -n '345,535p' PharmaPy/SolidLiquidSep.py && sed -n '1037,1245p' PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc \"rg -n \\\"def upwind_fvm\\\" PharmaPy && sed -n '1,90p' PharmaPy/SolidLiquidSep.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i29_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Conservation of liquid in the reduced cake: the integrated saturation rate equals the negative outlet flux; for uniform reduced saturation and a linear gas-pressure profile, Darcy flux is independent of axial position and cell count.",
+      "equation_latex": "\\sum_i \\Delta z_i^*\\frac{dS_{R,i}}{d\\theta}=-q_{\\mathrm{out}}^*,\\qquad q^*=-S_R^{3.4}\\frac{\\partial p_l^*}{\\partial z^*},\\qquad p_l^*=\\frac{p_g-p_{th}S_R^{-1/\\lambda}}{p_{th}}",
+      "symbols": "S_R is reduced saturation; \u03b8 is reduced time; \u0394z\u1d62* is a reduced cell width; q* is dimensionless liquid flux; p\u2097* is dimensionless liquid pressure; p_g is gas pressure; p_th is threshold pressure; \u03bb is the pore-size index.",
+      "assumptions": [
+        "Incompressible liquid, rigid cake, and the stated Wakeman relative-permeability law.",
+        "The test's uniform-saturation case removes the capillary-pressure gradient; its linear gas-pressure profile has a fixed domain length of one.",
+        "The blocked-face case has zero flux at both boundaries."
+      ],
+      "code_under_test": "PharmaPy/SolidLiquidSep.py:DeliquoringStep.material_balance",
+      "exercises_change": true,
+      "reasoning": "The physical conservation law is sound, but the expected flux does not match the implementation. `material_balance` computes `q_liq` from `-k_rl * np.diff(p_liq)`, which is the pressure drop per cell, without dividing by \u0394z*. For the test's n uniform cells, the implemented flux is the full-domain pressure drop divided by n, while `q_expected` uses the full-domain drop. The check therefore reports an error on this code even when its finite-volume flux differences are evaluated as written.",
+      "problems": [
+        "The expected flux is too large by a factor of n for the code's per-cell pressure differences; this is an implementation/check mismatch.",
+        "The case-B conservation assertion is skipped when its derivative scale is zero, so that portion alone cannot detect a failure."
+      ],
+      "reference": "LeVeque, Finite Volume Methods for Hyperbolic Problems, chapter 4 (finite-volume conservation); Wakeman, 1979, dewatering kinetics of incompressible filter cakes."
+    },
+    {
+      "file": "i29_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For the stated uniform-saturation, constant-flux case, species concentration is advected at the interstitial velocity corresponding to the liquid flux, and a linear concentration profile has a constant interior rate of change.",
+      "equation_latex": "\\frac{\\partial c^*}{\\partial\\theta}=-\\frac{q^*(1-S_\\infty)}{S_\\infty+(1-S_\\infty)S_R}\\frac{\\partial c^*}{\\partial z^*},\\qquad q^*=-S_R^{3.4}\\frac{\\partial(p_g/p_{th})}{\\partial z^*}",
+      "symbols": "c* is reduced species concentration; \u03b8 is reduced time; z* is axial position normalized by cake height; q* is dimensionless Darcy flux; S_R is reduced saturation; S\u221e is irreducible saturation; p_g is gas pressure; p_th is threshold pressure.",
+      "assumptions": [
+        "The tested reduced saturation is uniform, so its capillary-pressure gradient vanishes.",
+        "The gas pressure is linear over the unit-length reduced domain.",
+        "The concentration profile is linear, making the interior first-order upwind gradient exact; the test also assumes the imposed top boundary leaves the top-cell concentration unchanged."
+      ],
+      "code_under_test": "PharmaPy/SolidLiquidSep.py:DeliquoringStep.material_balance",
+      "exercises_change": true,
+      "reasoning": "The advection relation is consistent with the stated assumptions, and the linear profile is suitable for checking the interior gradient. However, the test computes q from the full-domain pressure drop. The implementation forms `q_liq` using `np.diff(p_liq)` without dividing by cell width, so each cell's flux for this input is smaller by a factor of n. The expected concentration rates consequently do not match the code under test.",
+      "problems": [
+        "The expected q and velocity are too large by a factor of n relative to `material_balance`'s per-cell pressure differences, so the check rejects the current implementation.",
+        "The top-cell zero-rate assertion depends on the implementation's imposed `conc_bound = conc_star[0]`; that boundary condition is a modeling choice, not a general advection law."
+      ],
+      "reference": "Wakeman, 1979, dewatering kinetics of incompressible filter cakes; Destro et al., Chemical Engineering Science 244 (2021), 116803."
+    },
+    {
+      "file": "i29_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For constant-pressure cake filtration with series cake and medium resistance, the filtrate mass rate follows the Ruth/Darcy relation. With no other liquid source or sink, filtrate gain equals liquid-holdup loss.",
+      "equation_latex": "\\frac{dm_f}{dt}=\\frac{\\rho A\\Delta P}{\\mu\\left(\\alpha cV/A+R_m\\right)},\\qquad V=\\frac{m_f}{\\rho},\\qquad \\frac{dm_f}{dt}+\\frac{dm_{up}}{dt}=0",
+      "symbols": "m_f is filtrate mass; m_up is liquid mass remaining upstream or in the cake; \u03c1 is liquid density; A is filter area; \u0394P is pressure drop; \u03bc is liquid viscosity; \u03b1 is specific cake resistance; c is dry-solids mass per filtrate volume; V is filtrate volume; R_m is medium resistance.",
+      "assumptions": [
+        "The test uses constant density and viscosity, constant pressure drop, and constant cake resistance.",
+        "Cake and medium resistances act in series.",
+        "The two filter states exchange liquid with no additional source or sink."
+      ],
+      "code_under_test": "PharmaPy/SolidLiquidSep.py:Filter.material_balance",
+      "exercises_change": true,
+      "reasoning": "The test independently evaluates the Ruth expression using volume V=m_f/\u03c1 and the stated filter area, then compares it with `Filter.material_balance`. The code's denominator, after substitution, is algebraically equivalent to the stated series-resistance form. It also returns equal and opposite filtrate and retained-liquid rates, matching the balance closure.",
+      "problems": [
+        "The setup assumes `Filter.material_balance` is called after `physical_props`, `c_solids`, and `params` are assigned; those attributes are set explicitly in the candidate.",
+        "The law applies under the candidate's constant-property, constant-pressure, constant-resistance assumptions."
+      ],
+      "reference": "McCabe, Smith & Harriott, Unit Operations of Chemical Engineering, chapter on filtration; Ruth, B. F. (1935), Studies in filtration."
+    }
+  ]
+}

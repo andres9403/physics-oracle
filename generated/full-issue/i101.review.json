@@ -1,0 +1,82 @@
+{
+  "issue": 101,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 73742,
+    "cached_input_tokens": 47360,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2380,
+    "reasoning_output_tokens": 721
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '600,755p' PharmaPy/Phases.py && rg -n '\\\"(delta_hvap|tref_hvap|t_crit|mw)\\\"|delta_hvap|tref_hvap|t_crit' tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc \"sed -n '755,820p' PharmaPy/Phases.py && rg -n 'class VaporPhase|self\\\\.mw|t_crit|delta_hvap' PharmaPy/Phases.py | head -45\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i101_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Converting each component\u2019s molar latent heat to a mass basis divides by that component\u2019s molar mass, with the g/mol-to-kg/mol conversion factor. The component axis remains intact, including zero entries for supercritical components.",
+      "equation_latex": "\\lambda_{k,i}^{(m)} = \\frac{1000\\,\\Delta H_{k,i}^{(n)}}{M_i}",
+      "symbols": "\\lambda_{k,i}^{(m)} is the mass-basis latent heat of component i at temperature T_k [J/kg]; \\Delta H_{k,i}^{(n)} is its molar-basis latent heat [J/mol]; M_i is its molar mass [g/mol].",
+      "assumptions": [
+        "The phase uses the same component ordering for molar latent heats and molar masses.",
+        "Supercritical components have zero latent heat on both bases; multiplying zero by the conversion factor preserves zero."
+      ],
+      "code_under_test": "Calls VaporPhase.getHeatVaporization for both bases. The multi-temperature mass branch in PharmaPy/Phases.py currently slices away columns for components that are supercritical at all requested temperatures, so the shape assertion detects the reported defect.",
+      "exercises_change": true,
+      "reasoning": "The per-component basis conversion follows directly from units and does not depend on the mixture weighting implementation. The selected temperatures leave some components subcritical and others supercritical, exercising the column reduction in the mass-basis multi-temperature branch.",
+      "problems": [
+        "The test assumes the supplied component ordering and molar masses match the database ordering; they do for the listed data.",
+        "It checks the latent-heat conversion and shape contract, but does not call getEnthalpy itself."
+      ],
+      "reference": "Poling, Prausnitz & O\u2019Connell, The Properties of Gases and Liquids, 5th ed., enthalpy of vaporization and property units."
+    },
+    {
+      "file": "i101_c2.py",
+      "verdict": "correct",
+      "confidence": "medium",
+      "law": "Under the stated Watson-correlation model, subcritical component latent heat follows the specified temperature correlation after conversion to J/kg; above the critical temperature it is zero. The output retains one column per component.",
+      "equation_latex": "\\lambda_{k,i}^{(m)} = \\begin{cases} \\dfrac{1000\\,\\Delta H_{\\mathrm{ref},i}}{M_i}\\left(\\dfrac{T_{c,i}-T_k}{T_{c,i}-T_{\\mathrm{ref},i}}\\right)^{0.38}, & T_k < T_{c,i}, \\\\ 0, & T_k \\ge T_{c,i} \\end{cases}",
+      "symbols": "\\lambda_{k,i}^{(m)} is mass-basis latent heat [J/kg]; \\Delta H_{\\mathrm{ref},i} is reference molar latent heat [J/mol]; M_i is molar mass [g/mol]; T_{c,i}, T_k, and T_{\\mathrm{ref},i} are critical, requested, and reference temperatures [K].",
+      "assumptions": [
+        "The implementation\u2019s Watson correlation and exponent 0.38 are the intended model for subcritical latent heat.",
+        "A component at or above its critical temperature has zero latent heat in this model.",
+        "The copied database properties and component ordering are accurate."
+      ],
+      "code_under_test": "Calls VaporPhase.getHeatVaporization(temp_array, basis='mass'), including the affected multi-temperature branch in PharmaPy/Phases.py.",
+      "exercises_change": true,
+      "reasoning": "The independently copied property data and Watson relation provide expected component values, while the temperatures include components above and below their critical points. The shape assertion also detects dropped columns.",
+      "problems": [
+        "Watson\u2019s correlation is an empirical model assumption, not a universal thermodynamic identity; the candidate states that assumption explicitly.",
+        "The equation uses the zero-latent-heat condition at equality as well as above critical temperature; the tested temperatures avoid equality, and the code\u2019s strict subcritical selection returns zero at equality."
+      ],
+      "reference": "Watson, K. M., \u201cPrediction of Critical Temperatures and Heats of Vaporization,\u201d Industrial & Engineering Chemistry 35 (1943), 398; Poling, Prausnitz & O\u2019Connell, The Properties of Gases and Liquids, 5th ed., vaporization properties."
+    },
+    {
+      "file": "i101_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a fixed mixture, the energy obtained from component latent heats is independent of whether it is expressed using mole fractions and molar latent heats or mass fractions and mass-basis latent heats, provided the total mass and fractions are converted consistently.",
+      "equation_latex": "m\\sum_i w_i\\lambda_{k,i}^{(m)} = n\\sum_i x_i\\Delta H_{k,i}^{(n)},\\qquad m = \\frac{n\\sum_i x_iM_i}{1000},\\qquad w_i = \\frac{x_iM_i}{\\sum_j x_jM_j}",
+      "symbols": "m is total mixture mass [kg]; n is total amount [mol]; w_i and x_i are mass and mole fractions; \\lambda_{k,i}^{(m)} is component mass-basis latent heat [J/kg]; \\Delta H_{k,i}^{(n)} is component molar latent heat [J/mol]; M_i is molar mass [g/mol].",
+      "assumptions": [
+        "The mixture latent heat is the composition-weighted sum of pure-component latent heats, as implemented in this ideal-mixture model.",
+        "Supercritical components contribute zero latent heat while remaining part of the mixture mass and mole totals.",
+        "The phase composition is normalized and the supplied molar masses use g/mol."
+      ],
+      "code_under_test": "Calls VaporPhase.getHeatVaporization in both bases. The mass-basis call enters the affected multi-temperature branch in PharmaPy/Phases.py; the resulting reduced component axis causes the caught dot-product shape error on the current code.",
+      "exercises_change": true,
+      "reasoning": "The equality follows from componentwise conversion and consistent mass/mole fractions. The chosen composition assigns nonzero fractions to components on both sides of their critical temperatures, so losing supercritical columns breaks the calculation and is reported as a residual of 1.",
+      "problems": [
+        "The weighted-sum mixture model is an assumption of this implementation; nonideal mixture effects are outside this check.",
+        "The check catches shape errors as a fixed residual of 1.0, which is adequate for this tolerance but discards diagnostic detail."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, energy balances and conversion between mass and molar bases."
+    }
+  ]
+}

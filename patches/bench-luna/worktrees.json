@@ -1,0 +1,512 @@
+{
+  "i101_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "3ae847f425",
+    "pre": "281aefc91d",
+    "state": "ok",
+    "worktree": "i101-p1"
+  },
+  "i101_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "e03c12de04",
+    "pre": "281aefc91d",
+    "state": "ok",
+    "worktree": "i101-p2"
+  },
+  "i101_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "5db417ac38",
+    "pre": "281aefc91d",
+    "state": "ok",
+    "worktree": "i101-p3"
+  },
+  "i156_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "9c741a7cc5",
+    "pre": "ad72512c43",
+    "state": "ok",
+    "worktree": "i156-p1"
+  },
+  "i156_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "f930d97ab4",
+    "pre": "ad72512c43",
+    "state": "ok",
+    "worktree": "i156-p2"
+  },
+  "i156_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "77fd65aab4",
+    "pre": "ad72512c43",
+    "state": "ok",
+    "worktree": "i156-p3"
+  },
+  "i177_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "d5f6c25859",
+    "pre": "71ef40544b",
+    "state": "ok",
+    "worktree": "i177-p1"
+  },
+  "i177_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "ce47dbd2a4",
+    "pre": "71ef40544b",
+    "state": "ok",
+    "worktree": "i177-p2"
+  },
+  "i177_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "cef95b699b",
+    "pre": "71ef40544b",
+    "state": "ok",
+    "worktree": "i177-p3"
+  },
+  "i18_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "94225d0881",
+    "pre": "1c3a046fce",
+    "state": "ok",
+    "worktree": "i18-p1"
+  },
+  "i18_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "6e438b1309",
+    "pre": "1c3a046fce",
+    "state": "ok",
+    "worktree": "i18-p2"
+  },
+  "i18_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "bc01fd55b2",
+    "pre": "1c3a046fce",
+    "state": "ok",
+    "worktree": "i18-p3"
+  },
+  "i20_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "30b5cb1897",
+    "pre": "4098d77661",
+    "state": "ok",
+    "worktree": "i20-p1"
+  },
+  "i20_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "64f5b3721c",
+    "pre": "4098d77661",
+    "state": "ok",
+    "worktree": "i20-p2"
+  },
+  "i20_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "80188fb0a3",
+    "pre": "4098d77661",
+    "state": "ok",
+    "worktree": "i20-p3"
+  },
+  "i21_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "2ac1c6239f",
+    "pre": "0f89b71999",
+    "state": "ok",
+    "worktree": "i21-p1"
+  },
+  "i21_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "4522d819a3",
+    "pre": "0f89b71999",
+    "state": "ok",
+    "worktree": "i21-p2"
+  },
+  "i21_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "931dd1dc94",
+    "pre": "0f89b71999",
+    "state": "ok",
+    "worktree": "i21-p3"
+  },
+  "i22_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "441dca61eb",
+    "pre": "032f8d4f27",
+    "state": "ok",
+    "worktree": "i22-p1"
+  },
+  "i22_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "f5d45f1399",
+    "pre": "032f8d4f27",
+    "state": "ok",
+    "worktree": "i22-p2"
+  },
+  "i22_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "7c22b5de2d",
+    "pre": "032f8d4f27",
+    "state": "ok",
+    "worktree": "i22-p3"
+  },
+  "i24_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "1c7c5b6a2e",
+    "pre": "18442e9c16",
+    "state": "ok",
+    "worktree": "i24-p1"
+  },
+  "i24_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "19d5842204",
+    "pre": "18442e9c16",
+    "state": "ok",
+    "worktree": "i24-p2"
+  },
+  "i24_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "812a7a9555",
+    "pre": "18442e9c16",
+    "state": "ok",
+    "worktree": "i24-p3"
+  },
+  "i25_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "0a675a780a",
+    "pre": "80ab0ec07c",
+    "state": "ok",
+    "worktree": "i25-p1"
+  },
+  "i25_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "e110761e89",
+    "pre": "80ab0ec07c",
+    "state": "ok",
+    "worktree": "i25-p2"
+  },
+  "i25_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "47bd314507",
+    "pre": "80ab0ec07c",
+    "state": "ok",
+    "worktree": "i25-p3"
+  },
+  "i269_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "94c22e50c7",
+    "pre": "4c3c888195",
+    "state": "ok",
+    "worktree": "i269-p1"
+  },
+  "i269_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "71446e2113",
+    "pre": "4c3c888195",
+    "state": "ok",
+    "worktree": "i269-p2"
+  },
+  "i269_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "29b3b8f6f2",
+    "pre": "4c3c888195",
+    "state": "ok",
+    "worktree": "i269-p3"
+  },
+  "i29_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "676463bbbd",
+    "pre": "3148769c73",
+    "state": "ok",
+    "worktree": "i29-p1"
+  },
+  "i29_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "1787c0bb41",
+    "pre": "3148769c73",
+    "state": "ok",
+    "worktree": "i29-p2"
+  },
+  "i29_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "798cd1fc4e",
+    "pre": "3148769c73",
+    "state": "ok",
+    "worktree": "i29-p3"
+  },
+  "i30_p1": {
+    "commit": "ed2caf485c",
+    "pre": "91f829dead",
+    "state": "ok",
+    "worktree": "i30-p1"
+  },
+  "i30_p2": {
+    "commit": "7fe772db58",
+    "pre": "91f829dead",
+    "state": "ok",
+    "worktree": "i30-p2"
+  },
+  "i30_p3": {
+    "commit": "404699d040",
+    "pre": "91f829dead",
+    "state": "ok",
+    "worktree": "i30-p3"
+  },
+  "i46_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "4ffd9cf18d",
+    "pre": "a22375d171",
+    "state": "ok",
+    "worktree": "i46-p1"
+  },
+  "i46_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "e52473d540",
+    "pre": "a22375d171",
+    "state": "ok",
+    "worktree": "i46-p2"
+  },
+  "i46_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "9a847da40f",
+    "pre": "a22375d171",
+    "state": "ok",
+    "worktree": "i46-p3"
+  },
+  "i47_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "aee60f142a",
+    "pre": "6a9f01c34f",
+    "state": "ok",
+    "worktree": "i47-p1"
+  },
+  "i47_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "9e8a758592",
+    "pre": "6a9f01c34f",
+    "state": "ok",
+    "worktree": "i47-p2"
+  },
+  "i47_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "a81227d6a8",
+    "pre": "6a9f01c34f",
+    "state": "ok",
+    "worktree": "i47-p3"
+  },
+  "i50_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "cb9b61a38d",
+    "pre": "3350574d80",
+    "state": "ok",
+    "worktree": "i50-p1"
+  },
+  "i50_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "a56679c4cd",
+    "pre": "3350574d80",
+    "state": "ok",
+    "worktree": "i50-p2"
+  },
+  "i50_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "dc43440e8f",
+    "pre": "3350574d80",
+    "state": "ok",
+    "worktree": "i50-p3"
+  },
+  "i51_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "9a3a0774fd",
+    "pre": "0d5142d9a1",
+    "state": "ok",
+    "worktree": "i51-p1"
+  },
+  "i51_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "0524783a61",
+    "pre": "0d5142d9a1",
+    "state": "ok",
+    "worktree": "i51-p2"
+  },
+  "i51_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "ac8f9c7c5f",
+    "pre": "0d5142d9a1",
+    "state": "ok",
+    "worktree": "i51-p3"
+  },
+  "i52_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "bbe32cd1b3",
+    "pre": "bcb8f2314d",
+    "state": "ok",
+    "worktree": "i52-p1"
+  },
+  "i52_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "061f39167e",
+    "pre": "bcb8f2314d",
+    "state": "ok",
+    "worktree": "i52-p2"
+  },
+  "i52_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "48006ac7f4",
+    "pre": "bcb8f2314d",
+    "state": "ok",
+    "worktree": "i52-p3"
+  },
+  "i58_p1": {
+    "commit": "b0bcf2f561",
+    "pre": "61679f416f",
+    "state": "ok",
+    "worktree": "i58-p1"
+  },
+  "i58_p2": {
+    "commit": "b0e8b875ce",
+    "pre": "61679f416f",
+    "state": "ok",
+    "worktree": "i58-p2"
+  },
+  "i58_p3": {
+    "commit": "7e6e1d7f22",
+    "pre": "61679f416f",
+    "state": "ok",
+    "worktree": "i58-p3"
+  },
+  "i59_p1": {
+    "commit": "8cf30c5798",
+    "pre": "1dd85bcf38",
+    "state": "ok",
+    "worktree": "i59-p1"
+  },
+  "i59_p2": {
+    "commit": "d07c7903eb",
+    "pre": "1dd85bcf38",
+    "state": "ok",
+    "worktree": "i59-p2"
+  },
+  "i59_p3": {
+    "commit": "faaec6b7e9",
+    "pre": "1dd85bcf38",
+    "state": "ok",
+    "worktree": "i59-p3"
+  },
+  "i68_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "09f23428ae",
+    "pre": "4e1ea8be5e",
+    "state": "ok",
+    "worktree": "i68-p1"
+  },
+  "i68_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "cffcf1a295",
+    "pre": "4e1ea8be5e",
+    "state": "ok",
+    "worktree": "i68-p2"
+  },
+  "i68_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "7ba038176b",
+    "pre": "4e1ea8be5e",
+    "state": "ok",
+    "worktree": "i68-p3"
+  },
+  "i72_p1": {
+    "commit": "e8a5b30fac",
+    "pre": "660919eb5b",
+    "state": "ok",
+    "worktree": "i72-p1"
+  },
+  "i72_p2": {
+    "commit": "831224fed0",
+    "pre": "660919eb5b",
+    "state": "ok",
+    "worktree": "i72-p2"
+  },
+  "i72_p3": {
+    "commit": "c80e1e8963",
+    "pre": "660919eb5b",
+    "state": "ok",
+    "worktree": "i72-p3"
+  },
+  "i74_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "86c92614f9",
+    "pre": "8f56afce74",
+    "state": "ok",
+    "worktree": "i74-p1"
+  },
+  "i74_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "5c6698418a",
+    "pre": "8f56afce74",
+    "state": "ok",
+    "worktree": "i74-p2"
+  },
+  "i74_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "cf03c80679",
+    "pre": "8f56afce74",
+    "state": "ok",
+    "worktree": "i74-p3"
+  },
+  "i80_p1": {
+    "commit": "403f623783",
+    "pre": "bdbac472b2",
+    "state": "ok",
+    "worktree": "i80-p1"
+  },
+  "i80_p2": {
+    "commit": "b0adbcd72f",
+    "pre": "bdbac472b2",
+    "state": "ok",
+    "worktree": "i80-p2"
+  },
+  "i80_p3": {
+    "commit": "c44cfe3229",
+    "pre": "bdbac472b2",
+    "state": "ok",
+    "worktree": "i80-p3"
+  },
+  "i81_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "e6897fe11f",
+    "pre": "58bbe0ff56",
+    "state": "ok",
+    "worktree": "i81-p1"
+  },
+  "i81_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "e40362c8fd",
+    "pre": "58bbe0ff56",
+    "state": "ok",
+    "worktree": "i81-p2"
+  },
+  "i81_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "5fa346b1d7",
+    "pre": "58bbe0ff56",
+    "state": "ok",
+    "worktree": "i81-p3"
+  },
+  "i87_p1": {
+    "applied": "ignore-whitespace",
+    "commit": "a958703077",
+    "pre": "3f2cc9d7d6",
+    "state": "ok",
+    "worktree": "i87-p1"
+  },
+  "i87_p2": {
+    "applied": "ignore-whitespace",
+    "commit": "ff92862bf3",
+    "pre": "3f2cc9d7d6",
+    "state": "ok",
+    "worktree": "i87-p2"
+  },
+  "i87_p3": {
+    "applied": "ignore-whitespace",
+    "commit": "77a3ceb862",
+    "pre": "3f2cc9d7d6",
+    "state": "ok",
+    "worktree": "i87-p3"
+  }
+}

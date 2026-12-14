@@ -1,0 +1,99 @@
+diff --git a/PharmaPy/DynamicExtraction.py b/PharmaPy/DynamicExtraction.py
+index 4171380..f9d4dc2 100644
+--- a/PharmaPy/DynamicExtraction.py
++++ b/PharmaPy/DynamicExtraction.py
+@@ -413,8 +413,9 @@ class DynamicExtractor:
+         dxij_dt *= 1 / div  # mole-fraction rate [1/s]
+ 
+         # ---------- Algebraic block
+-        equilibrium_alg = m_ij * (x_augm[1:] - x_augm[:-1] * (1 - self.eff)) \
+-            - y_i  # [-]
++        y_equilibrium = m_ij * (x_augm[1:] - x_augm[:-1] * (1 - self.eff))
++        y_equilibrium /= y_equilibrium.sum(axis=1, keepdims=True)
++        equilibrium_alg = y_equilibrium - y_i  # [-]
+ 
+         # ---------- Modify outputs for stage two on
+         if self.num_stages > 1:
+@@ -586,11 +587,15 @@ class DynamicExtractor:
+             # Stage-wise ``K_i`` callback support is tracked in #123.
+             m_ij = k_ij / self.eff  # [-]
+ 
+-            y_eqns = np.zeros_like(yi)  # equilibrium residuals [-]
+-            y_eqns[0] = m_ij * xi[0] - yi[0]
++            y_equilibrium = np.zeros_like(yi)  # predicted heavy-phase fractions [-]
++            y_equilibrium[0] = m_ij[0] * xi[0]
+ 
+             if self.num_stages > 1:
+-                y_eqns[1:] = m_ij * (xi[1:] - xi[:-1] * (1 - self.eff)) - yi[1:]
++                y_equilibrium[1:] = m_ij[1:] * (
++                    xi[1:] - xi[:-1] * (1 - self.eff))
++
++            y_equilibrium /= y_equilibrium.sum(axis=1, keepdims=True)
++            y_eqns = y_equilibrium - yi  # equilibrium residuals [-]
+ 
+             eqns = np.column_stack((x_eqns, y_eqns)).ravel()  # [-]
+ 
+diff --git a/tests/test_dynamic_extractor_default_k_fun.py b/tests/test_dynamic_extractor_default_k_fun.py
+index 5f0a77a..f656d6e 100644
+--- a/tests/test_dynamic_extractor_default_k_fun.py
++++ b/tests/test_dynamic_extractor_default_k_fun.py
+@@ -2,6 +2,7 @@
+ 
+ import numpy as np
+ import pytest
++from scipy.optimize import root
+ 
+ import PharmaPy.DynamicExtraction as dynamic_extraction
+ 
+@@ -88,3 +89,51 @@ def test_initialize_model_passes_default_k_fun_to_batch_extractor(monkeypatch):
+     assert captured["k_fun"] is extractor.k_fun
+     assert callable(captured["k_fun"])
+     assert captured["gamma_method"] == "ideal"
++
++
++def test_stage_equilibrium_and_balances_preserve_composition_closure():
++    """A single stage with unequal K values retains unit-sum compositions."""
++    k_i = np.array([0.4, 1.5, 1.1])
++    extractor = dynamic_extraction.DynamicExtractor(
++        num_stages=1,
++        k_fun=lambda x, y, temp: np.broadcast_to(k_i, x.shape),
++    )
++    extractor.num_comp = len(k_i)
++    extractor.eff = 1
++
++    x_in = np.array([0.2, 0.3, 0.5])
++    y_in = np.array([0.5, 0.3, 0.2])
++    light_flow = 10.0
++    heavy_flow = 8.0
++
++    def balances(x_flat):
++        x_i = x_flat.reshape(1, -1)
++        y_i = k_i * x_i / (k_i * x_i).sum(axis=1, keepdims=True)
++        augm_arrays = (
++            np.vstack((x_in, x_i)),
++            np.vstack((y_i, y_in)),
++            np.array([298.15, 298.15, 298.15]),
++            np.array([light_flow, light_flow]),
++            np.array([heavy_flow, heavy_flow]),
++        )
++        material, equilibrium = extractor.material_balances(
++            time=0.0,
++            x_i=x_i,
++            y_i=y_i,
++            holdup_light=np.array([10.0]),
++            holdup_heavy=np.array([8.0]),
++            u_int=np.array([0.0]),
++            temp=np.array([298.15]),
++            di_sdot=None,
++            augm_arrays=augm_arrays,
++        )
++        return material.ravel(), y_i, equilibrium
++
++    solution = root(lambda x: balances(x)[0], x_in)
++    assert solution.success
++
++    material, y_i, equilibrium = balances(solution.x)
++    np.testing.assert_allclose(solution.x.sum(), 1.0, atol=1e-10)
++    np.testing.assert_allclose(y_i.sum(axis=1), [1.0], atol=1e-12)
++    np.testing.assert_allclose(material, 0.0, atol=1e-10)
++    np.testing.assert_allclose(equilibrium, 0.0, atol=1e-12)

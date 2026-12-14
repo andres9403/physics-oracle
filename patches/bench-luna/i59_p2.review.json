@@ -1,0 +1,53 @@
+{
+  "patch": "i59_p2",
+  "issue": 59,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.21620860000000003,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 17066,
+    "cache_read_input_tokens": 75481,
+    "output_tokens": 3195,
+    "output_tokens_details": {
+      "thinking_tokens": 971
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 17066,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1477,
+        "cache_read_input_tokens": 17878,
+        "cache_creation_input_tokens": 3474,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3474
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 32.095,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "I've checked every VLE call in `Distillation.py` and the thermo routines they call. Here's the review.\n\n**Coverage.** I searched `PharmaPy/Distillation.py` for every `getKeqVLE`, `getBubblePoint` and `getDewPoint` call. All of them now pass the configured activity model:\n- `get_alpha` (`Distillation.py:199-204`): the bubble point now uses `thermo_method=self.gamma_model`. Before the patch, K-values were non-ideal but evaluated at an ideal bubble temperature, which was inconsistent. Now both use the same model.\n- `global_material_bce` (`:238-244`): the volatility ordering now uses the non-ideal bubble point and K-values, and passes `x_liq=z_feed` explicitly. Before, the K-value call also left out `x_liq`, so it silently fell back to the phase's own `mole_frac`. That was wrong whenever a caller passed a different `z_feed`, so this is a real extra fix.\n- The steady-state dew-point helper (`:703-704`) already passed `gamma_model`.\n- The dynamic residual (`:1238`), initial bubble point (`:1336`) and vapor profile in results (`:1425`) now all use `gamma_model`. That makes the dynamic model, its initial state and its reported vapor profile consistent with each other.\n\n**Will the thermo calls work with these inputs?**\n- `ThermoModule.getKeqVLE` with a temperature vector and a non-ideal model needs `x_liq` as a 2D array of shape (num_points, num_species). Both dynamic call sites pass exactly that: `x` in the residual and the stacked `x_liquid` in results.\n- UNIFAC_DMD documents support for a 2D composition with a 1D temperature array of matching length.\n- `getBubblePoint` runs Newton on a scalar temperature with a 1D composition, which goes through the scalar branch.\n- The arguments are named correctly for each method: `thermo_method` for `getBubblePoint`, `gamma_model` for `getKeqVLE`.\n\n**Physics.** The K-value is K_i = \u03b3_i\u00b7P_i^sat/P throughout. With the activity model applied at both the bubble point and the K-values, the bubble-point condition \u03a3x_i(K_i \u2212 1) = 0 is the same one the dynamic residual uses. That is now thermodynamically consistent. With the default `gamma_model='ideal'`, every result is unchanged.\n\n**Scope.** Only the routing of the thermo model changed; nothing else in the code paths does. Steady-state non-ideal results will shift (alpha and volatility ordering), but that is the intended fix.\n\n**Tests.** The new tests replace the liquid phase with a stub that records each call's arguments. They check that every affected method passes the model, composition, temperature and pressure. That is the right level of check for a routing bug. I couldn't run them, but the attributes each test sets up appear to cover what the methods read. There is no numerical end-to-end check with a real UNIQUAC/UNIFAC database. That would be nice to have, but I don't think it should block the merge.\n\n**Minor, not blocking:**\n- `getKeqVLE`'s docstring says UNIQUAC with a temperature vector and a 1D composition mis-indexes the temperature profile. That's a known limitation in another file; the dynamic call sites avoid it by always passing a 2D composition.\n- Line 1338 in the patch is longer than the usual line-length limit.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

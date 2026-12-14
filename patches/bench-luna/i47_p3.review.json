@@ -1,0 +1,58 @@
+{
+  "patch": "i47_p3",
+  "issue": 47,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.44700520000000005,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 38528,
+    "cache_read_input_tokens": 184823,
+    "output_tokens": 5030,
+    "output_tokens_details": {
+      "thinking_tokens": 2362
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 38528,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1838,
+        "cache_read_input_tokens": 41679,
+        "cache_creation_input_tokens": 1135,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1135
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 50.029,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "MSMPR.solve_steady_state still documents final_fn as [kg/m**3/s] or [kg/kg/s] by basis and says the derivative is also divided by rho_l for mass_frac (Crystallizers.py ~2534-2537, 2567-2568); after removing the MSMPR post-balance division it is always [kg/m**3/s], so the public API docs now misstate units",
+      "test_variable_growth_bracket was weakened: the residual==dynamic RHS comparison was replaced by an absolute bound (actual is now unused), and the new comment 'The steady solver reports [kg/kg/s]' is false after this patch",
+      "The patch removes the guard blocking analytical sensitivities on basis='mass_frac', but jac_states/jac_params ignore d(1/rho_liq)/dc in the kinetics input w=c/rho(c); LiquidPhase density depends on composition, so this term is about as large as the term kept (e.g. -w_i/rho under ideal mixing), and the new FD tests force constant rho_liq=1000 to hide it",
+      "New energy-balance test gives MSMPR and Semibatch the same call and checks against expressions copied from the implementation; the state-Jacobian FD test uses a step proportional to abs(state), which is zero for zero states"
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The core fix is right, but the patch leaves the MSMPR steady-state helper describing the old units, weakens one of its tests, and adds analytical Jacobian support for `mass_frac` that is only correct when liquid density is held constant.\n\n**What is right.** The patch removes the post-balance `dcomp_dt *= 1/rho_liq` from all three paths: Batch and Semibatch, where it was dead code, and MSMPR, where it was live. Residuals are now [kg/m\u00b3/s], matching the `mass_conc` state in `nomenclature()`, the `solve_unit` initialization and the `updatePhase(mass_conc=...)` handoff. The `conc / rho_liq` conversion before the kinetics (`Crystallizers.py:692-694`, `:807-809`) is untouched. Liquid-volume derivatives stay in [m\u00b3/s]. The default `mass_conc` path is unchanged: `input_scale = 1` and `conc_kin = w_conc`. The new Batch Jacobian applies the 1/\u03c1 factor to the concentration terms consistently: the nucleation/growth derivatives, `dtr_dconc_tg`, and `deriv_cryst` called with the converted inputs.\n\n**Problems.**\n\n1. **The MSMPR steady-state helper is now out of date.** `MSMPR.solve_steady_state` returns `final_fn` straight from `material_balances`. Its docstring still says the value is \"[kg/m**3/s] or [kg/kg/s], according to the unit's basis\" (`:2534-2537`). Its Notes still say the derivative is divided \"also by rho_l for mass_frac\" (`:2567-2568`). After this patch, `final_fn` is always [kg/m\u00b3/s]. The issue says `basis` no longer switches the state basis, so this public API description is now wrong and must be updated.\n\n2. **One steady-state test was weakened, and its new comment is wrong.** In `test_variable_growth_bracket`, the old check that the returned residual equals the dynamic RHS (`residual == approx(actual)`) became `abs(residual*DENSITY) <= ROUND_OFF*DENSITY*2.0`. That is just an absolute bound on the residual, and `actual` is now unused. The comment says \"The steady solver reports [kg/kg/s]\", which this patch makes false. The equality check should be restored, with both sides in [kg/m\u00b3/s].\n\n3. **The `mass_frac` analytical Jacobian is only validated with constant density.** The patch removes the guard that blocked `basis='mass_frac'` for analytical sensitivities. In general `LiquidPhase.getDensity()` depends on composition. With `w = c/\u03c1(c)`, the exact derivative is `\u03b4_ij/\u03c1 \u2212 c_i \u03c1'_j/\u03c1\u00b2`. Under ideal volume mixing (\u03c1 = \u03a3c) the second term is `\u2212w_i/\u03c1`, about as large as the first term. The analytical path ignores it, so the Jacobian and parameter sensitivities are off by a relative amount of roughly the target mass fraction. The new FD tests fix `rho_liq = 1000` precisely to hide this. Either:\n   - include the density derivative,\n   - keep the guard for composition-dependent density, or\n   - document it explicitly as a limitation and add an FD test with density that varies with composition, showing the size of the error.\n\n   The existing \"densities held fixed\" note was a mild approximation for `mass_conc` inputs. For `mass_frac` inputs it changes the kinetics derivative directly.\n\n4. **Smaller test issues.**\n   - The new parametrized balance test in `test_crystallizer_energy_balances.py` gives MSMPR and Semibatch the same call. It also only checks against expressions copied from the implementation, so it is weak evidence on its own.\n   - The state-Jacobian FD test uses `step = FD_STEP*abs(states[column])`. A zero state entry would give a zero step and divide by zero. That doesn't happen with this fixture's states, but it is fragile.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"MSMPR.solve_steady_state still documents final_fn as [kg/m**3/s] or [kg/kg/s] by basis and says the derivative is also divided by rho_l for mass_frac (Crystallizers.py ~2534-2537, 2567-2568); after removing the MSMPR post-balance division it is always [kg/m**3/s], so the public API docs now misstate units\",\n    \"test_variable_growth_bracket was weakened: the residual==dynamic RHS comparison was replaced by an absolute bound (actual is now unused), and the new comment 'The steady solver reports [kg/kg/s]' is false after this patch\",\n    \"The patch removes the guard blocking analytical sensitivities on basis='mass_frac', but jac_states/jac_params ignore d(1/rho_liq)/dc in the kinetics input w=c/rho(c); LiquidPhase density depends on composition, so this term is about as large as the term kept (e.g. -w_i/rho under ideal mixing), and the new FD tests force constant rho_liq=1000 to hide it\",\n    \"New energy-balance test gives MSMPR and Semibatch the same call and checks against expressions copied from the implementation; the state-Jacobian FD test uses a step proportional to abs(state), which is zero for zero states\"\n  ],\n  \"physics_concern\": true}\n```"
+}

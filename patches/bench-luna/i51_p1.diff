@@ -1,0 +1,55 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 322f20c..e466572 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -969,8 +969,8 @@ class SolidPhase(ThermoPhysicalManager):
+             self.moments = self.getMoments()
+             self.num_distrib = len(distrib)
+ 
+-            self.vol = self.moments[3]
+-            self.mass = self.moments[3] * self.getDensity()
++            self.vol = self.moments[3] * self.kv
++            self.mass = self.vol * self.getDensity()
+ 
+         if mass is not None:
+             self.mass = mass
+diff --git a/tests/test_solid_phase_shape_factor.py b/tests/test_solid_phase_shape_factor.py
+new file mode 100644
+index 0000000..0e8ecbb
+--- /dev/null
++++ b/tests/test_solid_phase_shape_factor.py
+@@ -0,0 +1,34 @@
++"""Regression tests for shape-factor handling in ``SolidPhase`` updates."""
++
++import json
++
++import numpy as np
++import pytest
++
++from PharmaPy.Phases import SolidPhase
++
++
++@pytest.fixture
++def path_thermo(tmp_path):
++    database = {
++        'A': {'mw': 100.0, 'cp_solid': [1600.0], 'rho_solid': 1500.0},
++    }
++    path = tmp_path / 'solid_db.json'
++    path.write_text(json.dumps(database))
++    return str(path)
++
++
++def test_distribution_update_applies_shape_factor_to_volume_and_mass(path_thermo):
++    x_distrib = np.array([10.0, 20.0, 30.0])
++    initial_distrib = np.array([1.0e8, 1.0e8, 1.0e8])
++    updated_distrib = np.array([2.0e8, 3.0e8, 4.0e8])
++    kv = 0.4
++
++    phase = SolidPhase(path_thermo, mass_frac=[1.0], x_distrib=x_distrib,
++                       distrib=initial_distrib, kv=kv)
++    expected_vol = phase.getMoments(distrib=updated_distrib)[3] * kv
++
++    phase.updatePhase(distrib=updated_distrib)
++
++    assert phase.vol == pytest.approx(expected_vol)
++    assert phase.mass == pytest.approx(expected_vol * phase.getDensity())

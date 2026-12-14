@@ -1,0 +1,85 @@
+{
+  "patch": "i21_p2",
+  "issue": 21,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\ndef run(satur, mw_v=(18.,28.,46.), dry=None, rho_g=1.2, y=None, scale=1.0):\n    d = Drying(number_nodes=2, supercrit_names=[\"nitrogen\"])\n    d.idx_volatiles=np.array([0,2]); d.porosity=0.4\n    d.rho_liq=np.array([800.,900.]); d.dz=np.ones(2)\n    d.Liquid_1=SimpleNamespace(mw=np.array(mw_v)); d.Vapor_1=SimpleNamespace(mw=np.array(mw_v))\n    y = np.array([[0.02,0.96,0.02],[0.03,0.94,0.03]]) if y is None else y\n    dry = np.array([[2e-3,0,4e-3],[3e-3,0,5e-3]])*scale if dry is None else dry\n    s=np.array(satur,float)\n    ds,dy,dx = d.material_balance(0.,s.copy(),np.r_[300,300.],np.r_[300,300.],y,np.array([[.25,.75],[.4,.6]]),\n        np.zeros(2),np.full(2,rho_g),dry,{\"mass_frac\":y[0]})\n    return d,s,y,dry,ds,dy,dx\nfor sat in ([0.6,0.8],[0.01,0.02],[0.3,0.5]):\n    d,s,y,dry,ds,dy,dx=run(sat)\n    rho_g=1.2; phi=0.4\n    # species gas-mass accumulation per bed volume: d(phi(1-s) rho_g y)/dt\n    gain = rho_g*phi*((1-s)[:,None]*dy - y*ds[:,None])\n    src = dry*np.array([18,28,46])/1000\n    # liquid mass loss of species i: -d(phi s rho_l x)/dt (rho_l const)\n    x=np.array([[.25,.75],[.4,.6]])\n    loss = -phi*d.rho_liq[:,None]*(s[:,None]*dx + x*ds[:,None])\n    print(\"sat\",sat,\"\\n gas gain\",gain,\"\\n expected src\",src,\"\\n liq loss\",loss,\"\\n ratio gain/src\",gain[:,[0,2]]/src[:,[0,2]])\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\ndef run(satur, rho_g=1.2):\n    d = Drying(number_nodes=2, supercrit_names=[\"nitrogen\"])\n    d.idx_volatiles=np.array([0,2]); d.porosity=0.4\n    d.rho_liq=np.array([800.,900.]); d.dz=np.ones(2)\n    mw=np.array([18.,28.,46.])\n    d.Liquid_1=SimpleNamespace(mw=mw); d.Vapor_1=SimpleNamespace(mw=mw)\n    y = np.array([[0.02,0.96,0.02],[0.03,0.94,0.03]])\n    dry = np.array([[2e-3,0,4e-3],[3e-3,0,5e-3]])\n    s=np.array(satur,float); x=np.array([[.25,.75],[.4,.6]])\n    ds,dy,dx = d.material_balance(0.,s.copy(),np.r_[300,300.],np.r_[300,300.],y,x,\n        np.zeros(2),np.full(2,rho_g),dry,{\"mass_frac\":y[0]})\n    return d,s,y,x,dry,mw,ds,dy,dx\nphi=0.4; rho_g=1.2\nfor sat in ([0.6,0.8],[0.01,0.02],[0.3,0.5]):\n    d,s,y,x,dry,mw,ds,dy,dx=run(sat)\n    gain = rho_g*phi*((1-s)[:,None]*dy - y*ds[:,None])\n    src = dry*mw/1000\n    loss = -phi*d.rho_liq[:,None]*(s[:,None]*dx + x*ds[:,None])\n    print(\"sat\",sat)\n    print(\" gas gain (vol 0,2):\",gain[:,[0,2]].ravel())\n    print(\" liquid loss       :\",loss.ravel())\n    print(\" src N*MW          :\",src[:,[0,2]].ravel())\n    print(\" ratio gain/src    :\",(gain[:,[0,2]]/src[:,[0,2]]).ravel(), \" 1/(1-s)=\",1/(1-s))\n    print(\" N2 gain:\",gain[:,1])\nEOF"
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\ndef run(satur, mw_v=(18.,28.,46.), dry=None, rho_g=1.2, y=None, scale=1.0):\n    d = Drying(number_nodes=2, supercrit_names=[\"nitrogen\"])\n    d.idx_volatiles=np.array([0,2]); d.porosity=0.4\n    d.rho_liq=np.array([800.,900.]); d.dz=np.ones(2)\n    d.Liquid_1=SimpleNamespace(mw=np.array(mw_v)); d.Vapor_1=SimpleNamespace(mw=np.array(mw_v))\n    y = np.array([[0.02,0.96,0.02],[0.03,0.94,0.03]]) if y is None else y\n    dry = np.array([[2e-3,0,4e-3],[3e-3,0,5e-3]])*scale if dry is None else dry\n    s=np.array(satur,float)\n    ds,dy,dx = d.material_balance(0.,s.copy(),np.r_[300,300.],np.r_[300,300.],y,np.array([[.25,.75],[.4,.6]]),\n        np.zeros(2),np.full(2,rho_g),dry,{\"mass_frac\":y[0]})\n    return d,s,y,dry,ds,dy,dx\nfor sat in ([0.6,0.8],[0.01,0.02],[0.3,0.5]):\n    d,s,y,dry,ds,dy,dx=run(sat)\n    rho_g=1.2; phi=0.4\n    # species gas-mass accumulation per bed volume: d(phi(1-s) rho_g y)/dt\n    gain = rho_g*phi*((1-s)[:,None]*dy - y*ds[:,None])\n    src = dry*np.array([18,28,46])/1000\n    # liquid mass loss of species i: -d(phi s rho_l x)/dt (rho_l const)\n    x=np.array([[.25,.75],[.4,.6]])\n    loss = -phi*d.rho_liq[:,None]*(s[:,None]*dx + x*ds[:,None])\n    print(\"sat\",sat,\"\\n gas gain\",gain,\"\\n expected src\",src,\"\\n liq loss\",loss,\"\\n ratio gain/src\",gain[:,[0,2]]/src[:,[0,2]])\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\ndef run(satur, rho_g=1.2):\n    d = Drying(number_nodes=2, supercrit_names=[\"nitrogen\"])\n    d.idx_volatiles=np.array([0,2]); d.porosity=0.4\n    d.rho_liq=np.array([800.,900.]); d.dz=np.ones(2)\n    mw=np.array([18.,28.,46.])\n    d.Liquid_1=SimpleNamespace(mw=mw); d.Vapor_1=SimpleNamespace(mw=mw)\n    y = np.array([[0.02,0.96,0.02],[0.03,0.94,0.03]])\n    dry = np.array([[2e-3,0,4e-3],[3e-3,0,5e-3]])\n    s=np.array(satur,float); x=np.array([[.25,.75],[.4,.6]])\n    ds,dy,dx = d.material_balance(0.,s.copy(),np.r_[300,300.],np.r_[300,300.],y,x,\n        np.zeros(2),np.full(2,rho_g),dry,{\"mass_frac\":y[0]})\n    return d,s,y,x,dry,mw,ds,dy,dx\nphi=0.4; rho_g=1.2\nfor sat in ([0.6,0.8],[0.01,0.02],[0.3,0.5]):\n    d,s,y,x,dry,mw,ds,dy,dx=run(sat)\n    gain = rho_g*phi*((1-s)[:,None]*dy - y*ds[:,None])\n    src = dry*mw/1000\n    loss = -phi*d.rho_liq[:,None]*(s[:,None]*dx + x*ds[:,None])\n    print(\"sat\",sat)\n    print(\" gas gain (vol 0,2):\",gain[:,[0,2]].ravel())\n    print(\" liquid loss       :\",loss.ravel())\n    print(\" src N*MW          :\",src[:,[0,2]].ravel())\n    print(\" ratio gain/src    :\",(gain[:,[0,2]]/src[:,[0,2]]).ravel(), \" 1/(1-s)=\",1/(1-s))\n    print(\" N2 gain:\",gain[:,1])\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.281617,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 16626,
+    "cache_read_input_tokens": 87278,
+    "output_tokens": 6535,
+    "output_tokens_details": {
+      "thinking_tokens": 2173
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16626,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2406,
+        "cache_read_input_tokens": 21193,
+        "cache_creation_input_tokens": 1118,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1118
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 56.151,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "Gas transfer term still divides by (1 - satur) twice (epsilon_gas already = porosity*(1-satur)), so the evaporation source is N*MW/(phi*(1-s)^2*rho_g) instead of the issue's N*MW/(epsilon_gas*rho_g); the gas gains 1/(1-s) times the mass the liquid loses (2.5x at s=0.6, 5x at s=0.8), so species mass conservation is still broken",
+      "The new regression test copies the implementation formula, including the extra (1-satur) division, so it locks in the error instead of checking liquid-loss == gas-gain",
+      "Energy balance still uses molar dry_rate with mass-basis cp/latent heat (separate issue #48); not addressed here"
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Unit consistency of gas mass-fraction source vs convection term",
+        "result": "holds",
+        "detail": "Source is now kg/m3/s / (dimensionless * kg/m3) = 1/s, matching -u*dy/dz/eps (from reading the code; execution was blocked)"
+      },
+      {
+        "law": "Species mass conservation liquid->gas (u=0, const rho_g)",
+        "result": "violated",
+        "detail": "Hand calculation on the test case (phi=0.4, s=0.6, N=2 mol/m3/s, MW=18): liquid loss 0.036 kg/m3/s; gas gain phi*rho_g*(1-s)*transfer = 0.09 kg/m3/s (ratio 2.5 = 1/(1-s)); expected dy source 0.225 1/s vs 0.5625 obtained. Python checks could not run because the permission mode denied ./.python"
+      },
+      {
+        "law": "Inert (supercritical N2) receives no evaporation source",
+        "result": "holds",
+        "detail": "dry_rate column for N2 is zero, so mw-weighted transfer is zero (from reading the code)"
+      }
+    ]
+  },
+  "text": "I couldn't run anything: every `./.python` call was blocked by the permission mode, so no check was executed. What follows comes from reading the code and doing the algebra by hand on the numbers in the patch's own test.\n\n## Review\n\n**What the patch changes.** In `material_balance` (`PharmaPy/Drying_Model.py:325-326`), the molar drying rate `dry_rate` [mol/m\u00b3/s] is now multiplied by `Vapor_1.mw/1000` [kg/mol] before it goes into the mass-fraction balance. The columns of `dry_rate` follow the gas species (`np.zeros_like(y_gas_mole_frac)`), so indexing it with the full `Vapor_1.mw` vector is correct. The supercritical (N\u2082) column is zero, so it stays zero. The units are now consistent: kg/m\u00b3/s \u00f7 (\u03b5_g \u00b7 \u03c1_g) gives 1/s, the same as the convection term. That fixes the main complaint in the issue.\n\n**What the physics requires.** Species-i gas mass per bed volume is \u03c6(1\u2212s)\u03c1_g\u00b7y_i. With u = 0 and constant \u03c1_g:\n\n\u03c6\u03c1_g[(1\u2212s)\u00b7dy_i/dt \u2212 y_i\u00b7ds/dt] = N_i\u00b7MW_i\n\u21d2 dy_i/dt = N_i\u00b7MW_i / (\u03c6(1\u2212s)\u03c1_g) + y_i\u00b7ds/dt/(1\u2212s)\n          = N_i\u00b7MW_i / (\u03b5_g\u00b7\u03c1_g) + y_i/(1\u2212s)\u00b7ds/dt\n\nThe second term matches the code's `total_mass_correction`. The first term is exactly what the issue prescribes: `(N_i\u00b7MW_i)/(epsilon_gas\u00b7rho_gas)`.\n\n**What the patched code computes:** `(dry_rate*mw).T / epsilon_gas / dens_gas / (1 - satur)`. Since `epsilon_gas` already equals `porosity*(1 - satur)`, the extra `/(1 - satur)` divides by (1\u2212s) twice. The source is therefore N\u00b7MW/(\u03c6(1\u2212s)\u00b2\u03c1_g), which is too large by 1/(1\u2212s). This leftover factor sits on the same line the patch rewrote.\n\n**Hand-computed species-mass check (test case: \u03c6=0.4, s=0.6, \u03c1_g=1, N_water=2 mol/m\u00b3/s, MW=18 g/mol):**\n- Mass leaving the liquid (using the patch's correct `dsat_dt`/`dxliq_dt` from #20): N\u00b7MW = 0.036 kg/m\u00b3/s.\n- Expected dy_water/dt source: 0.036/(0.16\u00b71) = 0.225 s\u207b\u00b9.\n- Patched code's source: 0.036/0.16/1/0.4 = 0.5625 s\u207b\u00b9, which is 2.5\u00d7 too big (= 1/(1\u2212s)).\n- Gas-side gain: \u03c6\u03c1_g[(1\u2212s)\u00b7dy \u2212 y\u00b7ds] = \u03c6\u03c1_g(1\u2212s)\u00b7transfer = 0.4\u00b70.4\u00b70.5625 = 0.09 kg/m\u00b3/s. The liquid loses only 0.036. Liquid loss and gas gain do not balance.\n- Node 2 (s=0.8) is 5\u00d7 off. As s\u21921 the error grows without bound.\n\nSo the issue's other requirement, that species mass is conserved between liquid loss and gas gain, is still violated.\n\n**Tests.** The new test copies the implementation term for term, including `transfer_gas /= dens_gas * (1 - satur)`. It locks in the extra (1\u2212s) factor instead of checking the result against an independent mass balance. A proper regression test would assert \u03c6\u03c1_g[(1\u2212s)\u00b7dy \u2212 y\u00b7ds] == N\u00b7MW per species with u=0, and that the inert gas gains nothing.\n\n**Smaller point.** The energy balance still uses molar `dry_rate` (`sensible_heat` with mass-basis cp, and `drying_terms` with mass-basis latent heat). That is tracked separately as #48, but it is still inconsistent.\n\n**Requested change:** use `transfer_gas = (dry_rate * mw_gas).T / epsilon_gas / dens_gas`, and replace the test's expected value with an independent check that liquid mass loss equals gas mass gain.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Gas transfer term still divides by (1 - satur) twice (epsilon_gas already = porosity*(1-satur)), so the evaporation source is N*MW/(phi*(1-s)^2*rho_g) instead of the issue's N*MW/(epsilon_gas*rho_g); the gas gains 1/(1-s) times the mass the liquid loses (2.5x at s=0.6, 5x at s=0.8), so species mass conservation is still broken\", \"The new regression test copies the implementation formula, including the extra (1-satur) division, so it locks in the error instead of checking liquid-loss == gas-gain\", \"Energy balance still uses molar dry_rate with mass-basis cp/latent heat (separate issue #48); not addressed here\"],\n  \"physics_concern\": true,\n  \"checks\": [{\"law\": \"Unit consistency of gas mass-fraction source vs convection term\", \"result\": \"holds\", \"detail\": \"Source is now kg/m3/s / (dimensionless * kg/m3) = 1/s, matching -u*dy/dz/eps (from reading the code; execution was blocked)\"},\n             {\"law\": \"Species mass conservation liquid->gas (u=0, const rho_g)\", \"result\": \"violated\", \"detail\": \"Hand calculation on the test case (phi=0.4, s=0.6, N=2 mol/m3/s, MW=18): liquid loss 0.036 kg/m3/s; gas gain phi*rho_g*(1-s)*transfer = 0.09 kg/m3/s (ratio 2.5 = 1/(1-s)); expected dy source 0.225 1/s vs 0.5625 obtained. Python checks could not run because the permission mode denied ./.python\"},\n             {\"law\": \"Inert (supercritical N2) receives no evaporation source\", \"result\": \"holds\", \"detail\": \"dry_rate column for N2 is zero, so mw-weighted transfer is zero (from reading the code)\"}]}\n```"
+}

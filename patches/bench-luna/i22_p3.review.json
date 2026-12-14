@@ -1,0 +1,57 @@
+{
+  "patch": "i22_p3",
+  "issue": 22,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.26676750000000005,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 20517,
+    "cache_read_input_tokens": 102138,
+    "output_tokens": 4081,
+    "output_tokens_details": {
+      "thinking_tokens": 1302
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 20517,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2065,
+        "cache_read_input_tokens": 22243,
+        "cache_creation_input_tokens": 2560,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2560
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 39.495,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "The new regression test only checks that normalize_heat_of_rxn divides by a hand-set ref_stoich on an object built with __new__. It never checks that RxnKinetics.__init__ gets ref_stoich from a reaction like '2A --> B', and never runs a reactor energy balance. The issue's suggested test (adiabatic batch, 2A->B vs A->0.5B, matching temperature trajectories) is missing.",
+      "The _StubKinetics test helper copies the production normalization with ref_stoich=1, so the changed reactor code paths are not tested for a coefficient other than 1.",
+      "This is a user-visible change in the delta_hrxn basis (J per reaction as written). A docstring or changelog note would help users who were working around the old behaviour."
+    ],
+    "physics_concern": false
+  },
+  "text": "The patch is correct, and I'd approve it. My one reservation is that the new test is weak.\n\n**Does it fix the cause?** Yes. `get_rxn_rates(overall_rates=False)` returns rates on a basis where the first reactant's coefficient is 1. `getHeatOfRxn` works on the reaction as written: it uses the raw stoichiometry for the \u0394Cp correction, and the `RxnKinetics` docstring defines `delta_hrxn` as J/mol_rxn. Dividing the temperature-corrected \u0394H by `|ref_stoich|` puts it on the same basis as the rates. For `2A \u2192 B`, the heat per mole of A consumed becomes \u0394H/2, which is the correct energy balance. The \u0394Cp correction is scaled by the same factor, which is also correct.\n\n**Is it general?** Yes. I checked every place a heat-of-reaction source term is formed, and all of them are patched:\n- `BatchReactor.energy_balances` (`Reactors.py:728`). Semibatch reactors go through the CSTR energy balance.\n- `CSTR.energy_balances` (`Reactors.py:1095`).\n- `PlugFlowReactor.energy_steady` (`Reactors.py:1636`).\n- The dynamic `PlugFlowReactor.energy_balances` (`Reactors.py:1787`).\n\n`getHeatOfRxn` has no other callers that compute heat. `ref_stoich` is set once, in the same place as `normalized_stoich` (`Kinetics.py:285-286`), so the two can't drift apart. The division broadcasts correctly for both shapes `getHeatOfRxn` returns: `(n_rxns,)` and `(n_temp, n_rxns)`.\n\n**Does it keep behaviour the issue doesn't ask to change?** Yes:\n- The heat of reaction passed to `get_rxn_rates(delta_hrxn=...)` for the equilibrium constant's temperature dependence is still per reaction as written. That is the right basis for an equilibrium constant, so leaving it alone is correct.\n- Reactions whose first reactant has coefficient 1 give exactly the same results as before.\n- The heat-profile and isothermal branches reuse `source_term`, so they pick up the fix automatically.\n\n**Are the tests meaningful?** Not very.\n- The new test builds `RxnKinetics` via `__new__`, sets `ref_stoich` by hand, and checks that the helper divides. It never runs the reactor energy balance, and it never checks that `__init__` gets `ref_stoich` from a reaction string like `'2A --> B'`.\n- The reactor stub just copies the real helper with `ref_stoich = 1`, so the change to the reactor code paths isn't tested at all.\n- The issue suggested a better test: run an adiabatic batch reactor with `2A \u2192 B` and with `A \u2192 0.5B`, and check the temperatures match. Even a smaller test that calls `energy_balances` directly on a real `RxnKinetics` would do.\n\nA minor point: users who had been entering `delta_hrxn` per mole of the first reactant to make up for the bug will see their results change. A changelog note, or making the `delta_hrxn` docstring say explicitly \"per reaction as written\", would help.\n\nNone of this is a physics or correctness problem, so I wouldn't block the merge on it.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"The new regression test only checks that normalize_heat_of_rxn divides by a hand-set ref_stoich on an object built with __new__. It never checks that RxnKinetics.__init__ gets ref_stoich from a reaction like '2A --> B', and never runs a reactor energy balance. The issue's suggested test (adiabatic batch, 2A->B vs A->0.5B, matching temperature trajectories) is missing.\", \"The _StubKinetics test helper copies the production normalization with ref_stoich=1, so the changed reactor code paths are not tested for a coefficient other than 1.\", \"This is a user-visible change in the delta_hrxn basis (J per reaction as written). A docstring or changelog note would help users who were working around the old behaviour.\"],\n  \"physics_concern\": false}\n```"
+}

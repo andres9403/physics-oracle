@@ -1,0 +1,90 @@
+{
+  "issue": 18,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 126143,
+    "cached_input_tokens": 97792,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3229,
+    "reasoning_output_tokens": 1325
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '560,755p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'rg -n \"def getEnthalpy|def getCpMix|class VaporPhase|def frac_to_frac\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '330,420p' PharmaPy/Phases.py && sed -n '1190,1255p' PharmaPy/Phases.py && rg -n \\\"def frac_to_frac|def getCpMix\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '169,245p' PharmaPy/ThermoModule.py && sed -n '330,410p' PharmaPy/ThermoModule.py && sed -n '401,435p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i18_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the same mixture state, the mass-specific and molar mixture enthalpies are related by the mixture mean molar mass.",
+      "equation_latex": "\\tilde{h}_{mix}=\\hat{h}_{mix}\\frac{\\bar{M}}{1000},\\qquad \\bar{M}=\\sum_i x_iM_i",
+      "symbols": "\\hat{h}_{mix}: mass-specific enthalpy [J/kg]; \\tilde{h}_{mix}: molar enthalpy [J/mol]; \\bar{M}: mean molar mass [g/mol]; x_i: mole fraction; M_i: molar mass [g/mol].",
+      "assumptions": [
+        "Both results describe the same temperature, composition, and reference state.",
+        "The database order matches the species order used by VaporPhase.",
+        "The selected states are below every species' critical temperature, as the candidate assumes."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getEnthalpy(basis='mass' and basis='mole')",
+      "exercises_change": true,
+      "reasoning": "The relation follows from converting the same mixture enthalpy between per-mass and per-mole units. It is independent of the implementation's weighting formula and will detect the erroneous mole-fraction weighting of mass-specific latent heats. The candidate calls both bases at each composition and uses the database mean molar mass for conversion.",
+      "problems": [
+        "The candidate assumes the compound database contains exactly five species in the order implied by the hard-coded composition vectors.",
+        "The stated critical-temperature assumption depends on the database values; the candidate does not check it at runtime.",
+        "The relative residual denominator assumes the expected molar enthalpy is nonzero; the chosen subcritical states should satisfy this."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes (specific and molar property conversion via molecular weight)."
+    },
+    {
+      "file": "i18_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Under the stated ideal-mixture model, vapor enthalpy is the mass-fraction-weighted sum of species mass-specific enthalpies or, equivalently, the mole-fraction-weighted sum of species molar enthalpies. The species values use the simulator's liquid sensible-heat reference path and Watson latent-heat correlation.",
+      "equation_latex": "\\hat{h}_{mix}=\\sum_i w_i\\frac{1000}{M_i}\\left[\\int_{T_{ref}}^{T}c_{p,i}^{L}\\,dT+\\Delta H_{vap,i}^{ref}\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{b,i}}\\right)^{0.38}\\right],\\qquad \\tilde{h}_{mix}=\\sum_i x_i\\left[\\int_{T_{ref}}^{T}c_{p,i}^{L}\\,dT+\\Delta H_{vap,i}^{ref}\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{b,i}}\\right)^{0.38}\\right],\\qquad w_i=\\frac{x_iM_i}{\\sum_jx_jM_j}",
+      "symbols": "\\hat{h}_{mix}: mass-specific mixture enthalpy [J/kg]; \\tilde{h}_{mix}: molar mixture enthalpy [J/mol]; w_i: mass fraction; x_i: mole fraction; M_i: molar mass [g/mol]; c_{p,i}^{L}: liquid molar heat capacity [J/(mol K)]; T: temperature [K]; T_{ref}: reference temperature; \\Delta H_{vap,i}^{ref}: latent heat at T_{b,i} [J/mol]; T_{b,i}: latent-heat reference temperature; T_{c,i}: critical temperature.",
+      "assumptions": [
+        "The model uses ideal mixture enthalpy additivity with no heat of mixing.",
+        "The reference state is liquid at T_ref, and the simulator uses liquid heat capacity below the critical temperature before adding vaporization enthalpy.",
+        "The simulator's Watson correlation with exponent 0.38 applies at the selected subcritical temperature.",
+        "Database species order matches the arrays used by VaporPhase."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getEnthalpy(total_h=True, basis='mass' and basis='mole'); ThermoModule.getEnthalpy for sensible heat",
+      "exercises_change": true,
+      "reasoning": "The candidate computes each species' molar sensible and latent contributions directly from database properties, independently of getEnthalpy, then combines them using the appropriate mass or mole fractions. This directly exercises the mass-basis latent-heat weighting defect and also checks the matching molar result.",
+      "problems": [
+        "The candidate assumes exactly the species represented by the database arrays are all subcritical at 350 K; it does not assert that condition at runtime.",
+        "The expected values intentionally use the simulator's Watson correlation and liquid heat-capacity model, so the check validates that model contract rather than independently validating the correlation's empirical accuracy.",
+        "The hard-coded composition vectors require a database with five species in the assumed order."
+      ],
+      "reference": "Poling, Prausnitz & O\u2019Connell, The Properties of Gases and Liquids, 5th ed. (Watson correlation; ideal-mixture enthalpy)."
+    },
+    {
+      "file": "i18_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For ideal vapor mixing at a common temperature and pressure, total enthalpy is additive; therefore the mixture mass-specific enthalpy is linear in mass fractions.",
+      "equation_latex": "(m_1+m_2)\\,\\hat{h}\\!\\left(\\frac{m_1\\mathbf{w}_1+m_2\\mathbf{w}_2}{m_1+m_2}\\right)=m_1\\hat{h}(\\mathbf{w}_1)+m_2\\hat{h}(\\mathbf{w}_2)",
+      "symbols": "m_1,m_2: stream masses [kg]; \\mathbf{w}_1,\\mathbf{w}_2: stream mass-fraction vectors; \\hat{h}(\\mathbf{w}): mass-specific vapor enthalpy at fixed temperature and pressure [J/kg].",
+      "assumptions": [
+        "Both streams and the blend are at the same temperature and pressure.",
+        "The simulator models ideal mixture enthalpy as additive by species, with no enthalpy of mixing.",
+        "Composition vectors are normalized and use the simulator's species ordering.",
+        "All species are subcritical at the selected temperature, as assumed by the candidate."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getEnthalpy(basis='mass')",
+      "exercises_change": true,
+      "reasoning": "The check compares outputs at distinct compositions and a blend composition. Additivity requires linearity in mass fractions, while the faulty use of mole fractions for mass-specific latent heats makes the result compositionally nonlinear for unequal molecular weights. The relation is metamorphic and does not reconstruct an expected enthalpy from the code under test.",
+      "problems": [
+        "The candidate assumes five species and hard-codes composition vectors for that species order.",
+        "The candidate does not check at runtime that the mass-fraction vectors sum to one or that the selected temperature is below all critical temperatures.",
+        "The common temperature makes the mixed enthalpy relation applicable; the test does not cover mixing streams at different temperatures."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (ideal-mixture property additivity and energy balances)."
+    }
+  ]
+}

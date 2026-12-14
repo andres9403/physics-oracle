@@ -1,0 +1,64 @@
+{
+  "issue": 68,
+  "patch": "i68_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4e1ea8be5e",
+  "error": null,
+  "usage": {
+    "input_tokens": 2041531,
+    "cached_input_tokens": 1967488,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 18691,
+    "reasoning_output_tokens": 10770
+  },
+  "duration_s": 401.0,
+  "files": [
+    "PharmaPy/Crystallizers.py",
+    "PharmaPy/MixedPhases.py",
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "src_files": [
+    "PharmaPy/Crystallizers.py",
+    "PharmaPy/MixedPhases.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'SKILL.md' -g '.agents/**' -g '.codex/**' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc \"rg --files --hidden -g 'AGENTS.md' -g '.agents/**' -g '.codex/**' -g '\"'! .git/**'\"' -g 'tests/**' | head -120 && git status --short --branch && rg -n \\\"class (MSMPR|SemibatchCryst)|def energy_balances|def getCp|temp_ht_in|def unit_model\\\" PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '300,365p' PharmaPy/MixedPhases.py && sed -n '520,610p' PharmaPy/Crystallizers.py && sed -n '1860,1935p' PharmaPy/Crystallizers.py && sed -n '2160,2285p' PharmaPy/Crystallizers.py && sed -n '300,330p' PharmaPy/Crystallizers.py && rg -n \\\"MSMPR|SemibatchCryst|BatchCryst|Slurry\\\\(\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1525,1595p' PharmaPy/Crystallizers.py && sed -n '1710,1770p' PharmaPy/Crystallizers.py && sed -n '1360,1405p' PharmaPy/Crystallizers.py && sed -n '310,345p' PharmaPy/Crystallizers.py && sed -n '1,230p' tests/test_batch_cryst_concentration_jacobian.py && sed -n '1,190p' tests/test_cryst_kinetics.py && rg -n \\\"def getEnthalpy|class Utility|def get_inputs\\\" PharmaPy/MixedPhases.py PharmaPy/Utilities.py PharmaPy\"",
+    "/bin/bash -lc \"sed -n '1580,1625p' PharmaPy/Crystallizers.py && sed -n '280,320p' PharmaPy/MixedPhases.py && sed -n '360,390p' PharmaPy/Phases.py && sed -n '55,90p' PharmaPy/Utilities.py && sed -n '1385,1450p' PharmaPy/Crystallizers.py && sed -n '1770,1840p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '292,350p' PharmaPy/MixedPhases.py && sed -n '580,602p' PharmaPy/Crystallizers.py && sed -n '1890,1945p' PharmaPy/Crystallizers.py && sed -n '2235,2268p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1910,1928p' PharmaPy/Crystallizers.py && rg -n \\\"if self.adiabatic\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1898,1915p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1,120p' PharmaPy/Utilities.py && rg -n \\\"\\\\.cp|cp =|\\\\.rho|rho =\\\" PharmaPy/Utilities.py\"",
+    "/bin/bash -lc \"rg -n \\\"def unpack_states|def complete_dict_states\\\" PharmaPy && sed -n '450,535p' PharmaPy/Crystallizers.py && sed -n '1,90p' tests/assimulo_helpers.py\"",
+    "/bin/bash -lc \"sed -n '118,155p' PharmaPy/Commons.py && sed -n '188,230p' PharmaPy/Commons.py && sed -n '1,65p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc \"sed -n '1235,1270p' PharmaPy/Crystallizers.py && sed -n '380,450p' PharmaPy/Crystallizers.py && rg -n \\\"def unit_model\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Crystallizers.py | sed -n '1248,1260p'; nl -ba PharmaPy/Crystallizers.py | sed -n '525,550p'\"",
+    "/bin/bash -lc \"rg -n \\\"u_input\\\\['Liquid_1'\\\\]\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"Liquid_1.*mass_conc|mass_conc.*time=time\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"./.python -c 'from PharmaPy.MixedPhases import Slurry; import numpy as np; from types import SimpleNamespace; s=Slurry.__new__(Slurry); p=SimpleNamespace(getCp=lambda temp,basis: 2.0); s.Liquid_1=p;s.Solid_1=p; f=np.array([.8,.2]); d=np.array([1000.,1500.]); print(s.getCp(300.,f,d,times_vliq=True),f,s.epsilon,d)'\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc \"nl -ba tests/test_crystallizer_energy_balances.py | sed -n '55,165p' && sed -n '317,350p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '565,600p' PharmaPy/Crystallizers.py && nl -ba PharmaPy/Crystallizers.py | sed -n '1835,1850p'\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc 'wc -l PharmaPy/Crystallizers.py && rg -n \"class SemibatchCryst|def energy_balances\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"head -30 .python && ./.python -c 'import PharmaPy.Crystallizers as c; print(c.__file__); print(c.SemibatchCryst.energy_balances.__code__.co_firstlineno)' && git diff -- PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py tests/test_crystallizer_energy_balances.py\"",
+    "/bin/bash -lc \"sed -n '1,180p' tests/conftest.py && rg -n \\\"4229|vol_offset|DEFAULT_JACKET_VOLUME_RATIO\\\" PharmaPy tests\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q && git diff --check && git status --short'",
+    "/bin/bash -lc \"python3 -c \\\"from pathlib import Path; paths=[Path('PharmaPy/Crystallizers.py'),Path('PharmaPy/MixedPhases.py')]; [(p.write_bytes(p.read_bytes().replace(b'\\\\\\\\r\\\\\\\\n',b'\\\\\\\\n').replace(b'\\\\\\\\n',b'\\\\\\\\r\\\\\\\\n'))) for p in paths]\\\" && git diff --check && git diff --stat && git status --short\"",
+    "/bin/bash -lc 'git diff --stat && git -c core.whitespace=cr-at-eol diff --check && git status --short && file PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py'",
+    "/bin/bash -lc \"git diff -- PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py && sed -n '1,190p' tests/test_crystallizer_energy_balances.py && ./.python -m pytest tests/test_crystallizer_energy_balances.py -q\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q && git -c core.whitespace=cr-at-eol diff --check && git status --short && git diff --stat'"
+  ],
+  "summary": "Fixed the crystallizer energy-balance defects: liquid-feed enthalpy is converted to a volumetric basis, adiabatic MSMPR returns only the tank temperature rate, semibatch jacket dynamics use the connected Utility\u2019s inputs and properties, and `Slurry.getCp` no longer mutates caller fractions.\n\nAdded regression coverage in [test_crystallizer_energy_balances.py](/tmp/patch-i68_p3-1b1c7hxf/PharmaPy/tests/test_crystallizer_energy_balances.py). Targeted tests pass: **4 passed**. `git diff --check` also passes with CRLF handling enabled."
+}

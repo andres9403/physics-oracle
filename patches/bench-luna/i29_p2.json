@@ -1,0 +1,45 @@
+{
+  "issue": 29,
+  "patch": "i29_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "3148769c73",
+  "error": null,
+  "usage": {
+    "input_tokens": 649924,
+    "cached_input_tokens": 600320,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 8204,
+    "reasoning_output_tokens": 5045
+  },
+  "duration_s": 166.3,
+  "files": [
+    "PharmaPy/SolidLiquidSep.py",
+    "tests/test_separation_balance_fixes.py",
+    "tests/test_separation_spatial_handoff.py"
+  ],
+  "src_files": [
+    "PharmaPy/SolidLiquidSep.py"
+  ],
+  "test_files": [
+    "tests/test_separation_balance_fixes.py",
+    "tests/test_separation_spatial_handoff.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"flux_conc|advection_vel|deliqu|SolidLiquidSep\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '450,530p' PharmaPy/SolidLiquidSep.py && sed -n '1,220p' tests/test_separation_balance_fixes.py && sed -n '890,940p' tests/test_separation_spatial_handoff.py\"",
+    "/bin/bash -lc \"rg -n \\\"def upwind_fvm|delta_z|sat_inf|material_balance\\\\(\\\" PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc \"sed -n '50,88p' PharmaPy/SolidLiquidSep.py && sed -n '390,445p' PharmaPy/SolidLiquidSep.py && sed -n '730,810p' PharmaPy/SolidLiquidSep.py && rg -n \\\"DeliquoringStep\\\\(\\\" tests/test_separation_spatial_handoff.py\"",
+    "/bin/bash -lc \"sed -n '330,395p' PharmaPy/SolidLiquidSep.py && sed -n '35,75p' tests/test_separation_spatial_handoff.py && tail -40 tests/test_separation_balance_fixes.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_balance_fixes.py -q'",
+    "/bin/bash -lc \"sed -n '800,840p' PharmaPy/SolidLiquidSep.py && sed -n '898,930p' tests/test_separation_spatial_handoff.py && git diff --check && git diff --stat\"",
+    "/bin/bash -lc 'git diff --check; git diff --stat; git diff -- PharmaPy/SolidLiquidSep.py tests/test_separation_balance_fixes.py tests/test_separation_spatial_handoff.py'",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/SolidLiquidSep.py').read_bytes(); i=p.index(b'sat_rate ='); print(repr(p[i:i+45])); print(p.count(b'\\\\\\\\r\\\\\\\\n'),p.count(b'\\\\\\\\n'))\\\"\"",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_spatial_handoff.py -q'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short && git diff --stat'"
+  ],
+  "summary": "Fixed deliquoring species advection by deriving concentration change from the same face flux used for saturation and accounting for changing liquid holdup. The coupled discretization now conserves each species up to boundary fluxes.\n\nAdded a conservation regression and updated the removal-accounting test. Both relevant test files passed: 65 and 55 tests."
+}

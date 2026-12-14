@@ -1,0 +1,43 @@
+{
+  "issue": 20,
+  "patch": "i20_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4098d77661",
+  "error": null,
+  "usage": {
+    "input_tokens": 422599,
+    "cached_input_tokens": 355072,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4429,
+    "reasoning_output_tokens": 2076
+  },
+  "duration_s": 106.9,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_balance.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_balance.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g '*Drying*' -g 'test*' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '220,370p' PharmaPy/Drying_Model.py && rg -n \\\"get_drying_rate|dsat_dt|mw|MW|molecular\\\" PharmaPy/Drying_Model.py tests\"",
+    "/bin/bash -lc \"sed -n '150,225p' PharmaPy/Drying_Model.py && sed -n '1,130p' tests/test_core_helpers.py && rg -n \\\"Drying\\\" tests PharmaPy\"",
+    "/bin/bash -lc \"sed -n '350,430p' PharmaPy/Drying_Model.py && sed -n '680,735p' PharmaPy/Drying_Model.py && sed -n '1,110p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"rg -n \\\"def upwind_fvm\\\" PharmaPy/SolidLiquidSep.py && sed -n '80,120p' PharmaPy/SolidLiquidSep.py && sed -n '1,90p' tests/test_connections_helpers.py\"",
+    "/bin/bash -lc \"sed -n '45,68p' PharmaPy/SolidLiquidSep.py && sed -n '1,100p' tests/test_optional_dependencies.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_balance.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_balance.py && git status --short'",
+    "/bin/bash -lc 'file PharmaPy/Drying_Model.py && git diff --numstat -- PharmaPy/Drying_Model.py && git config core.autocrlf || true'",
+    "/bin/bash -lc \"./.python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Drying_Model.py\\\"); b=p.read_bytes(); old=b\\\"        # get_drying_rate returns molar rates; saturation is a volume\\\\r\\\\n        # fraction, so convert evaporated moles to mass before using rho_liq.\\\\r\\\\n        # Molecular weights are stored in g/mol throughout PharmaPy.\\\\r\\\\n        mw_volatiles = self.Vapor_1.mw[self.idx_volatiles] / 1000\\\\r\\\\n        sum_dry_mass = (dry_rate[:, self.idx_volatiles] *\\\\r\\\\n                        mw_volatiles).sum(axis=1)\\\\r\\\\n\\\"; new=old.replace(b\\\"\\\\r\\\\n\\\", b\\\"\\\\n\\\"); assert old in b; p.write_bytes(b.replace(old, new, 1))' && git diff --check && git diff --numstat -- PharmaPy/Drying_Model.py && git status --short\"",
+    "/bin/bash -lc \"./.python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Drying_Model.py\\\"); b=p.read_bytes(); old=b\\\"        dsat_dt = -sum_dry_mass / dens_liq / self.porosity\\\\r\\\\n\\\"; assert old in b; p.write_bytes(b.replace(old, old[:-2] + b\\\"\\\\n\\\", 1))' && git diff --check && git diff --numstat -- PharmaPy/Drying_Model.py && git status --short\""
+  ],
+  "summary": "The saturation balance divided a molar drying rate by liquid mass density. I converted each volatile component\u2019s rate to mass using its molecular weight in kg/mol before summing.\n\nAdded a regression test for multiple volatile components with different molecular weights. `./.python -m pytest tests/test_drying_balance.py -q` passed (1 test)."
+}

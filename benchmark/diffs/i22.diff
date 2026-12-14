@@ -1,0 +1,225 @@
+# issue 22: High: [Kinetics/Reactors] Heat of reaction uses unnormalized stoichiometry with normalized rates
+# PR #164 fix/issue-22-heat-reaction-basis  pre=032f8d4f27 post=dac0a0bda3
+diff --git a/PharmaPy/Kinetics.py b/PharmaPy/Kinetics.py
+index d8843ab..6dbddbe 100644
+--- a/PharmaPy/Kinetics.py
++++ b/PharmaPy/Kinetics.py
+@@ -178,8 +178,11 @@ class RxnKinetics:
+         'stoichiometric_matrix'. The passed names must match those
+         in the pure-component json file
+     keq_params : array-like, optional
+-        Equilibrium constants at ``tref_hrxn`` [-]. If provided, reversible
+-        rates are evaluated as forward minus reverse terms.
++        Equilibrium constant for each reaction at ``tref_hrxn``. Units are
++        ``[mol/L]**(sum of product orders - sum of reactant orders)``, so the
++        constant is dimensionless only when those sums are equal. If provided,
++        reversible rates are evaluated as forward minus reverse terms. The
++        default is None.
+     params_f : numpy array, optional
+         parameters for the concentration-dependent term f\ :sub:`2`.
+         If no custom model is provided through the 'kinetic_model'
+@@ -201,9 +204,13 @@ class RxnKinetics:
+         parameter estimation with datasets at different temperatures.
+         The default is False.
+     delta_hrxn : float or array-like, optional
+-        Heat of reaction at ``tref_hrxn`` [J/mol_rxn]. The default is 0.
++        Heat of reaction at ``tref_hrxn`` for each reaction
++        [J/mol of reaction as written]. Values are defined on the basis of
++        the raw ``stoich_matrix`` rows rather than ``normalized_stoich``. A
++        positive value is endothermic. The default is 0.
+     tref_hrxn : float, optional
+-        Reference temperature for ``delta_hrxn`` [K]. The default is 298.15.
++        Reference temperature for ``delta_hrxn`` [K]. If None, it is set to
++        ``temp_ref``. The default is 298.15.
+ 
+     kinetic_model : callable, optional  
+         kinetic model to be used to compute f\ :sub:`2`. It must have
+@@ -219,10 +226,28 @@ class RxnKinetics:
+         Derivative of a user-defined concentration term with respect to its
+         parameters. The default is None.
+ 
++    Attributes
++    ----------
++    stoich_normalization : numpy.ndarray, shape (n_rxns,)
++        Magnitude of the first reactant's coefficient in each raw reaction
++        [-]. Per-reaction rates from
++        ``get_rxn_rates(overall_rates=False)`` use the reaction extent formed
++        by dividing each raw reaction by this factor.
++    normalized_stoich : numpy.ndarray, shape (n_comp, n_rxns)
++        Stoichiometric matrix divided by ``stoich_normalization`` and
++        transposed for mapping reaction rates to species rates [-].
++
+     Returns
+     -------
+     RxnKinetics object.
+ 
++    Notes
++    -----
++    Reactor energy balances convert raw-basis reaction enthalpies to the
++    normalized rate basis before multiplying them by per-reaction rates.
++    Supplying ``delta_hrxn`` values that were already divided by
++    ``stoich_normalization`` would therefore apply the normalization twice.
++
+     """
+     def __init__(self, path, k_params, ea_params, rxn_list=None,
+                  stoich_matrix=None, partic_species=None,
+@@ -282,7 +307,10 @@ class RxnKinetics:
+         for ind in range(self.num_rxns):
+             ref_stoich[ind] = stoich_matrix[ind, first_negative[ind]]
+ 
+-        self.normalized_stoich = stoich_matrix.T / abs(ref_stoich)
++        # Magnitude of the first reactant coefficient in each raw reaction.
++        self.stoich_normalization = abs(ref_stoich)  # [-]
++        self.normalized_stoich = (
++            stoich_matrix.T / self.stoich_normalization)  # [-]
+         self.stoich_matrix = stoich_matrix
+ 
+         # ---------- Parameters
+@@ -716,8 +744,10 @@ class RxnKinetics:
+             False, return derivatives with respect to kinetic parameters.
+             The default is True.
+         delta_hrxn : array-like, optional
+-            Runtime heat of reaction [J/mol_rxn] used to evaluate reversible
+-            equilibrium constants. If omitted, ``self.delta_hrxn`` is used.
++            Runtime heat of reaction [J/mol of reaction as written] used to
++            evaluate reversible equilibrium constants. Values use the raw
++            ``stoich_matrix`` row basis. If omitted, ``self.delta_hrxn`` is
++            used.
+ 
+         Returns
+         -------
+@@ -784,8 +814,9 @@ class RxnKinetics:
+             If True, return the concentration Jacobian instead of rates. The
+             default is False.
+         delta_hrxn : array-like, optional
+-            Runtime heat of reaction [J/mol_rxn] for reversible rate or
+-            Jacobian evaluations.
++            Runtime heat of reaction [J/mol of reaction as written] for
++            reversible rate or Jacobian evaluations. Values use the raw
++            ``stoich_matrix`` row basis.
+ 
+         Returns
+         -------
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index 6844b56..21e9290 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -263,6 +263,36 @@ class _BaseReactor:
+ 
+         self.ind_maskpar = np.argsort(np.concatenate((ind_true, ind_false)))
+ 
++    def _get_rate_basis_heat_of_reaction(
++            self, heat_of_reaction: np.ndarray) -> np.ndarray:
++        """Convert reaction enthalpies to the normalized kinetic-rate basis.
++
++        Parameters
++        ----------
++        heat_of_reaction : numpy.ndarray
++            Heat of each reaction [J/mol of reaction as written]. The last
++            axis corresponds to the reactions in ``self.Kinetics``.
++
++        Returns
++        -------
++        numpy.ndarray
++            Heat of each reaction [J/mol of normalized reaction extent], with
++            the same leading dimensions as ``heat_of_reaction``.
++
++        Notes
++        -----
++        Per-reaction rates use stoichiometry normalized by the magnitude of
++        each reaction's first reactant coefficient. Dividing the corresponding
++        raw-stoichiometry enthalpy by that same dimensionless factor puts both
++        quantities on one extent basis without changing equilibrium kinetics.
++        """
++        rate_basis_heat = (
++            np.asarray(heat_of_reaction)
++            / self.Kinetics.stoich_normalization
++        )  # [J/mol of normalized reaction extent]
++
++        return rate_basis_heat
++
+     @property
+     def Utility(self):
+         return self._Utility
+@@ -720,12 +750,12 @@ class BatchReactor(_BaseReactor):
+         rates = self.Kinetics.get_rxn_rates(mole_conc, temp,
+                                             overall_rates=False,
+                                             delta_hrxn=deltah_rxn)
++        rate_basis_deltah_rxn = self._get_rate_basis_heat_of_reaction(
++            deltah_rxn)  # [J/mol of normalized reaction extent]
+ 
+-        # Balance terms (W)
+-        #source_term = -inner1d(deltah_rxn, rates) * vol * 1000  # vol in L
+-        # TODO: Check if this is correct
+-        # source_term = -np.inner(deltah_rxn, rates) * vol * 1000  # vol in L
+-        source_term = -(deltah_rxn * rates).sum(axis=1) * vol * 1000  # vol in L
++        # Reaction heat source [W]
++        source_term = -(rate_basis_deltah_rxn * rates).sum(axis=1) \
++            * vol * 1000  # [W], vol converted from m**3 to L
+ 
+         if heat_prof:
+             if 'temp' in self.controls.keys():
+@@ -1072,6 +1102,8 @@ class CSTR(_BaseReactor):
+         rates = self.Kinetics.get_rxn_rates(mole_conc.T[self.mask_species].T,
+                                             temp, overall_rates=False,
+                                             delta_hrxn=deltah_rxn)
++        rate_basis_deltah_rxn = self._get_rate_basis_heat_of_reaction(
++            deltah_rxn)  # [J/mol of normalized reaction extent]
+ 
+         # Inlet stream
+         stream = self.Inlet
+@@ -1087,11 +1119,9 @@ class CSTR(_BaseReactor):
+ 
+         flow_term = inlet_flow * (h_in - h_temp)  # [W]
+ 
+-        # Balance terms [W] - convert vol to L
+-        # source_term = -inner1d(deltah_rxn, rates) * vol * 1000
+-        # TODO: Check if this is correct
+-        # source_term = -np.dot(deltah_rxn, rates) * vol * 1000  # vol in L
+-        source_term = -(deltah_rxn * rates).sum(axis=1) * vol * 1000  # vol in L
++        # Reaction heat source [W]
++        source_term = -(rate_basis_deltah_rxn * rates).sum(axis=1) \
++            * vol * 1000  # [W], vol converted from m**3 to L
+ 
+         if heat_prof:
+             if self.isothermal:
+@@ -1625,13 +1655,15 @@ class PlugFlowReactor(_BaseReactor):
+ 
+         rates = self.Kinetics.get_rxn_rates(conc, temp, overall_rates=False,
+                                             delta_hrxn=deltah_rxn)
++        rate_basis_deltah_rxn = self._get_rate_basis_heat_of_reaction(
++            deltah_rxn)  # [J/mol of normalized reaction extent]
+ 
+-        # ---------- Balance terms [W/m**3]
+-        # deltah_rxn is [J/mol] and rates is [mol/L/s], so the product is
+-        # [W/L]; the 1000 is the L -> m**3 conversion, matching the transient
+-        # balance in energy_balances. Negative because an exothermic reaction
+-        # carries deltah_rxn < 0 and releases heat.
+-        source_term = -np.dot(deltah_rxn, rates) * 1000  # [W/m**3]
++        # Reaction heat source [W/m**3]
++        # The normalized enthalpy is [J/mol of normalized reaction extent] and
++        # rates are [mol/L/s], so their dot product is [W/L]. The 1000 is the
++        # [L] -> [m**3] conversion, matching the transient energy balance.
++        source_term = -np.dot(
++            rate_basis_deltah_rxn, rates) * 1000  # [W/m**3]
+ 
+         if self.adiabatic:
+             heat_transfer = 0  # [W/m**3]
+@@ -1776,12 +1808,12 @@ class PlugFlowReactor(_BaseReactor):
+ 
+         deltah_rxn = self.Liquid_1.getHeatOfRxn(
+             stoich, temp, self.mask_species, delta_href, tref_hrxn)  # J/mol
++        rate_basis_deltah_rxn = self._get_rate_basis_heat_of_reaction(
++            deltah_rxn)  # [J/mol of normalized reaction extent]
+ 
+-        # ---------- Balance terms (W)
+-        # source_term = -inner1d(deltah_rxn, rate_i * 1000)  # W/m**3
+-        # TODO: Check if this is correct
+-        # source_term = -np.dot(deltah_rxn, rate_i * 1000)  # W/m**3
+-        source_term = -(deltah_rxn * rate_i * 1000).sum(axis=1)  # W/m**3
++        # Reaction heat source [W/m**3]
++        source_term = -(rate_basis_deltah_rxn * rate_i * 1000).sum(
++            axis=1)  # [W/m**3]
+ 
+         temp_diff = np.diff(temp)
+         flow_term = -flow_in * temp_diff / vol_diff  # K/s

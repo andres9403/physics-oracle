@@ -1,0 +1,77 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index c287488..44bd539 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -872,7 +872,7 @@ class VaporPhase(ThermoPhysicalManager):
+                 if total_h:
+                     hSens = sensSuper + sensSub
+                 else:
+-                    hSens = np.concatenate((sensSuper, sensSub))[ind_sort]
++                    hSens = np.concatenate((sensSuper, sensSub), axis=1)[:, ind_sort]
+ 
+             else:
+                 hSens = sensSuper
+diff --git a/tests/test_phases_vapor_enthalpy.py b/tests/test_phases_vapor_enthalpy.py
+index 58b7232..64fe671 100644
+--- a/tests/test_phases_vapor_enthalpy.py
++++ b/tests/test_phases_vapor_enthalpy.py
+@@ -69,3 +69,59 @@ def test_vaporphase_mass_basis_weights_latent_heat_by_mass_fraction(tmp_path):
+         phase.getEnthalpy(temp=temp, total_h=False, basis="mass"),
+         np.atleast_2d(species_h_mass),
+     )
++
++
++@pytest.mark.parametrize("t_crit", [
++    [650.0, 700.0, 720.0],       # unequal split: one supercritical, two subcritical
++    [650.0, 655.0, 700.0, 720.0],  # equal split: two of each
++])
++@pytest.mark.parametrize("basis", ["mole", "mass"])
++def test_vaporphase_per_species_enthalpy_preserves_species_axis(
++        tmp_path, t_crit, basis):
++    """The supercritical split rejoins sensible heat in species order."""
++    temp = 660.0
++    temp_ref = 298.15
++    mw = np.array([18.0, 100.0, 46.0, 28.0])[:len(t_crit)]
++    cp_liq = np.array([75.0, 150.0, 110.0, 90.0])[:len(t_crit)]
++    cp_vapor = np.array([35.0, 80.0, 60.0, 45.0])[:len(t_crit)]
++    delta_hvap = np.array([40000.0, 60000.0, 50000.0, 30000.0])[:len(t_crit)]
++    thermo = {}
++    for i in range(len(t_crit)):
++        thermo[f"species_{i}"] = {
++            "mw": mw[i], "t_crit": t_crit[i], "rho_liq": 1000.0,
++            "cp_liq": [cp_liq[i]], "cp_vapor": [cp_vapor[i]],
++            "p_vap": [8.0, 1500.0, -40.0],
++            "delta_hvap": delta_hvap[i], "tref_hvap": 350.0,
++        }
++    path = tmp_path / "thermo_supercritical_split.json"
++    path.write_text(json.dumps(thermo))
++    mole_frac = np.full(len(t_crit), 1.0 / len(t_crit))
++    phase = VaporPhase(str(path), temp=temp, moles=1.0,
++                       mole_frac=mole_frac, check_input=False)
++
++    # Independent constant-cp integration plus the documented Watson latent
++    # heat. Supercritical species use vapor cp and have zero latent heat.
++    expected_mole = np.empty(len(t_crit))
++    for i, critical_temp in enumerate(t_crit):
++        cp = cp_vapor[i] if temp > critical_temp else cp_liq[i]
++        latent = 0.0
++        if temp < critical_temp:
++            latent = delta_hvap[i] * (
++                (critical_temp - temp) / (critical_temp - 350.0)
++            ) ** 0.38
++        expected_mole[i] = cp * (temp - temp_ref) + latent
++    expected = expected_mole
++    if basis == "mass":
++        expected = expected_mole * 1000.0 / mw
++
++    actual = phase.getEnthalpy(temp=temp, temp_ref=temp_ref,
++                               total_h=False, basis=basis)
++    assert actual.shape == (1, len(t_crit))
++    np.testing.assert_allclose(actual[0], expected, rtol=1e-12)
++
++    # The total-enthalpy sibling sums each subset's already fraction-weighted
++    # sensible contribution, then adds mixture-weighted latent heat.
++    fractions = phase.mass_frac if basis == "mass" else phase.mole_frac
++    assert phase.getEnthalpy(temp=temp, temp_ref=temp_ref,
++                             total_h=True, basis=basis) == pytest.approx(
++                                 np.dot(fractions, expected))

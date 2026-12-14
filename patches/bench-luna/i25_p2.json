@@ -1,0 +1,41 @@
+{
+  "issue": 25,
+  "patch": "i25_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "80ab0ec07c",
+  "error": null,
+  "usage": {
+    "input_tokens": 414487,
+    "cached_input_tokens": 377728,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3533,
+    "reasoning_output_tokens": 1507
+  },
+  "duration_s": 80.5,
+  "files": [
+    "PharmaPy/Containers.py",
+    "tests/test_mixer_slurry_energy_balance.py"
+  ],
+  "src_files": [
+    "PharmaPy/Containers.py"
+  ],
+  "test_files": [
+    "tests/test_mixer_slurry_energy_balance.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"def energy_balance|mass_in|h_in|temp_root|class Mixer\" PharmaPy/Containers.py tests'",
+    "/bin/bash -lc \"sed -n '158,440p' PharmaPy/Containers.py && rg -n \\\"Mixer\\\\(|SlurryStream|mass_solid|mass_liq\\\" tests PharmaPy/Containers.py\"",
+    "/bin/bash -lc \"sed -n '438,530p' PharmaPy/Containers.py && sed -n '1,180p' tests/test_solid_amount_reconciliation.py && sed -n '560,640p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getEnthalpy|class Slurry\\\" PharmaPy/MixedPhases.py && sed -n '300,400p' PharmaPy/MixedPhases.py && sed -n '680,750p' PharmaPy/MixedPhases.py && sed -n '530,620p' PharmaPy/Containers.py\"",
+    "/bin/bash -lc \"pwd && rg -n \\\"mass_in = u_inputs\\\\['mass_liq'\\\\]\\\" PharmaPy/Containers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_mixer_slurry_energy_balance.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Containers.py tests/test_mixer_slurry_energy_balance.py && git status --short'",
+    "/bin/bash -lc \"git diff --numstat && git diff --ignore-space-at-eol -- PharmaPy/Containers.py && python -c \\\"from pathlib import Path; p=Path('PharmaPy/Containers.py'); b=p.read_bytes(); print(repr(b[b.find(b'mass_in = u_inputs[\\\\\\\\'mass_liq\\\\\\\\']'):b.find(b'mass_in = u_inputs[\\\\\\\\'mass_liq\\\\\\\\']')+90]))\\\"\"",
+    "/bin/bash -lc \"git status --short && git diff --stat && git diff -- PharmaPy/Containers.py && sed -n '1,120p' tests/test_mixer_slurry_energy_balance.py\""
+  ],
+  "summary": "Fixed `Mixer.energy_balance` to weight slurry enthalpy by total inlet mass (liquid plus solid), which also corrects the outlet mass basis. Added a regression test with a high-solids inlet.\n\nVerified with `./.python -m pytest tests/test_mixer_slurry_energy_balance.py -q` \u2014 1 passed.\n\nChanged [Containers.py](/tmp/patch-i25_p2-5_ldy2i1/PharmaPy/PharmaPy/Containers.py:348) and added [test_mixer_slurry_energy_balance.py](/tmp/patch-i25_p2-5_ldy2i1/PharmaPy/tests/test_mixer_slurry_energy_balance.py)."
+}

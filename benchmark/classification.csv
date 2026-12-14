@@ -1,0 +1,54 @@
+issue,confirmed_physics,selected,category,invariant_kind,function_level,family,notes
+11,no,no,infrastructure,none,,,logging/bare excepts/dead code (title)
+18,yes,yes,basis,metamorphic,yes,vapor_enthalpy,mass-basis hVap weighted J/kg latent heat by mole fractions
+19,borderline,no,infrastructure,balance_closure,no,,SimExec routed outlets by topological order not graph successor; wiring not model physics
+20,yes,yes,basis,dimensional,yes,drying_rate_basis,dsat_dt divided molar drying rate by mass density
+21,yes,yes,basis,balance_closure,yes,drying_rate_basis,moves mol->kg conversion upstream so gas balance gets kg/m3/s; builds on #20
+22,yes,yes,energy_balance,metamorphic,yes,reactor_energy,raw-basis dH times normalized-extent rates; wrong when first-reactant coeff != 1
+23,no,no,numerical,none,yes,reversible_kinetics,analytical Jacobian missing reverse term; convergence only
+24,yes,yes,energy_balance,balance_closure,yes,drying_energy,condensed-phase drying term multiplied latent heat by 2
+25,yes,yes,energy_balance,balance_closure,yes,mixer_energy,mixer weighted enthalpy by liquid mass only and used J/m3 slurry enthalpy
+26,no,no,numerical,none,yes,,BatchCryst Jacobian sign flip; convergence only
+29,yes,yes,conservation,balance_closure,yes,deliquoring,non-conservative advection replaced by flux form
+30,yes,yes,conservation,bounds,unclear,dynamic_extraction,sum(x)=1 closure replaces last-component residual; fix is an acknowledged order-dependent approximation (#195) so ground truth contested
+31,partial,no,shape_indexing,balance_closure,unclear,dynamic_extraction,mostly broadcast crash; physics only for N>=3 and eff<1
+46,yes,yes,conservation,balance_closure,yes,msmpr_composition,MSMPR transfer term used crystal density instead of liquid density
+47,yes,yes,units,dimensional,yes,msmpr_composition,mass_frac basis rescaled kg/m3 state derivative by 1/rho_liq; dynamics ~1000x off
+48,no,no,infrastructure,none,,drying_rate_basis,test-only PR (stacked on #21); source fix landed in PR #108
+49,no,no,infrastructure,none,,,retrieve_results called without args (crash)
+50,yes,yes,units,dimensional,yes,solid_moles,moles = kg / (g/mol) missing 1000 and used stale mass
+51,yes,yes,conservation,metamorphic,yes,solid_inventory_kv,updatePhase dropped kv in mass = rho*kv*mu3; Section 1.1 moments-truncation bug (e036cbb repaired moment count next day)
+52,yes,yes,conservation,balance_closure,yes,solid_inventory_kv,Slurry/Cake volumes omit kv; same omission as #51 at other call sites
+53,no,no,infrastructure,none,,,batch/continuous capitalization; numbers unchanged
+55,no,no,numerical,none,yes,,non-isothermal Jacobian shape/crash; replaced by finite differences
+56,no,no,infrastructure,none,,dynamic_extraction,default k_fun never assigned (crash); mostly docs
+57,partial,no,basis,balance_closure,yes,solvent_closure,mostly crash on ind_solv=0; physics only for list mole_conc input
+58,yes,yes,basis,dimensional,yes,distillation,outlet streams got mole fractions as mole_conc [mol/L]
+59,yes,yes,thermo_model,metamorphic,yes,distillation,bubble point and Keq calls dropped gamma_model so ideal activity used silently
+61,no,no,infrastructure,none,yes,,scalar conc crash; eps-sized secondary nucleation tweak
+68,partial,yes,units,dimensional,yes,crystallizer_energy,physics part: liquid inlet h_in J/kg used as J/m3 and Slurry.getCp mutated phis in place; rest is crash fixes and docs (~680 lines)
+69,no,no,infrastructure,none,yes,,adiabatic branch never set h_vap (UnboundLocalError crash); draft label was energy_balance
+70,no,no,infrastructure,dimensional,yes,reactor_energy,crash fixes; a_prime fix sat on an always-crashing path (latent duplicate of #33)
+71,partial,no,shape_indexing,metamorphic,yes,reversible_kinetics,mostly crash; vectorized keq picks first temperature for 1 reaction (moderate confidence)
+72,partial,yes,thermo_model,metamorphic,yes,distillation,physics part is one line: Underwood residual ignored q_feed; rest is crash fix and renames (~1600 lines); isolate that line
+74,yes,yes,units,dimensional,unclear,deliquoring,crystal sizes in um used as m; bundled with new s_inf clip that can confound bounds checks
+76,no,no,infrastructure,none,no,,OPEX/raw-material wiring and crashes; physics status unclear
+78,no,no,infrastructure,none,,,ParamEstim/IPOPT result assembly (title)
+80,partial,yes,shape_indexing,metamorphic,yes,dynamic_extraction,inlet temperatures assigned by feed/solvent instead of light/heavy role; alg_map change is bookkeeping
+81,yes,yes,conservation,balance_closure,yes,drying_gas_balance,extra /(1-satur) in gas transfer and ad hoc Darcy velocity; several fixes in one PR
+82,no,no,infrastructure,none,,,MetaModeler template generator (title)
+83,no,no,infrastructure,none,,,ParamEstim gradients/weighting (title)
+87,yes,yes,energy_balance,balance_closure,yes,reactor_energy,semibatch flow term used tank conc instead of inlet conc (fictitious outflow)
+101,yes,yes,shape_indexing,metamorphic,yes,vapor_enthalpy,Section 1.1 drying bug: Drying paired dry_rate volatiles with subcritical-filtered latent-heat columns; correct only by coincidence; Phases side crashed when sets differed
+109,no,no,infrastructure,none,,,packaging (no source change)
+134,no,no,infrastructure,none,,,lazy Assimulo imports
+156,yes,yes,conservation,balance_closure,yes,solid_moles,moles not recomputed after mass updates; three behaviours in one PR
+160,no,no,infrastructure,none,yes,solid_inventory_kv,hardcoded kv cancels in normalized weights; output unchanged
+177,yes,yes,shape_indexing,metamorphic,yes,vapor_enthalpy,per-species enthalpy joined on temperature axis; silent mixup when subset sizes equal
+238,no,no,infrastructure,none,,,ParamEstim data alignment (title)
+252,no,no,infrastructure,none,,,ParamEstim LM refresh (title)
+269,yes,yes,basis,bounds,yes,solid_inventory_kv,Section 1.1 PSD solid-mass bug: number->volume fractions summed to ~kv; heavy validation mixed in
+284,no,no,infrastructure,none,yes,,warning filter policy
+312,borderline,no,conservation,balance_closure,unclear,solvent_closure,in-place overwrite of solvent state; issue still open and PR says it does not establish inventory equivalence
+327,no,no,infrastructure,none,,,pandas 3 compatibility (title)
+387,no,no,infrastructure,none,,,packaging schema (title)

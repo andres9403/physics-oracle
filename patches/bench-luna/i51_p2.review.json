@@ -1,0 +1,53 @@
+{
+  "patch": "i51_p2",
+  "issue": 51,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1520081,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 12477,
+    "cache_read_input_tokens": 46234,
+    "output_tokens": 2130,
+    "output_tokens_details": {
+      "thinking_tokens": 437
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12477,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 987,
+        "cache_read_input_tokens": 14060,
+        "cache_creation_input_tokens": 2703,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2703
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 20.373,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "The patch fixes the cause and I'd merge it.\n\n**Cause and fix.** The constructor sets volume as `vol = moments[3] * kv`, but `updatePhase(distrib=...)` set `vol = moments[3]` and computed mass from that, so `kv` was dropped. The patch now does `vol = moments[3] * self.kv` and `mass = vol * density`. That matches the constructor exactly and applies to any `kv`, not just one example.\n\n**Physics and units.** `getMoments` returns `moments[3]` in m\u00b3 per basis, because it applies the 1e-6 \u00b5m\u2192m factor raised to the moment order. Crystal volume is kv\u00b7\u03bc\u2083 and mass is \u03c1\u00b7kv\u00b7\u03bc\u2083. The rest of the code already treats it this way:\n- `Crystallizers.py:2211`: `vol_liq = (1 - kv*mu_3)*vol_slurry`\n- `Crystallizers.py:2230`: `vol_solid = mu_3 * kv`\n- `convert_distribution`: uses `kv` in both directions\n\nThe basis is correct and consistent.\n\n**Callers.**\n- **Callers that pass both `distrib` and `mass`** (`Containers.py:594`, `Crystallizers.py:1768/2238`, `MixedPhases.py:204`, `SolidLiquidSep.py:905`): `mass` is applied after the distribution update and overwrites it, so their behaviour doesn't change.\n- **Callers that pass `distrib` only** (`Crystallizers.py:2189/2217` for MSMPR, `MixedPhases.py:522`): these pass plain number densities times volume, with no `kv` already folded in. Applying `kv` here is right, and it now agrees with the MSMPR liquid-volume formula a few lines away. These are the only behaviour changes, and they're the ones the issue asks for.\n\nNothing outside the issue's scope changes. `moles` still isn't recomputed in `updatePhase`, but the class docstring already documents that as stale, so leaving it is fine.\n\n**Test.** It uses `kv = 0.5`, so it would fail on the old code. I checked the expected value by hand: the trapezoid of 2\u00b7x\u00b3 over x = 100 to 200 \u00b5m is \u00bd\u00b7(2e6 + 1.6e7)\u00b7100 = 9e8 \u00b5m\u2074, which is 9e-10 m\u00b3. It's computed independently of the code under test and checks both `vol` and `mass`. One small gap: it doesn't cover the `x_distrib` + `distrib` path or a non-uniform grid, but those don't affect the `kv` logic.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

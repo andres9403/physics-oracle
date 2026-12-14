@@ -1,0 +1,44 @@
+{
+  "issue": 74,
+  "patch": "i74_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "8f56afce74",
+  "error": null,
+  "usage": {
+    "input_tokens": 444929,
+    "cached_input_tokens": 376064,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4997,
+    "reasoning_output_tokens": 2469
+  },
+  "duration_s": 105.5,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "PharmaPy/SolidLiquidSep.py",
+    "tests/test_deliquoring_size_units.py",
+    "tests/test_drying_gas_balance.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py",
+    "PharmaPy/SolidLiquidSep.py"
+  ],
+  "test_files": [
+    "tests/test_deliquoring_size_units.py",
+    "tests/test_drying_gas_balance.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"diam_i|x_distrib|p_thresh|get_sat_inf|1e-6\" PharmaPy/SolidLiquidSep.py PharmaPy/Drying_Model.py tests'",
+    "/bin/bash -lc \"sed -n '90,140p' PharmaPy/SolidLiquidSep.py && sed -n '275,380p' PharmaPy/SolidLiquidSep.py && sed -n '730,765p' PharmaPy/Drying_Model.py && rg -n \\\"DeliquoringStep|Deliquor\\\" tests PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc \"sed -n '1,110p' PharmaPy/SolidLiquidSep.py && sed -n '146,220p' PharmaPy/SolidLiquidSep.py && rg -n \\\"x_distrib\\\" PharmaPy/Drying_Model.py && sed -n '1,90p' tests/test_drying_gas_balance.py && sed -n '140,220p' tests/test_drying_gas_balance.py && rg -n \\\"x_distrib.*um|micrometer|microm\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '380,520p' PharmaPy/SolidLiquidSep.py && sed -n '765,870p' PharmaPy/Drying_Model.py && sed -n '110,180p' PharmaPy/Phases.py && sed -n '220,270p' tests/test_drying_gas_balance.py\"",
+    "/bin/bash -lc \"sed -n '220,280p' tests/test_drying_gas_balance.py && sed -n '690,755p' PharmaPy/Drying_Model.py && sed -n '1260,1295p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_deliquoring_size_units.py tests/test_drying_gas_balance.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_deliquoring_size_units.py tests/test_drying_gas_balance.py -q'",
+    "/bin/bash -lc 'git status --short && git diff -- PharmaPy/SolidLiquidSep.py PharmaPy/Drying_Model.py tests/test_deliquoring_size_units.py tests/test_drying_gas_balance.py'"
+  ],
+  "summary": "The crystal size grid was stored in micrometers but passed to deliquoring calculations as meters, making capillary and threshold-pressure calculations incorrect. I added the conversion in `DeliquoringStep` and applied the same fix to Drying\u2019s saturation calculation.\n\nRegression coverage checks both call paths. **Verification:** `4 passed` with `./.python -m pytest tests/test_deliquoring_size_units.py tests/test_drying_gas_balance.py -q`."
+}

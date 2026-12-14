@@ -1,0 +1,85 @@
+{
+  "issue": 177,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 110513,
+    "cached_input_tokens": 88576,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3716,
+    "reasoning_output_tokens": 1732
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '760,950p' PharmaPy/Phases.py && rg -n \\\"def getEnthalpy|def getHeatCapacity|cp_vapor|cp_liq|mw_av|name_species\\\" PharmaPy/Phases.py PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '140,280p' PharmaPy/ThermoModule.py && sed -n '390,455p' PharmaPy/Phases.py && sed -n '80,150p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '239,310p' PharmaPy/ThermoModule.py && sed -n '1,90p' PharmaPy/Phases.py && rg -n '\\\"t_crit\\\"|\\\"mw\\\"|\\\"delta_hvap\\\"' tests/integration/data/pfr_test_pure_comp.json data/evaporator/props_nitrogen.json\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i177_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal mixture, mixture enthalpy is the sum of each species enthalpy weighted by its fraction on the selected basis.",
+      "equation_latex": "h_{\\mathrm{mix}}^{(b)}=\\sum_{i=1}^{N}z_i^{(b)}h_i^{(b)},\\qquad z_i^{(\\mathrm{mole})}=x_i,\\quad z_i^{(\\mathrm{mass})}=w_i",
+      "symbols": "h_mix^(b): mixture enthalpy on basis b; h_i^(b): species enthalpy on the same basis; x_i and w_i: mole and mass fractions; N: number of species.",
+      "assumptions": [
+        "The model uses ideal-mixture enthalpy with no excess enthalpy.",
+        "The mass fractions are consistent with the supplied mole fractions and molecular weights.",
+        "The scalar test temperatures are not equal to any species critical temperature."
+      ],
+      "code_under_test": "Calls VaporPhase.getEnthalpy with total_h=True and total_h=False at 400 K and 450 K, then compares the mixture result with the fraction-weighted species results on both bases.",
+      "exercises_change": true,
+      "reasoning": "The closure relation is physically valid for the ideal mixture represented by the code. The two total_h modes exercise distinct aggregation paths, so comparing their outputs is a meaningful consistency check rather than a tautology. The chosen temperatures place nitrogen above its critical temperature and the other listed species below theirs.",
+      "problems": [
+        "On the pre-patch snapshot, the mixed-criticality total_h=False path concatenates species arrays along the default axis; with different numbers of supercritical and subcritical species, that can raise before the check obtains its species enthalpies. This is a meaningful failure for the change under review.",
+        "The relation checks mixture/species closure, not the absolute correctness of the shared species enthalpy values."
+      ],
+      "reference": "Smith, Van Ness, Abbott, and Swihart, Introduction to Chemical Engineering Thermodynamics, ideal-solution property relations."
+    },
+    {
+      "file": "i177_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The model assigns each supercritical species vapor sensible enthalpy and each subcritical species liquid sensible enthalpy plus Watson-correlated latent heat.",
+      "equation_latex": "h_i(T)=\\begin{cases}\\displaystyle\\int_{T_{\\mathrm{ref}}}^{T}c_{p,i}^{V}(\\tau)\\,d\\tau,&T>T_{c,i},\\\\[4pt]\\displaystyle\\int_{T_{\\mathrm{ref}}}^{T}c_{p,i}^{L}(\\tau)\\,d\\tau+\\Delta h_{\\mathrm{vap},i}(T_{\\mathrm{ref,hvap}})\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{\\mathrm{ref,hvap}}}\\right)^{0.38},&T<T_{c,i},\\end{cases}\\qquad h_i^{\\mathrm{mass}}=\\frac{1000h_i}{M_i}",
+      "symbols": "h_i: species molar enthalpy in J/mol; h_i^mass: species specific enthalpy in J/kg; c_p,i^V and c_p,i^L: vapor and liquid molar heat capacities in J/(mol K); T: temperature; T_ref: sensible-enthalpy reference temperature; T_ref,hvap: tabulated latent-heat reference temperature; T_c,i: critical temperature; M_i: molecular weight in g/mol.",
+      "assumptions": [
+        "This checks the model convention that the reference state is liquid at 298.15 K.",
+        "The model assigns zero latent heat to supercritical species and uses the Watson exponent 0.38 for subcritical species.",
+        "The JSON heat-capacity coefficients and latent-heat data are in the units and species order assumed by the candidate.",
+        "The tested temperatures are away from critical temperatures."
+      ],
+      "code_under_test": "Reads heat-capacity and latent-heat properties directly from the JSON databases, integrates the heat-capacity polynomials with scipy.quad, applies the Watson correlation independently, and compares both individual and mixture VaporPhase.getEnthalpy results on mass and molar bases.",
+      "exercises_change": true,
+      "reasoning": "The stated equations match the model's phase-dependent sensible-heat and latent-heat calculations. The reference values are derived from raw property data rather than from getEnthalpy, and adaptive integration approximates the polynomial integral without imposing the implementation's summation convention. The test temperatures keep the criticality classification unambiguous.",
+      "problems": [
+        "On the pre-patch snapshot, the mixed-criticality total_h=False path may fail while assembling individual species enthalpies; that is directly relevant to the proposed change.",
+        "The candidate compares mixture enthalpy against the ideal fraction-weighted sum, so that part also assumes the model's ideal-mixture aggregation."
+      ],
+      "reference": "Watson, K. M., \u201cThermodynamics of the Liquid State,\u201d Industrial & Engineering Chemistry 35 (1943), latent-heat correlation; Poling, Prausnitz, and O\u2019Connell, The Properties of Gases and Liquids, thermophysical-property correlations."
+    },
+    {
+      "file": "i177_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Molar and mass specific enthalpies describe the same state and differ by molecular weight; mixture values use the mixture mean molecular weight.",
+      "equation_latex": "h_i^{\\mathrm{mass}}=\\frac{1000h_i^{\\mathrm{mole}}}{M_i},\\qquad h_{\\mathrm{mix}}^{\\mathrm{mass}}=\\frac{1000h_{\\mathrm{mix}}^{\\mathrm{mole}}}{\\overline{M}},\\qquad \\overline{M}=\\sum_{i=1}^{N}x_iM_i",
+      "symbols": "h_i^mass: species specific enthalpy in J/kg; h_i^mole: species molar enthalpy in J/mol; h_mix^mass and h_mix^mole: mixture enthalpies on those bases; M_i and M_bar: species and mixture molecular weights in g/mol; x_i: mole fraction; 1000: g/kg conversion factor.",
+      "assumptions": [
+        "The model's mass and molar enthalpies use the same reference state and species enthalpy values.",
+        "The mixture is ideal and its mass fractions correspond to the supplied mole fractions and molecular weights.",
+        "The tested temperatures are not equal to a species critical temperature."
+      ],
+      "code_under_test": "Calls VaporPhase.getEnthalpy for individual species and mixtures on both mass and molar bases at 400 K and 450 K, then checks the molecular-weight conversions.",
+      "exercises_change": true,
+      "reasoning": "The component conversion follows directly from units. For the mixture, the mass-weighted specific enthalpy equals the mole-weighted molar enthalpy divided by the mole-fraction-weighted mean molecular weight. Comparing the same function under two basis inputs is a meaningful metamorphic check because a basis-conversion error can break the relation.",
+      "problems": [
+        "On the pre-patch snapshot, the mixed-criticality total_h=False path may fail while assembling individual species enthalpies; that is directly relevant to the proposed change.",
+        "Because both sides are produced by getEnthalpy, a shared error that affects both bases consistently could escape this conversion check."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, specific and molar property conversions."
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "issue": 101,
+  "patch": "i101_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "281aefc91d",
+  "error": null,
+  "usage": {
+    "input_tokens": 325491,
+    "cached_input_tokens": 285952,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2833,
+    "reasoning_output_tokens": 1161
+  },
+  "duration_s": 73.4,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"getHeatVaporization|getEnthalpy\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc 'git status --short --branch'",
+    "/bin/bash -lc \"sed -n '620,810p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,180p' tests/test_phases_vapor_enthalpy.py\"",
+    "/bin/bash -lc 'git diff --check'",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'rg -n \"cp_vapor|cp_vap\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '90,230p' PharmaPy/ThermoModule.py && rg -n '\\\"cp_vapor\\\"|cp_vapor' . --glob '*.json' --glob '*.dat' --glob '*.py'\"",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py'",
+    "/bin/bash -lc 'git diff --check'",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc \"./.python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Phases.py\\\"); b=p.read_bytes(); old=b\\\"deltahvap[:, idx] = deltahvap[:, idx] / self.mw[idx] * 1000  # J/kg\\\\r\\\\n\\\"; new=b\\\"deltahvap[:, idx] = deltahvap[:, idx] / self.mw[idx] * 1000  # J/kg\\\\n\\\"; assert old in b; p.write_bytes(b.replace(old, new, 1))' && git diff --check && git status --short\"",
+    "/bin/bash -lc 'git diff --stat && git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py'"
+  ],
+  "summary": "The mass basis conversion was slicing latent heat down to only subcritical components. It now converts those columns in place, preserving the full component shape and zero latent heat for supercritical components.\n\nAdded a regression test covering latent heat shape and mixture enthalpy at multiple temperatures. `./.python -m pytest tests/test_phases_vapor_enthalpy.py -q` passed (2 tests); `git diff --check` passed."
+}

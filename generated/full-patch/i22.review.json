@@ -1,0 +1,90 @@
+{
+  "issue": 22,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 201216,
+    "cached_input_tokens": 177792,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5551,
+    "reasoning_output_tokens": 3282
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (material_balances|energy_balances|material_steady|energy_steady|get_rxn_rates)|normalized_stoich|stoich_matrix|def _get_rate_basis\" PharmaPy/Kinetics.py PharmaPy/Reactors.py'",
+    "/bin/bash -lc \"sed -n '660,735p' PharmaPy/Reactors.py && sed -n '1010,1140p' PharmaPy/Reactors.py && sed -n '1565,1645p' PharmaPy/Reactors.py && sed -n '1760,1860p' PharmaPy/Reactors.py && sed -n '260,300p' PharmaPy/Kinetics.py && sed -n '769,830p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"sed -n '695,790p' PharmaPy/Reactors.py && sed -n '1590,1665p' PharmaPy/Reactors.py && sed -n '1738,1798p' PharmaPy/Reactors.py && sed -n '1838,1885p' PharmaPy/Reactors.py\"",
+    "/bin/bash -lc \"sed -n '330,390p' PharmaPy/Kinetics.py && sed -n '510,565p' PharmaPy/Kinetics.py && sed -n '1570,1595p' PharmaPy/Reactors.py && rg -n \\\"def getHeatOfRxn|def energy_steady|temp_ref|vol_discr|def material_steady\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '250,285p' PharmaPy/ThermoModule.py && sed -n '175,210p' PharmaPy/Kinetics.py && sed -n '295,320p' PharmaPy/Kinetics.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i22_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A batch reaction heat source is the negative sum of raw-basis reaction enthalpies times the corresponding raw-basis extent rates, multiplied by liquid volume.",
+      "equation_latex": "\\dot Q_{\\mathrm{rxn}}=-V\\sum_i\\Delta H_{r,i}\\dot\\xi_i,\\qquad \\dot C_j\\big|_{\\mathrm{rxn}}=\\sum_i\\nu_{ij}\\dot\\xi_i",
+      "symbols": "\\dot Q_{\\mathrm{rxn}} is the reaction heat source [W]; V is liquid volume [m^3], converted to L when rates are [mol/L/s]; \\Delta H_{r,i} is enthalpy per mole of reaction as written [J/mol]; \\dot\\xi_i is the raw-basis extent rate per volume [mol/L/s]; \\nu_{ij} is the raw stoichiometric coefficient; \\dot C_j is the reaction contribution to species concentration rate [mol/L/s].",
+      "assumptions": [
+        "The raw stoichiometric rows are linearly independent, allowing extent rates to be recovered from species rates.",
+        "The supplied phase stand-in returns the specified reaction enthalpies at the reference temperature.",
+        "The selected heat-profile column is the reaction source; heat transfer is zero."
+      ],
+      "code_under_test": "BatchReactor.material_balances and BatchReactor.energy_balances; the candidate infers raw-basis extents by solving against the raw stoichiometric matrix, then compares the independently calculated heat source with the energy-balance profile.",
+      "exercises_change": true,
+      "reasoning": "The material balance maps per-reaction kinetic rates through normalized stoichiometry. Solving the resulting species rates against the raw stoichiometric matrix recovers raw-basis extent rates. The heat source must use those extents with raw-basis enthalpies. This checks the energy calculation against an independently derived physical balance and can detect a missing stoichiometric normalization factor.",
+      "problems": [
+        "The extent recovery requires full row rank for the raw stoichiometric matrix; the chosen fixture satisfies that condition.",
+        "The test relies on a fake liquid phase that returns the reference enthalpy unchanged, so it checks the reaction-heat basis rather than temperature-dependent thermochemistry.",
+        "The relative residual is unsuitable if the expected heat is nearly zero, though the chosen fixture is constructed to give a nonzero source."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, chapter on energy balances for reacting systems."
+    },
+    {
+      "file": "i22_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Scaling a raw stoichiometric reaction and its enthalpy by the same positive factor preserves species rates and reaction heat when the normalized-basis rate law is held fixed.",
+      "equation_latex": "\\nu_{i\\cdot}\\to m\\nu_{i\\cdot},\\quad \\Delta H_{r,i}\\to m\\Delta H_{r,i}\\quad\\Longrightarrow\\quad \\dot Q_{\\mathrm{rxn}}'=\\dot Q_{\\mathrm{rxn}},\\quad R_j'=R_j",
+      "symbols": "\\nu_{i\\cdot} is a raw stoichiometric row; m is a positive scale factor; \\Delta H_{r,i} is raw-basis reaction enthalpy [J/mol]; \\dot Q_{\\mathrm{rxn}} is the CSTR reaction heat source [W]; R_j is a net species production rate [mol/L/s].",
+      "assumptions": [
+        "Explicit reaction orders keep the concentration dependence fixed as the raw stoichiometric row is scaled.",
+        "The kinetic rates are on the normalized extent basis used by this model.",
+        "The phase stand-in returns the scaled reference enthalpies unchanged at the chosen temperature."
+      ],
+      "code_under_test": "RxnKinetics.get_rxn_rates for the species-rate metamorphic comparison and CSTR.energy_balances for the reaction-heat profile.",
+      "exercises_change": true,
+      "reasoning": "The normalization factor scales with the raw stoichiometric row, so normalized stoichiometry and species production rates remain unchanged. Scaling raw enthalpy by the same factor also leaves enthalpy per normalized extent unchanged. The paired-input comparison is a valid metamorphic check of the reactor heat-source basis.",
+      "problems": [
+        "Only the first of two reactions is scaled, so the check exercises the transformation on one reaction while the other acts as an unchanged control.",
+        "The check assumes a nonzero baseline heat source and nonzero species-rate scale for its relative residuals.",
+        "The phase stand-in suppresses heat-capacity corrections; this isolates basis scaling but does not test thermodynamic enthalpy corrections."
+      ],
+      "reference": "Smith, Van Ness, Abbott, and Swihart, Introduction to Chemical Engineering Thermodynamics, chapter on reaction equilibria and heats of reaction."
+    },
+    {
+      "file": "i22_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an adiabatic steady plug-flow reactor, the reaction heat source per reactor volume equals volumetric flow times volumetric heat capacity times the axial temperature gradient, with extent rates consistent with the material balance.",
+      "equation_latex": "Q\\left(\\sum_j c_j C_{p,j}\\right)\\frac{dT}{dV}=-\\sum_i\\Delta H_{r,i}\\dot\\xi_i,\\qquad Q\\frac{dC_j}{dV}=\\sum_i\\nu_{ij}\\dot\\xi_i",
+      "symbols": "Q is volumetric flow [m^3/s]; c_j is concentration [mol/L]; C_{p,j} is molar heat capacity [J/mol/K]; T is temperature [K]; V is reactor volume coordinate [m^3]; \\Delta H_{r,i} is raw-basis reaction enthalpy [J/mol]; \\dot\\xi_i is raw-basis extent rate [mol/L/s]; \\nu_{ij} is a raw stoichiometric coefficient; C_j is participating-species concentration [mol/L].",
+      "assumptions": [
+        "The reactor is at steady state, adiabatic, and has constant volumetric flow.",
+        "The raw stoichiometric rows are linearly independent for extent recovery.",
+        "The fake liquid phase returns the specified enthalpies at the reference temperature and uses the supplied heat capacities.",
+        "The inert concentration and heat capacity are included in the volumetric heat capacity."
+      ],
+      "code_under_test": "PlugFlowReactor.material_steady and PlugFlowReactor.energy_steady. These methods are in a touched file, but energy_steady is not changed by the patch; the patch changes the spatial energy_balances method instead.",
+      "exercises_change": false,
+      "reasoning": "The steady material balance gives species concentration gradients. Multiplying by flow and resolving against raw stoichiometry yields raw-basis extent rates. The adiabatic steady energy balance then gives the stated local temperature gradient. The comparison is a physical closure check, but it does not exercise the PFR energy-balance function changed in the patch.",
+      "problems": [
+        "This candidate checks energy_steady, which the patch does not modify, so it cannot validate the PFR energy-balance change under review.",
+        "Extent recovery requires full row rank for the raw stoichiometric matrix; the fixture satisfies that assumption.",
+        "The phase stand-in checks the rate-basis conversion at the reference temperature, not temperature-dependent heat-of-reaction behavior."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, chapter on energy balances for plug-flow reactors."
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "patch": "i24_p2",
+  "issue": 24,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1477707,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 11347,
+    "cache_read_input_tokens": 58788,
+    "output_tokens": 2241,
+    "output_tokens_details": {
+      "thinking_tokens": 493
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11347,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1037,
+        "cache_read_input_tokens": 14963,
+        "cache_creation_input_tokens": 670,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 670
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 21.571,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. It fixes the actual cause, the physics and units check out, and the updated test pins the corrected value.\n\n**Root cause.** `Phases.getHeatVaporization` (`PharmaPy/Phases.py:623-657`) scales the stored \u0394Hvap with the Watson correlation and, for `basis='mass'`, converts it to J/kg. It returns the full latent heat with no halving, so there is no reason to multiply it by 2. Evaporating a mass flux \u1e41 removes \u1e41\u00b7\u0394Hvap from the condensed phase, once. The patch removes the `* 2` in `drying_terms` (`PharmaPy/Drying_Model.py:568-570`), which is the only place the factor appeared. The other caller of `getHeatVaporization` (`Phases.py:728`) has no such factor, so nothing else needs the same fix.\n\n**Units and basis.** `dry_rate` is in kg/m\u00b3/s on a mass basis, as the docstring and the existing test show. `latent_heat` is requested as `basis='mass'` and is in J/kg. Their product, summed over the volatile species, gives J/m\u00b3/s, and `denom_cond` is in J/m\u00b3/K, so `dTcond_dt` comes out in K/s. Units are consistent.\n\n**Scope.**\n- The gas-phase balance is unchanged, which is correct. Latent heat is a sink only in the condensed-phase balance; the gas phase gets the sensible and convective terms.\n- The `self.drying` diagnostic uses `drying_terms`, so it picks up the fix automatically. It still divides by `denom_gas`, but the docstring says that is a deliberate legacy choice outside this issue.\n- The docstring changes only remove the stale note about \"PR #124\" and say the latent heat is applied once.\n\n**Test.** I checked the expected numbers by hand for node 0:\n- Mass rates: 2 mol/m\u00b3/s \u00d7 18 g/mol = 0.036 kg/m\u00b3/s and 4 mol/m\u00b3/s \u00d7 46 g/mol = 0.184 kg/m\u00b3/s.\n- Latent power: 0.036 \u00d7 2e6 + 0.184 \u00d7 1e6 = 256 000 J/m\u00b3/s.\n- Heat capacity: 1000\u00b70.5\u00b71000 + 0.5\u00b70.5\u00b72000\u00b7800 = 900 000 J/m\u00b3/K.\n\nSo the expected rate is \u2212256000/900000 K/s, which matches the test. The test calls the real `unit_model \u2192 energy_balance` path and uses a different latent heat for each species, so it would catch the factor of 2 coming back.\n\nTwo non-blocking notes:\n- The issue's suggested integrated (time-cumulative) enthalpy-closure test wasn't added. The single right-hand-side check is equivalent for a constant drying rate.\n- The broader enthalpy consistency between the gas and condensed phases (fixed wet-bulb temperature, `sensible_heat`) is unchanged and outside this issue.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

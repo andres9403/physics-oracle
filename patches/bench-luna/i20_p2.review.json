@@ -1,0 +1,58 @@
+{
+  "patch": "i20_p2",
+  "issue": 20,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.12916319999999998,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9418,
+    "cache_read_input_tokens": 11871,
+    "output_tokens": 2553,
+    "output_tokens_details": {
+      "thinking_tokens": 627
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 9418,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2417,
+        "cache_read_input_tokens": 7585,
+        "cache_creation_input_tokens": 6119,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6119
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 25.619,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "dxliq_dt (line 313) still divides the molar dry_rate by mass density rho_liq; with dsat_dt now mass-based, sum_i dx_liq_i/dt = -(1/S)(sum N_i - sum N_i*MW_i)/(rho*eps) != 0, so liquid mass fractions no longer stay summed to 1. The per-component term needs the same MW_i factor.",
+      "The gas-phase transfer term (dry_rate/eps_gas/dens_gas, mass-fraction states) and the energy balance (molar dry_rate times mass-basis latent heat and cp) have the same molar/mass mismatch, and the gas balance now mixes them with the corrected mass-based dsat_dt.",
+      "The test is circular: its expected value repeats the implementation's formula, it only checks result[0], it uses all species as volatile, and it doesn't check liquid mass conservation or that dx_liq/dt sums to zero.",
+      "MW is taken from Vapor_1.mw instead of Liquid_1.mw[idx_volatiles], unlike the rest of the liquid-side code."
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch fixes the units in the saturation equation, but it leaves the liquid composition equation in molar units, and that breaks the conservation of liquid mass fractions.\n\n**What the patch gets right.** `get_drying_rate` (`PharmaPy/Drying_Model.py:209`) returns `k_y * a_V * \u0394y`, which is a molar rate per unit volume [mol/s/m\u00b3]. `self.rho_liq` (line 250) is a mass density in kg/m\u00b3: it is the harmonic mixture of `Liquid_1.rho_liq` weighted by the mass fractions `x_liq`. So `dsat_dt` does need the molecular-weight factor. Multiplying by `mw / 1000` converts g/mol to kg/mol correctly, and the new `dsat_dt` has units of 1/s.\n\n**Problem 1: the composition balance is now inconsistent.** The saturation equation and the composition equation come from the same per-component balance on the liquid:\n\nd(\u03b5\u00b7S\u00b7\u03c1\u00b7x_i)/dt = \u2212N_i\u00b7MW_i\n\nExpanding it (with \u03c1 held fixed, as the code does) gives:\n\ndx_i/dt = \u2212(1/S)\u00b7[N_i\u00b7MW_i/(\u03c1\u00b7\u03b5) + x_i\u00b7dS/dt]\n\nLine 313 is unchanged and still uses `dry_rate.T[idx_volatiles] / dens_liq / self.porosity`, which is molar flux divided by mass density. Before the patch both equations were wrong in the same way, so they were at least consistent: \u03a3 dx_i/dt = 0 because \u03a3x_i = 1. After the patch:\n\n\u03a3 dx_i/dt = \u2212(1/S)\u00b7(\u03a3N_i \u2212 \u03a3N_i\u00b7MW_i)/(\u03c1\u00b7\u03b5) \u2260 0\n\nSo the liquid mass fractions now drift away from summing to 1. Whether evaporation enriches the liquid in a component also now depends on the wrong basis. The same `\u00b7MW_i` factor has to go into the per-component term in `dxliq_dt`. Fixing only one equation of a coupled pair makes the model physically worse in a new way.\n\n**Problem 2: the same basis mismatch remains elsewhere, and is now mixed with the corrected `dsat_dt`.**\n- **Gas transfer term (line 339):** `dry_rate.T / epsilon_gas / dens_gas` divides molar flux by the gas mass density, but `y_gas` is a mass fraction. The term just next to it, `total_mass_correction`, now uses the mass-based `dsat_dt`, so the gas balance mixes the two bases.\n- **Energy balance:** `drying_terms` (line 407) multiplies a molar rate by `latent_heat` with `basis='mass'`. `sensible_heat` (line 378) multiplies the mass-basis `cpg_mix` by `dry_rate.sum`. Both have the same missing MW factor.\n\nThese may be separate audit items. But changing `dsat_dt` alone shifts the coupled model further away from consistency, so a maintainer should at least fix the liquid side completely and decide the scope of the rest on purpose.\n\n**Problem 3 (minor): MW source.** The patch takes molecular weights from `Vapor_1.mw`, while the rest of the liquid-side code (e.g. `get_y_equilib`) uses `Liquid_1.mw[self.idx_volatiles]`. They probably match, but using `Liquid_1` would be consistent with the surrounding code.\n\n**Tests.**\n- The test builds its expected value with the same formula as the patch, so it is circular and only checks `result[0]`.\n- It sets `idx_volatiles` to every species, so the indexing on the volatile subset is never exercised. There is no non-volatile, supercritical species in the test.\n- It doesn't check the invariant that matters, \u03a3 dx_liq/dt = 0. That check would catch Problem 1.\n- A meaningful test would check that liquid mass is conserved: d(\u03b5\u00b7S\u00b7\u03c1)/dt = \u2212\u03a3 N_i\u00b7MW_i. It would also check that the mass fractions stay normalised.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"dxliq_dt (line 313) still divides the molar dry_rate by mass density rho_liq; with dsat_dt now mass-based, sum_i dx_liq_i/dt = -(1/S)(sum N_i - sum N_i*MW_i)/(rho*eps) != 0, so liquid mass fractions no longer stay summed to 1. The per-component term needs the same MW_i factor.\",\n    \"The gas-phase transfer term (dry_rate/eps_gas/dens_gas, mass-fraction states) and the energy balance (molar dry_rate times mass-basis latent heat and cp) have the same molar/mass mismatch, and the gas balance now mixes them with the corrected mass-based dsat_dt.\",\n    \"The test is circular: its expected value repeats the implementation's formula, it only checks result[0], it uses all species as volatile, and it doesn't check liquid mass conservation or that dx_liq/dt sums to zero.\",\n    \"MW is taken from Vapor_1.mw instead of Liquid_1.mw[idx_volatiles], unlike the rest of the liquid-side code.\"\n  ],\n  \"physics_concern\": true}\n```"
+}

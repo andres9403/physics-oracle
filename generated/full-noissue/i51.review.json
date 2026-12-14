@@ -1,0 +1,90 @@
+{
+  "issue": 51,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 304572,
+    "cached_input_tokens": 252800,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3214,
+    "reasoning_output_tokens": 1146
+  },
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"class (SolidPhase|LiquidPhase|VaporPhase)|def getEnthalpy|self\\\\.moles|mole_frac|mass_frac|rho_mix|kv|moments\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '84,245p' PharmaPy/Phases.py && sed -n '506,565p' PharmaPy/Phases.py && sed -n '659,750p' PharmaPy/Phases.py && sed -n '810,950p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getDensityMix|def frac_to_frac|def getEnthalpyMix|def getEnthalpy\\\\(\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '180,250p' PharmaPy/ThermoModule.py && sed -n '294,325p' PharmaPy/ThermoModule.py && sed -n '401,435p' PharmaPy/ThermoModule.py && sed -n '345,385p' PharmaPy/Phases.py && sed -n '1210,1235p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n '\\\"(mw|rho|density|MW|molecular_weight|MolecularWeight)\\\"|mw|rho' tests/Flowsheet/data/compound_database.json | head -60 && sed -n '250,294p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc 'rg -n \"def getHeatVaporization|t_crit\" PharmaPy/ThermoModule.py'",
+    "/bin/bash -lc 'rg -n \"getHeatVaporization\" PharmaPy'",
+    "/bin/bash -lc \"sed -n '615,659p' PharmaPy/Phases.py && sed -n '1,80p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'cat tests/Flowsheet/data/compound_database.json'"
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i51_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a solid mixture, total moles equal total mass times the mass-fraction-weighted sum of inverse molar masses. If mass is inferred from particle moments, mass is volume times mixture density.",
+      "equation_latex": "n_s = 1000 m_s \\sum_i \\frac{w_i}{M_i}, \\qquad m_s = k_v\\mu_3\\left(\\sum_i \\frac{w_i}{\\rho_i}\\right)^{-1}",
+      "symbols": "n_s: solid amount [mol]; m_s: solid mass [kg]; w_i: species mass fraction; M_i: molar mass [g/mol]; k_v: particle shape factor; \\mu_3: third particle-size moment; \\rho_i: pure-solid density [kg/m^3].",
+      "assumptions": [
+        "The mass fractions are positive and sum to one, avoiding SolidPhase's zero-fraction epsilon substitution.",
+        "The solid mixture uses the code's ideal, volume-additive density rule.",
+        "The supplied third moment is expressed in units compatible with a volume in m^3."
+      ],
+      "code_under_test": "PharmaPy.Phases.SolidPhase.__init__",
+      "exercises_change": true,
+      "reasoning": "The mass-to-moles relation and the ideal mixture density relation are physically valid, and the constructor computes moles from its finalized mass. However, SolidPhase documents input moments in um**n, while this candidate treats the supplied third moment as m^3 when calculating expected mass. It therefore builds an expected value with inconsistent units and would reject a correct unit-aware implementation. The test's chosen moment value does not resolve that mismatch.",
+      "problems": [
+        "The stated moment units are inconsistent: the class documentation describes moments in um**n, but the equation requires a third moment in m^3 for mass in kg and density in kg/m^3.",
+        "The candidate's SYMBOLS description of \\mu_3 as [m^3/m^3] is not a volume unit and cannot support the mass equation.",
+        "The hard-coded ideal-mixture assumption matches getDensityMix, but it does not fix the moment-unit mismatch."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes (mass/mole conversion); Randolph & Larson, Theory of Particulate Processes (particle moments)."
+    },
+    {
+      "file": "i51_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the model's ideal, volume-additive liquid mixture, mass, moles, volume, and composition are related by the stated mass-fraction and molar-mass conversions; equivalent mass- and mole-specified constructions give the same amounts.",
+      "equation_latex": "n = 1000m\\sum_i\\frac{w_i}{M_i},\\qquad V=m\\sum_i\\frac{w_i}{\\rho_i},\\qquad x_i=\\frac{w_i/M_i}{\\sum_j w_j/M_j},\\qquad \\sum_i x_i=1",
+      "symbols": "n: liquid amount [mol]; m: liquid mass [kg]; V: liquid volume [m^3]; w_i: mass fraction; x_i: mole fraction; M_i: molar mass [g/mol]; \\rho_i: pure-liquid density [kg/m^3].",
+      "assumptions": [
+        "The liquid mixture uses the code's ideal, volume-additive density rule.",
+        "Pure-liquid densities are constant with temperature in this model.",
+        "The database molar masses are in g/mol and masses are in kg."
+      ],
+      "code_under_test": "PharmaPy.Phases.LiquidPhase.__init__; LiquidPhase.__set_amounts; ThermoPhysicalManager.getDensityMix; ThermoPhysicalManager.frac_to_frac",
+      "exercises_change": true,
+      "reasoning": "The expected values are independently calculated from the hard-coded database properties, and the code uses the same ideal volume-additive mixture rule. The mole-fraction conversion and amount conversions are also checked across constructions from mass, moles, and mole fractions. The provided composition is normalized and strictly positive, so it avoids the constructor's permissive fraction-sum edge cases.",
+      "problems": [
+        "The density relation is model-specific: PharmaPy uses volume-additive ideal mixing, which is an explicit and acceptable assumption here.",
+        "The fixed database path and property arrays make the check dependent on that test fixture remaining unchanged."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes (mass and mole fractions; mixture balances)."
+    },
+    {
+      "file": "i51_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For the same state and composition, mass-specific and molar enthalpy are related by the mixture-average molar mass.",
+      "equation_latex": "\\tilde{h}_V=\\hat{h}_V\\frac{\\overline{M}}{1000},\\qquad \\overline{M}=\\sum_i x_iM_i",
+      "symbols": "\\hat{h}_V: vapor enthalpy per mass [J/kg]; \\tilde{h}_V: vapor enthalpy per mole [J/mol]; \\overline{M}: mole-average molar mass [g/mol]; x_i: mole fraction; M_i: molar mass [g/mol].",
+      "assumptions": [
+        "The same composition and reference state are used for both reported bases.",
+        "The stated 320 K and 360 K temperatures are below all species' critical temperatures in the provided fixture."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getEnthalpy; VaporPhase.getHeatVaporization; ThermoPhysicalManager.getEnthalpy",
+      "exercises_change": true,
+      "reasoning": "The basis-conversion law is physically valid, and both temperatures are subcritical for the supplied fixture. But the scalar-temperature path in getHeatVaporization selects component indices using np.where(temp < self.t_crit) where temp has length one, so it selects index 0 rather than all subcritical species. It then returns a one-element latent-heat array, which is incompatible with the five-element composition passed to np.dot in getEnthalpy. Thus this candidate does not reliably evaluate the claimed invariant for its chosen inputs.",
+      "problems": [
+        "For scalar temperatures, getHeatVaporization's index selection does not select every subcritical species; the subsequent dot product against the full composition can fail due to mismatched dimensions.",
+        "The candidate claims 320 K is below all critical temperatures but also checks 360 K; both happen to be below all critical temperatures in this fixture, though that is not stated for both temperatures."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (specific and molar properties)."
+    }
+  ]
+}

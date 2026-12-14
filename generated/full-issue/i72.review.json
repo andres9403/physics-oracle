@@ -1,0 +1,83 @@
+{
+  "issue": 72,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 75246,
+    "cached_input_tokens": 66176,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4157,
+    "reasoning_output_tokens": 2719
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '180,290p' PharmaPy/Distillation.py && sed -n '350,420p' PharmaPy/Distillation.py && sed -n '470,525p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '290,330p' PharmaPy/Distillation.py && rg -n \\\"def molokanov_equation|def __init__|q_feed\\\" PharmaPy/Distillation.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i72_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a binary constant-relative-volatility column under constant molar overflow, the minimum-reflux pinch is the intersection of the feed q-line and equilibrium curve; the rectifying operating line through that pinch and the distillate determines R_min.",
+      "equation_latex": "R_{\\min}=\\frac{x_D-y^*}{y^*-x^*},\\qquad y^*=\\frac{\\alpha x^*}{1+(\\alpha-1)x^*},\\qquad (q-1)y^*=qx^*-z_F",
+      "symbols": "R_min is the minimum reflux ratio; x_D and z_F are the light-key mole fractions in distillate and feed; x* and y* are liquid and vapor light-key mole fractions at the feed pinch; alpha is the constant relative volatility; q is the molar liquid fraction of the feed.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility and ideal vapor-liquid equilibrium.",
+        "Constant molar overflow; the feed q-line/equilibrium intersection is the controlling pinch for the supplied compositions.",
+        "The test's feed qualities and compositions yield a physical pinch in the tested range."
+      ],
+      "code_under_test": "PharmaPy/Distillation.py: DistillationColumn.calc_min_reflux",
+      "exercises_change": true,
+      "reasoning": "The expected minimum reflux is derived independently from the binary equilibrium curve, q-line, and operating-line geometry. The tested inputs are materially balanced, and the range of q values varies the feed condition that the current Underwood calculation omits. The check calls calc_min_reflux directly, the affected method.",
+      "problems": [
+        "The oracle assumes the feed intersection is the controlling pinch; that is appropriate for this stated binary test setup, but should not be generalized to arbitrary multicomponent or non-ideal systems.",
+        "The relative tolerance is justified by the candidate's stated optimizer-error estimate; actual optimizer behavior can depend on the supplied alpha ordering."
+      ],
+      "reference": "McCabe, Smith & Harriott, Unit Operations of Chemical Engineering (McCabe-Thiele method); Seader & Henley, Separation Process Principles (minimum reflux)."
+    },
+    {
+      "file": "i72_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Reflux at or above R_min is physically feasible with respect to the minimum-reflux bound. The exact fallback R_used = 1.5 R_min is a design heuristic, not a physical law.",
+      "equation_latex": "R_{\\mathrm{used}}\\ge R_{\\min}",
+      "symbols": "R_used is the reflux ratio used by the design; R_min is the minimum reflux ratio for the specified feed and product compositions.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility and saturated-liquid feed for the independent R_min calculation.",
+        "The selected material split and feed composition are consistent."
+      ],
+      "code_under_test": "PharmaPy/Distillation.py: DistillationColumn.calculate_heuristics and DistillationColumn.calc_min_reflux",
+      "exercises_change": true,
+      "reasoning": "The fixture would catch the current AttributeError and checks a valid physical lower bound using an independently calculated R_min. But it also requires the exact 1.5 multiplier. Physics only requires reflux at or above R_min; the multiplier is an arbitrary heuristic, so the check would reject a physically correct implementation that chose another feasible fallback. That makes it unsuitable as a physics-oracle invariant.",
+      "problems": [
+        "The exact 1.5*R_min expectation is a code or product heuristic, not a physical law.",
+        "The check's physical feasibility assertion is secondary to its exact heuristic-output assertion."
+      ],
+      "reference": "Seader & Henley, Separation Process Principles (minimum reflux); none confident for the 1.5 multiplier, which is a heuristic."
+    },
+    {
+      "file": "i72_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For constant-relative-volatility distillation under constant molar overflow, the selected Underwood root satisfies the feed equation with right-hand side 1-q, and the minimum reflux follows from the distillate equation.",
+      "equation_latex": "\\sum_i\\frac{\\alpha_i z_i}{\\alpha_i-\\phi}=1-q,\\qquad \\alpha_{HK}<\\phi<\\alpha_{LK},\\qquad R_{\\min}+1=\\sum_i\\frac{\\alpha_i x_{D,i}}{\\alpha_i-\\phi}",
+      "symbols": "alpha_i is species i's relative volatility referred to the heavy key; z_i and x_D,i are its feed and distillate mole fractions; phi is the selected Underwood root; q is the feed's molar liquid fraction; R_min is the minimum reflux ratio.",
+      "assumptions": [
+        "Constant relative volatilities alpha=[4,2,1], referred to the heavy key.",
+        "Constant molar overflow and a sharp split of the light non-key as specified by the fixture.",
+        "The selected root is the unique root between the adjacent heavy-key and light-key volatilities for these inputs.",
+        "q_feed denotes the molar liquid fraction, matching the column constructor and balances."
+      ],
+      "code_under_test": "PharmaPy/Distillation.py: DistillationColumn.calc_min_reflux",
+      "exercises_change": true,
+      "reasoning": "The test computes the root independently with brentq and evaluates the second Underwood equation independently of the implementation. Its feed qualities exercise the omitted q term, and the multicomponent composition exercises the actual species summation in calc_min_reflux.",
+      "problems": [
+        "The sharp split and adjacent-key assumptions are specific to the fixture; the equation itself remains applicable to the stated constant-relative-volatility model.",
+        "The chosen q values and composition should yield a positive, well-defined minimum reflux for the comparison to be meaningful."
+      ],
+      "reference": "Underwood, A.J.V., \u201cFractional Distillation of Multicomponent Mixtures,\u201d Chemical Engineering Progress 44 (1948); Seader & Henley, Separation Process Principles (Underwood method)."
+    }
+  ]
+}

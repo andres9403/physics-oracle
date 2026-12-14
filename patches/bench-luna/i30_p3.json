@@ -1,0 +1,43 @@
+{
+  "issue": 30,
+  "patch": "i30_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "91f829dead",
+  "error": null,
+  "usage": {
+    "input_tokens": 663666,
+    "cached_input_tokens": 586752,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 9155,
+    "reasoning_output_tokens": 4300
+  },
+  "duration_s": 194.2,
+  "files": [
+    "PharmaPy/DynamicExtraction.py",
+    "tests/test_dynamic_extractor_equilibrium_normalization.py"
+  ],
+  "src_files": [
+    "PharmaPy/DynamicExtraction.py"
+  ],
+  "test_files": [
+    "tests/test_dynamic_extractor_equilibrium_normalization.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'cat ~/.codex/skills/cs593-hw3-fix-validate/SKILL.md && cat ~/.codex/skills/cs593-hw3-conventions/SKILL.md && git status --short --branch && rg -n \"equilibrium_alg|DynamicExtraction|x_i|y_i\" PharmaPy/DynamicExtraction.py tests'",
+    "/bin/bash -lc \"sed -n '130,190p' PharmaPy/DynamicExtraction.py && sed -n '365,435p' PharmaPy/DynamicExtraction.py && sed -n '1,240p' tests/test_dynamic_extractor_default_k_fun.py && rg -n \\\"DynamicExtractor|Extraction\\\" tests README* docs\"",
+    "/bin/bash -lc \"sed -n '1,130p' PharmaPy/DynamicExtraction.py && sed -n '500,635p' PharmaPy/DynamicExtraction.py && sed -n '1,180p' PharmaPy/Extractors.py && rg -n \\\"material_balances\\\\(\\\" PharmaPy | head -40 && rg -n \\\"efficiency|eff =|self.eff\\\" PharmaPy/DynamicExtraction.py tests\"",
+    "/bin/bash -lc pwd",
+    "/bin/bash -lc \"sed -n '410,420l' PharmaPy/DynamicExtraction.py && sed -n '125,138l' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_equilibrium_normalization.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_equilibrium_normalization.py tests/test_dynamic_extractor_default_k_fun.py -q'",
+    "/bin/bash -lc 'git diff --check && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_equilibrium_normalization.py tests/test_dynamic_extractor_default_k_fun.py -q'",
+    "/bin/bash -lc \"git diff --check && git diff --stat && git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_equilibrium_normalization.py && sed -n '1,130p' tests/test_dynamic_extractor_equilibrium_normalization.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_equilibrium_normalization.py tests/test_dynamic_extractor_default_k_fun.py -q && git diff --check && git status --short'"
+  ],
+  "summary": "The equilibrium block used unnormalized `y\u1d62 = m\u1d62 x\u1d62`, so unequal distribution coefficients could make the heavy-phase mole fractions sum to something other than one. I added a shared normalization for the runtime equilibrium residual and initial-condition correction.\n\nAdded a regression test covering ideal stages and a non-unit efficiency. The focused tests pass: **5 passed**. `git diff --check` is clean."
+}

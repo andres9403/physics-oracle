@@ -1,0 +1,48 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 322f20c..e466572 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -969,8 +969,8 @@ class SolidPhase(ThermoPhysicalManager):
+             self.moments = self.getMoments()
+             self.num_distrib = len(distrib)
+ 
+-            self.vol = self.moments[3]
+-            self.mass = self.moments[3] * self.getDensity()
++            self.vol = self.moments[3] * self.kv
++            self.mass = self.vol * self.getDensity()
+ 
+         if mass is not None:
+             self.mass = mass
+diff --git a/tests/test_solid_phase_moles.py b/tests/test_solid_phase_moles.py
+index 5112767..59e8cd2 100644
+--- a/tests/test_solid_phase_moles.py
++++ b/tests/test_solid_phase_moles.py
+@@ -9,6 +9,7 @@ stored in g/mol while phase masses are in kg.
+ 
+ import json
+ 
++import numpy as np
+ import pytest
+ 
+ from PharmaPy.Phases import SolidPhase
+@@ -69,3 +70,20 @@ def test_solid_phase_moles_from_moment_derived_mass(path_thermo):
+ 
+     expected_moles = expected_mass * 1000 * _INV_MW_AV  # [mol] = 36.0 mol
+     assert phase.moles == pytest.approx(expected_moles)
++
++
++def test_solid_phase_distribution_update_applies_shape_factor(path_thermo):
++    """Updating a CSD must preserve the constructor's kv volume relation."""
++    kv = 0.4
++    x_distrib = np.array([1.0, 2.0, 3.0])  # [um]
++    distrib = np.array([1.0, 2.0, 1.0])  # [#/m**3/um]
++    moments = [0.0, 0.0, 0.0, 1e-12]
++
++    phase = SolidPhase(path_thermo, mass_frac=_MASS_FRAC, moments=moments,
++                       x_distrib=x_distrib, kv=kv)
++    phase.updatePhase(distrib=distrib)
++
++    expected_vol = phase.moments[3] * kv
++    expected_mass = expected_vol * _RHO_SOLID
++    assert phase.vol == pytest.approx(expected_vol)
++    assert phase.mass == pytest.approx(expected_mass)

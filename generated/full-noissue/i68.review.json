@@ -1,0 +1,82 @@
+{
+  "issue": 68,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 79705,
+    "cached_input_tokens": 67456,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3578,
+    "reasoning_output_tokens": 1732
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def material_balances|class (BatchCryst|SemibatchCryst|MSMPR)|def getFractions|def getDensity|def getEnthalpy|moments\" PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py'",
+    "/bin/bash -lc \"sed -n '441,510p' PharmaPy/Crystallizers.py && sed -n '1521,1578p' PharmaPy/Crystallizers.py && sed -n '1836,1900p' PharmaPy/Crystallizers.py && sed -n '2136,2205p' PharmaPy/Crystallizers.py && sed -n '232,320p' PharmaPy/MixedPhases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i68_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For these batch and semibatch setups, liquid species inventory and liquid mass change by inlet flow minus crystallization deposition; deposition is driven by the third-moment growth term.",
+      "equation_latex": "\\frac{d(Vc_j)}{dt}=\\phi_{in}Qc_{in,j}-\\dot m_s\\delta_{j,t},\\qquad \\frac{d(V\\rho_L)}{dt}=\\phi_{in}Q\\rho_{L,in}-\\dot m_s,\\qquad \\dot m_s=3\\rho_s k_vG\\mu_2\\times10^{-18}",
+      "symbols": "V is liquid volume; c_j and c_{in,j} are tank and inlet liquid mass concentrations; Q is inlet volumetric flow; \u03c6_in is the inlet liquid fraction; \u03c1_L and \u03c1_{L,in} are tank and inlet liquid densities; \u03c1_s is crystal density; k_v is the crystal volume shape factor; G is growth rate in \u03bcm/s; \u03bc_2 is the second moment in \u03bcm\u00b2; \u03b4_{j,t} selects the crystallizing target; m\u0307_s is crystal mass deposition rate.",
+      "assumptions": [
+        "Only the target species crystallizes; other species are neither incorporated into crystals nor otherwise consumed.",
+        "The batch and semibatch setups use constant liquid density, zero nucleus radius, no dissolution, and impurity factor one.",
+        "Moments are total moments in \u03bcm\u207f for these cases."
+      ],
+      "code_under_test": "BatchCryst.material_balances and SemibatchCryst.material_balances, using the moments method.",
+      "exercises_change": true,
+      "reasoning": "The balance law and deposition-rate expression match the implementation under the stated assumptions: the batch balance uses transfer to reduce liquid volume and target concentration, while the semibatch balance adds liquid inlet flow. However, the semibatch moments-method branch reads u_inputs['Inlet']['mu_n']; this candidate supplies only 'distrib'. Its semibatch call therefore raises a KeyError before checking the law, so the candidate cannot serve as an executable invariant against the code.",
+      "problems": [
+        "The semibatch input dictionary lacks the required 'mu_n' key, so the residual does not complete.",
+        "The law is specific to the stated assumptions; it does not cover dissolution, nonzero nucleus size, or nonunit impurity factor."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, population and material balances for crystallizers."
+    },
+    {
+      "file": "i68_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "In a perfectly mixed MSMPR with constant slurry volume, the liquid species inventory per slurry volume changes by liquid inlet minus outlet flow and crystallization. With matched inlet and tank solid fractions, liquid fraction decreases by the crystal volume formed.",
+      "equation_latex": "\\phi\\frac{dc_j}{dt}+c_j\\frac{d\\phi}{dt}=\\frac{Q}{V}(\\phi_{in}c_{in,j}-\\phi c_j)-\\dot m_s\\delta_{j,t},\\qquad \\frac{d\\phi}{dt}=\\frac{Q}{V}(\\phi_{in}-\\phi)-\\frac{\\dot m_s}{\\rho_s},\\qquad \\dot m_s=3\\rho_s k_vG\\mu_2\\times10^{-18}",
+      "symbols": "\u03c6 and \u03c6_in are tank and inlet liquid volume fractions; c_j and c_{in,j} are tank and inlet liquid mass concentrations; Q is slurry volumetric flow; V is slurry volume; m\u0307_s is crystal deposition rate per slurry volume; \u03c1_s is crystal density; k_v is crystal volume shape factor; G is growth rate in \u03bcm/s; \u03bc_2 is second moment per slurry volume in \u03bcm\u00b2/m\u00b3; \u03b4_{j,t} selects the crystallizing target.",
+      "assumptions": [
+        "Constant slurry volume, equal inlet and outlet flow, and a perfectly mixed outlet.",
+        "Inlet and tank solid fractions match, so the solid-flow contribution to d\u03c6/dt is zero.",
+        "Only the target species crystallizes; nucleus radius is zero, dissolution is absent, the impurity factor is one, and crystal density is constant."
+      ],
+      "code_under_test": "MSMPR.material_balances and its method_of_moments path.",
+      "exercises_change": true,
+      "reasoning": "The check independently calculates the growth deposition term from its chosen kinetics and moments. The implementation's concentration balance is written per liquid volume fraction, and its third-moment balance determines the solid-volume change. Combining those terms gives the stated slurry-volume inventory equation; matching inlet and tank moments cancels the moment-flow contribution to d\u03c6/dt. The check calls the relevant MSMPR moments path with the required 'mu_n' inlet field.",
+      "problems": [
+        "The relation only holds for the matched inlet and tank solid fractions and other listed assumptions; it is not a general MSMPR relation for arbitrary inlet solids.",
+        "The check exercises the moments method, not the 1D-FVM path."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, MSMPR population and material balances."
+    },
+    {
+      "file": "i68_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal two-phase slurry with additive phase volumes and enthalpies, phase fractions determine mixture density and mass fractions; slurry enthalpy density is the sum of phase enthalpy densities and equals mixture density times mass-specific enthalpy.",
+      "equation_latex": "\\phi_s=k_v\\mu_3,\\qquad \\rho_m=(1-\\phi_s)\\rho_L+\\phi_s\\rho_S,\\qquad w_s=\\frac{\\phi_s\\rho_S}{\\rho_m},\\qquad h_m=(1-w_s)h_L+w_sh_S,\\qquad \\tilde h=\\rho_mh_m",
+      "symbols": "\u03c6_s is the solid volume fraction; k_v is the volume shape factor; \u03bc_3 is the third moment per slurry volume in m\u00b3/m\u00b3; \u03c1_L, \u03c1_S, and \u03c1_m are liquid, solid, and mixture densities; w_s is solid mass fraction; h_L and h_S are phase-specific enthalpies; h_m is slurry mass-specific enthalpy; h\u0303 is slurry enthalpy density.",
+      "assumptions": [
+        "The mixture has two phases with additive volumes and phase enthalpies.",
+        "The Slurry moment is per slurry volume and phase properties are evaluated at the same temperature."
+      ],
+      "code_under_test": "Slurry.getFractions, Slurry.getDensity(total=True), and Slurry.getEnthalpy in PharmaPy.MixedPhases.",
+      "exercises_change": true,
+      "reasoning": "The expected values are calculated directly from the ideal mixture relations and the independent fake phase properties. The checks then compare the Slurry methods against those values for volume fractions, mass fractions, density, and both mass-specific and volumetric enthalpy. These are closed-form relations, so the tight tolerance is appropriate for this setup.",
+      "problems": [
+        "This validates an ideal two-phase mixture with the supplied phase properties; it does not establish behavior for additional phases or nonadditive volume/enthalpy models.",
+        "The candidate assumes Slurry.getFractions(vol_basis=False) can obtain densities from the fake phases, which its setup provides."
+      ],
+      "reference": "None confident"
+    }
+  ]
+}

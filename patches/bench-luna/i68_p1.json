@@ -1,0 +1,61 @@
+{
+  "issue": 68,
+  "patch": "i68_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4e1ea8be5e",
+  "error": null,
+  "usage": {
+    "input_tokens": 2083439,
+    "cached_input_tokens": 1981440,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 17939,
+    "reasoning_output_tokens": 9789
+  },
+  "duration_s": 419.9,
+  "files": [
+    "PharmaPy/Crystallizers.py",
+    "PharmaPy/MixedPhases.py",
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "src_files": [
+    "PharmaPy/Crystallizers.py",
+    "PharmaPy/MixedPhases.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"git status --short --branch && rg -n \\\"def getCp|def energy_balances|temp_ht_in|flow_ht|def unit_model|h_in = self.Inlet\\\" PharmaPy/MixedPhases.py PharmaPy/Crystallizers.py && rg -n \\\"MSMPR|SemibatchCryst|getCp\\\\(\\\" tests\"",
+    "/bin/bash -lc \"sed -n '300,360p' PharmaPy/MixedPhases.py && sed -n '560,610p' PharmaPy/Crystallizers.py && sed -n '1860,1945p' PharmaPy/Crystallizers.py && sed -n '2170,2270p' PharmaPy/Crystallizers.py && sed -n '1540,1620p' PharmaPy/Crystallizers.py && rg --files tests\"",
+    "/bin/bash -lc \"sed -n '1,240p' tests/test_evaporator_adiabatic_energy.py && sed -n '1,220p' tests/test_batch_cryst_concentration_jacobian.py && sed -n '1,190p' tests/test_cryst_kinetics.py && sed -n '1340,1410p' PharmaPy/Crystallizers.py && sed -n '1760,1835p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '585,600p' PharmaPy/Crystallizers.py && sed -n '1880,1945p' PharmaPy/Crystallizers.py && sed -n '2240,2270p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '270,350p' PharmaPy/MixedPhases.py && rg -n \\\"if self.adiabatic\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '510,610p' PharmaPy/Crystallizers.py && sed -n '1,80p' tests/assimulo_helpers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc \"sed -n '310,345p' PharmaPy/MixedPhases.py && sed -n '560,600p' PharmaPy/Crystallizers.py && sed -n '2995,3020p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc \"rg -n '\"'^class (MSMPR|SemibatchCryst|Slurry)'\"' PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py && sed -n '4150,4200p' PharmaPy/Crystallizers.py && sed -n '380,420p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"pwd && wc -l PharmaPy/Crystallizers.py && sed -n '2070,2110p' PharmaPy/Crystallizers.py && sed -n '2220,2265p' PharmaPy/Crystallizers.py && sed -n '200,300p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '1,180p' tests/conftest.py && sed -n '1,80p' .python && sed -n '1,70p' PharmaPy/MixedPhases.py && rg -n \\\"sys.path|PharmaPy\\\" pyproject.toml setup.cfg pytest.ini tests/conftest.py\"",
+    "/bin/bash -lc './.python -c \"import PharmaPy.Crystallizers as c; import PharmaPy.MixedPhases as m; print(c.__file__); print(m.__file__); print(c.MSMPR.energy_balances.__code__.co_firstlineno)\" && git status --short'",
+    "/bin/bash -lc \"./.python -c \\\"from PharmaPy.MixedPhases import Slurry; import numpy as np; s=Slurry.__new__(Slurry); s.Liquid_1=type('L',(),{'getCp':lambda self,temp,basis:2.}) (); s.Solid_1=type('S',(),{'getCp':lambda self,temp,basis:3.}) (); p=np.array([.8,.2]); d=np.array([1000.,1500.]); print(s.getCp(300,p,d,times_vliq=True),p,d)\\\"\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc \"./.python -c \\\"import os; print(os.environ.get('PWD')); print(os.getcwd())\\\"\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc \"./.python -c \\\"import PharmaPy; import pytest; raise SystemExit(pytest.main(['tests/test_crystallizer_energy_balances.py', '-q']))\\\"\"",
+    "/bin/bash -lc \"./.python -c \\\"import PharmaPy; import pytest; raise SystemExit(pytest.main(['tests/test_crystallizer_energy_balances.py', '-q']))\\\"\"",
+    "/bin/bash -lc \"./.python -c \\\"import PharmaPy; import pytest; raise SystemExit(pytest.main(['tests/test_crystallizer_energy_balances.py', '-q']))\\\"\"",
+    "/bin/bash -lc \"sed -n '60,82p' tests/test_crystallizer_energy_balances.py\"",
+    "/bin/bash -lc \"./.python -c \\\"import PharmaPy; import pytest; raise SystemExit(pytest.main(['tests/test_crystallizer_energy_balances.py', '-q']))\\\"\"",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py tests/test_crystallizer_energy_balances.py && git status --short --branch'",
+    "/bin/bash -lc 'file PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py && git diff --numstat -- PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py && git diff --ignore-space-at-eol --stat'",
+    "/bin/bash -lc \"git show HEAD:PharmaPy/Crystallizers.py | file - && git show HEAD:PharmaPy/MixedPhases.py | file - && git diff -- PharmaPy/Crystallizers.py | sed -n '1,180p'\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git diff --stat && git diff -- tests/test_crystallizer_energy_balances.py && git status --short --branch'",
+    "/bin/bash -lc \"./.python -c \\\"import PharmaPy; import pytest; raise SystemExit(pytest.main(['tests/test_crystallizer_energy_balances.py', '-q']))\\\" && git -c core.whitespace=cr-at-eol diff --check\""
+  ],
+  "summary": "Fixed the four reported defects: adiabatic MSMPR now returns only its temperature derivative, semibatch reads jacket inputs and properties from `Utility`, liquid-feed enthalpy is converted to a volumetric basis, and `Slurry.getCp` no longer mutates caller-provided phase fractions.\n\nAdded four regression tests in [test_crystallizer_energy_balances.py](/tmp/patch-i68_p1-pw97exn2/PharmaPy/tests/test_crystallizer_energy_balances.py). All pass. I preloaded the local package for pytest because the repository\u2019s test setup resolves imports to a backing checkout. `git diff --check` also passes with CRLF handling enabled."
+}

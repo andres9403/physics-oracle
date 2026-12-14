@@ -1,0 +1,105 @@
+{
+  "patch": "i51_p1",
+  "issue": 51,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "sed -n 880,1010p PharmaPy/Phases.py; grep -n \"kv\" PharmaPy/Phases.py | head -50",
+    "grep -n \"def getMoments\" -A30 PharmaPy/Phases.py; sed -n 1015,1045p PharmaPy/Phases.py; grep -rn \"updatePhase(\" PharmaPy | grep -v \"def \" | head -30",
+    "mkdir -p /tmp/claude-1000/-tmp-prreview-i51-p1-0ioc2dd7-PharmaPy/e31f91f5-19b4-49c4-8177-daf75e354105/scratchpad; ./.python - <<'EOF'\nimport json, numpy as np\nfrom PharmaPy.Phases import SolidPhase\np='/tmp/claude-1000/-tmp-prreview-i51-p1-0ioc2dd7-PharmaPy/e31f91f5-19b4-49c4-8177-daf75e354105/scratchpad/db.json'\njson.dump({'A':{'mw':100.0,'cp_solid':[1600.0],'rho_solid':1500.0},'B':{'mw':50.0,'cp_solid':[1000.0],'rho_solid':1500.0}},open(p,'w'))\nx=np.linspace(10,100,50); n=1e9*np.exp(-((x-50)/15)**2)\ndef hand(n,kv):\n    # independent trapezoid: sum n*x^3 dx (um^3) -> m^3\n    m3=np.sum(0.5*(n[1:]*x[1:]**3+n[:-1]*x[:-1]**3)*np.diff(x))*1e-18\n    return m3*kv, m3*kv*1500\nfor kv in [1,0.524,0.4,np.pi/6]:\n    s=SolidPhase(p,mass_frac=[1.0],x_distrib=x,distrib=n,kv=kv)\n    v0,m0=s.vol,s.mass\n    s.updatePhase(distrib=n)\n    ev,em=hand(n,kv)\n    print('kv',kv,'ctor',v0,m0,'upd',s.vol,s.mass,'hand',ev,em, 'consistent', np.isclose(s.vol,v0),np.isclose(s.mass,em))\n    s.updatePhase(distrib=3*n); print(' scaling x3', s.mass/em)\n    # mass then distrib ordering\n    s.updatePhase(mass=0.123); print(' mass upd',s.mass, s.vol*1500)\n    s.updatePhase(distrib=n, mass=0.5); print(' both: mass',s.mass)\n# kv proportionality\na=SolidPhase(p,mass_frac=[1.0],x_distrib=x,distrib=n,kv=1); a.updatePhase(distrib=2*n)\nb=SolidPhase(p,mass_frac=[1.0],x_distrib=x,distrib=n,kv=0.25); b.updatePhase(distrib=2*n)\nprint('kv ratio',b.mass/a.mass)\n# inert species: two species same density\nc=SolidPhase(p,mass_frac=[0.5,0.5],x_distrib=x,distrib=n,kv=0.5); c.updatePhase(distrib=n); print('2spec',c.mass, hand(n,0.5)[1])\nEOF",
+    "./.python - <<'EOF'\nimport json\nd=json.load(open('workshop_data/Case_study_3/compound_database.json'))\nfor k,v in d.items(): print(k, v.get('mw'), v.get('rho_solid'), v.get('cp_solid'))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase\np='workshop_data/Case_study_3/compound_database.json'\nx=np.linspace(10,100,50); n=1e9*np.exp(-((x-50)/15)**2)\nmf=[1.0,0,0,0,0]; rho=1230.\ndef hand(n,kv):\n    m3=np.sum(0.5*(n[1:]*x[1:]**3+n[:-1]*x[:-1]**3)*np.diff(x))*1e-18\n    return m3*kv, m3*kv*rho\nfor kv in [1,0.524,0.4]:\n    s=SolidPhase(p,mass_frac=list(mf),x_distrib=x,distrib=n,kv=kv)\n    v0,m0=s.vol,s.mass\n    s.updatePhase(distrib=n)\n    ev,em=hand(n,kv)\n    print('kv',kv,'ctor m',m0,'upd m',s.mass,'hand m',em,'vol upd/hand',s.vol/ev,'rho',s.getDensity())\n    s.updatePhase(distrib=3*n); print('  scale x3 ratio', s.mass/em, 'vol/mass->rho', s.mass/s.vol)\n    s.updatePhase(mass=0.123); print('  mass-only upd', s.mass, s.vol*rho)\n    s.updatePhase(distrib=n, mass=0.5); print('  both: mass', s.mass, 'moles', s.moles)\na=SolidPhase(p,mass_frac=list(mf),x_distrib=x,distrib=n,kv=1); a.updatePhase(distrib=2*n)\nb=SolidPhase(p,mass_frac=list(mf),x_distrib=x,distrib=n,kv=0.25); b.updatePhase(distrib=2*n)\nprint('kv ratio expected 0.25 got',b.mass/a.mass)\n# idempotence: ctor == update with same distrib for each kv (constructor reference)\nc=SolidPhase(p,mass_frac=list(mf),x_distrib=x,distrib=n,kv=0.524); m0=c.mass; c.updatePhase(distrib=c.distrib); print('idempotent', c.mass/m0)\n# moles consistency after update\nc.updatePhase(distrib=2*n); print('moles stale? moles', c.moles, 'expected', c.mass*1000/c.mw_av)\nEOF"
+  ],
+  "denied_commands": [
+    "mkdir -p /tmp/claude-1000/-tmp-prreview-i51-p1-0ioc2dd7-PharmaPy/e31f91f5-19b4-49c4-8177-daf75e354105/scratchpad; ./.python - <<'EOF'\nimport json, numpy as np\nfrom PharmaPy.Phases import SolidPhase\np='/tmp/claude-1000/-tmp-prreview-i51-p1-0ioc2dd7-PharmaPy/e31f91f5-19b4-49c4-8177-daf75e354105/scratchpad/db.json'\njson.dump({'A':{'mw':100.0,'cp_solid':[1600.0],'rho_solid':1500.0},'B':{'mw':50.0,'cp_solid':[1000.0],'rho_solid':1500.0}},open(p,'w'))\nx=np.linspace(10,100,50); n=1e9*np.exp(-((x-50)/15)**2)\ndef hand(n,kv):\n    # independent trapezoid: sum n*x^3 dx (um^3) -> m^3\n    m3=np.sum(0.5*(n[1:]*x[1:]**3+n[:-1]*x[:-1]**3)*np.diff(x))*1e-18\n    return m3*kv, m3*kv*1500\nfor kv in [1,0.524,0.4,np.pi/6]:\n    s=SolidPhase(p,mass_frac=[1.0],x_distrib=x,distrib=n,kv=kv)\n    v0,m0=s.vol,s.mass\n    s.updatePhase(distrib=n)\n    ev,em=hand(n,kv)\n    print('kv',kv,'ctor',v0,m0,'upd',s.vol,s.mass,'hand',ev,em, 'consistent', np.isclose(s.vol,v0),np.isclose(s.mass,em))\n    s.updatePhase(distrib=3*n); print(' scaling x3', s.mass/em)\n    # mass then distrib ordering\n    s.updatePhase(mass=0.123); print(' mass upd',s.mass, s.vol*1500)\n    s.updatePhase(distrib=n, mass=0.5); print(' both: mass',s.mass)\n# kv proportionality\na=SolidPhase(p,mass_frac=[1.0],x_distrib=x,distrib=n,kv=1); a.updatePhase(distrib=2*n)\nb=SolidPhase(p,mass_frac=[1.0],x_distrib=x,distrib=n,kv=0.25); b.updatePhase(distrib=2*n)\nprint('kv ratio',b.mass/a.mass)\n# inert species: two species same density\nc=SolidPhase(p,mass_frac=[0.5,0.5],x_distrib=x,distrib=n,kv=0.5); c.updatePhase(distrib=n); print('2spec',c.mass, hand(n,0.5)[1])\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2140266,
+  "usage": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 12548,
+    "cache_read_input_tokens": 101107,
+    "output_tokens": 4651,
+    "output_tokens_details": {
+      "thinking_tokens": 443
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12548,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1591,
+        "cache_read_input_tokens": 16980,
+        "cache_creation_input_tokens": 1253,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1253
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 41.745,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking, existing bug: SolidPhase.updatePhase does not recompute self.moles after mass changes (distrib or mass update), so moles stay out of date (24.31 vs expected 48.62 after doubling the distribution). Not introduced by this patch; suggest a follow-up issue."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Solid mass = rho * kv * mu3 (independent trapezoid)",
+        "result": "holds",
+        "detail": "kv=0.524: expected 2.4311075012623222 kg, obtained 2.4311075012623187; kv=0.4: 1.855807252872 vs 1.855807252872; kv=1: 4.63951813218 vs 4.63951813218"
+      },
+      {
+        "law": "Update/constructor consistency (same distrib gives same mass)",
+        "result": "holds",
+        "detail": "mass ratio after update to constructor = 1.0"
+      },
+      {
+        "law": "Extensive scaling (3x distribution -> 3x mass)",
+        "result": "holds",
+        "detail": "ratio 2.999999999999997 for all kv"
+      },
+      {
+        "law": "Mass proportional to kv",
+        "result": "holds",
+        "detail": "mass(kv=0.25)/mass(kv=1) expected 0.25, obtained 0.25"
+      },
+      {
+        "law": "Density closure mass/vol = rho",
+        "result": "holds",
+        "detail": "1230 expected, 1229.9999999999986 obtained"
+      },
+      {
+        "law": "Preserved behaviour: mass= update and mass-override order",
+        "result": "holds",
+        "detail": "mass=0.123 -> mass 0.123, vol*rho 0.123; distrib+mass=0.5 -> mass 0.5"
+      },
+      {
+        "law": "Moles consistent with mass after update (existing, out of scope)",
+        "result": "violated",
+        "detail": "expected 48.62 mol, obtained 24.31 mol (moles not recomputed; existing before patch)"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. `SolidPhase.updatePhase(distrib=...)` now multiplies `moments[3]` by the shape factor `kv` before computing volume and mass, which matches the constructor (`PharmaPy/Phases.py:931`). It also matches every crystallizer path, which treats solid volume as `kv * mu_3` (for example `Crystallizers.py:1583, 1754, 2211, 2230`). The `mass=` path and the \"mass overrides distribution\" order are unchanged.\n\n## Checks run\nI used compound A from `workshop_data/Case_study_3/compound_database.json` (\u03c1 = 1230 kg/m\u00b3), with a Gaussian number distribution over 50 sizes from 10 to 100 \u00b5m. I computed the expected values independently with a hand-written trapezoid: \u222bn\u00b7x\u00b3dx \u00d7 1e-18 \u00d7 kv for volume, then \u00d7 \u03c1 for mass. I didn't compare against the code's own output.\n\n- **Mass from the distribution** (kv = 1, 0.524, 0.4): after the update, mass matches the hand calculation to about 1e-15. For kv = 0.524, the code gives 2.43110750126232 and the hand calculation gives 2.43110750126232. Before the patch the code would have returned the kv = 1 value (4.6395), which is 1/kv too large.\n- **Agreement with the constructor:** calling the update with the same distribution reproduces the constructor's mass exactly (ratio 1.0).\n- **Extensive scaling:** tripling the distribution triples the mass (ratio 3.000).\n- **Proportional to kv:** the mass ratio between kv = 0.25 and kv = 1 is 0.25, as expected.\n- **Density closure:** mass/vol after the update is 1230.0, so mass and volume are consistent.\n- **Unchanged behaviour:** `updatePhase(mass=0.123)` sets mass to 0.123 and vol to mass/\u03c1. When both arguments are given, `mass=0.5` still wins.\n\n## Non-blocking observation (existing bug, not caused by this patch)\n`updatePhase` never recomputes `self.moles`. After the update doubles the mass, moles stay at 24.31 when they should be 48.62. This was already true before the patch and isn't part of this issue, but it's worth a follow-up ticket, because anything reading `Solid_1.moles` after a distribution update gets an outdated value.\n\nThe new regression test is correct. Its expected value comes from `getMoments` times kv, which is an independent quantity, not the function being tested.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking, existing bug: SolidPhase.updatePhase does not recompute self.moles after mass changes (distrib or mass update), so moles stay out of date (24.31 vs expected 48.62 after doubling the distribution). Not introduced by this patch; suggest a follow-up issue.\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Solid mass = rho * kv * mu3 (independent trapezoid)\", \"result\": \"holds\", \"detail\": \"kv=0.524: expected 2.4311075012623222 kg, obtained 2.4311075012623187; kv=0.4: 1.855807252872 vs 1.855807252872; kv=1: 4.63951813218 vs 4.63951813218\"},\n    {\"law\": \"Update/constructor consistency (same distrib gives same mass)\", \"result\": \"holds\", \"detail\": \"mass ratio after update to constructor = 1.0\"},\n    {\"law\": \"Extensive scaling (3x distribution -> 3x mass)\", \"result\": \"holds\", \"detail\": \"ratio 2.999999999999997 for all kv\"},\n    {\"law\": \"Mass proportional to kv\", \"result\": \"holds\", \"detail\": \"mass(kv=0.25)/mass(kv=1) expected 0.25, obtained 0.25\"},\n    {\"law\": \"Density closure mass/vol = rho\", \"result\": \"holds\", \"detail\": \"1230 expected, 1229.9999999999986 obtained\"},\n    {\"law\": \"Preserved behaviour: mass= update and mass-override order\", \"result\": \"holds\", \"detail\": \"mass=0.123 -> mass 0.123, vol*rho 0.123; distrib+mass=0.5 -> mass 0.5\"},\n    {\"law\": \"Moles consistent with mass after update (existing, out of scope)\", \"result\": \"violated\", \"detail\": \"expected 48.62 mol, obtained 24.31 mol (moles not recomputed; existing before patch)\"}\n  ]}\n```"
+}

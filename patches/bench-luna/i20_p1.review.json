@@ -1,0 +1,57 @@
+{
+  "patch": "i20_p1",
+  "issue": 20,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2822714,
+  "usage": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 20393,
+    "cache_read_input_tokens": 130975,
+    "output_tokens": 4620,
+    "output_tokens_details": {
+      "thinking_tokens": 1698
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 20393,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1933,
+        "cache_read_input_tokens": 22890,
+        "cache_creation_input_tokens": 1789,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1789
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 44.104,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Regression test only asserts dsat_dt; the parallel unit fixes in dxliq_dt, gas-phase transfer_gas, sensible heat and latent-heat terms are untested, and the single-node setup would not catch broadcasting errors across nodes",
+      "Drying rates (and thus drying times) change by a factor of MW/1000 (~10-50x slower); this is correct physics, but anything tuned against the old behaviour (e.g. k_y, eta_fun) needs recalibrating and should be noted in release notes",
+      "Pre-existing oddities left untouched and worth separate issues: '* 2' factor on the latent-heat term, extra '/(1 - satur)' in transfer_gas even though epsilon_gas already includes (1-S), and d(rho_liq)/dt neglected in the liquid balance"
+    ],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. It fixes the cause of the issue, it fixes the same molar-versus-mass error everywhere it appeared in the model, and the units now check out. My one reservation is that the new test only covers the saturation equation.\n\n**Units check**\n- **Drying rate:** `k_y = 1e-3` is documented as mol/s/m\u00b2 (`Drying_Model.py:72`), and the interfacial area per volume (`a_V`) is m\u00b2/m\u00b3. So `get_drying_rate` returns mol/s/m\u00b3, as the issue says.\n- **Molecular weights:** these are in g/mol throughout the thermo code (e.g. `ThermoModule.py:161`, `cpMole / self.mw * 1000 # J/kg/K`). So `dry_rate * mw / 1000` correctly gives kg/s/m\u00b3.\n- **Liquid density:** `self.rho_liq` is built from the pure-component mass densities (`ThermoModule.py:286-290`, where `rhoMass` is divided by `mw` to get kmol/m\u00b3), so it is in kg/m\u00b3.\n- **Saturation equation:** the new form is (kg/s/m\u00b3) / (kg/m\u00b3) / porosity = 1/s. That is correct.\n\n**Other terms the patch changes (all the same root cause, all now consistent)**\n- **Liquid mass fractions (`dxliq_dt`):** this comes from a species balance on liquid mass per pore volume, \u03b5\u00b7\u03c1\u00b7S\u00b7x\u1d62. The patch gives dx\u1d62/dt = \u22121/S\u00b7(\u1e41\u1d62/(\u03b5\u03c1) + x\u1d62\u00b7dS/dt), which is consistent once the rate is a mass rate.\n- **Gas mass fractions (`transfer_gas`):** `y_gas` is a mass fraction and `dens_gas` is kg/m\u00b3, so the source term has to be a mass rate. The old code had a molar rate here, which was also wrong.\n- **Sensible heat:** heat capacity (J/kg/K) \u00d7 temperature difference (K) \u00d7 mass rate (kg/s/m\u00b3) gives W/m\u00b3. This is correct.\n- **Latent heat:** `getHeatVaporization(..., basis='mass')` returns J/kg (`Phases.py:651-653`). The old code multiplied it by a molar rate, which was another inconsistency of the same kind; the patch fixes it.\n- **Indexing:** the supercritical (carrier gas) components still get a zero rate. The energy-balance array lines up with the volatiles, and the latent-heat array lines up with the components below their critical temperature, exactly as before.\n\n**Behaviour change to expect**\nDrying rates are now smaller by a factor of MW/1000 (about 0.02\u20130.1 for typical solvents), so drying runs will be roughly 10\u201350\u00d7 slower. That is the correct result of the fix, but anything tuned against the old behaviour (for example `k_y` or the `eta` limiting function) will need recalibrating. This should go in the release notes.\n\n**Existing oddities the patch leaves alone (fine to keep out of scope)**\n- The `* 2` factor on the latent-heat term.\n- The extra `/(1 - satur)` in `transfer_gas`: `epsilon_gas` already includes the (1 \u2212 S) factor.\n- `d(rho_liq)/dt` is ignored in the liquid balance.\n\nThese should get their own issues.\n\n**Test**\nThe test does a real dimensional check: with g/mol weights and the /1000 conversion, a version without the molecular weight would differ by about 10\u00b3. It builds the object with `__new__` and sets only the attributes `material_balance` needs, and from reading the code that looks sufficient (`dz`, `upwind_fvm` with `u_gas = 0`, and so on). I couldn't run it. Its gaps:\n- It asserts only `dsat_dt`.\n- It doesn't check `dxliq_dt`, the gas transfer term, or the energy-balance changes.\n- With only one node, it wouldn't catch a broadcasting mistake across several nodes.\n\nThese are worth adding, but they shouldn't block the merge.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Regression test only asserts dsat_dt; the parallel unit fixes in dxliq_dt, gas-phase transfer_gas, sensible heat and latent-heat terms are untested, and the single-node setup would not catch broadcasting errors across nodes\", \"Drying rates (and thus drying times) change by a factor of MW/1000 (~10-50x slower); this is correct physics, but anything tuned against the old behaviour (e.g. k_y, eta_fun) needs recalibrating and should be noted in release notes\", \"Pre-existing oddities left untouched and worth separate issues: '* 2' factor on the latent-heat term, extra '/(1 - satur)' in transfer_gas even though epsilon_gas already includes (1-S), and d(rho_liq)/dt neglected in the liquid balance\"],\n  \"physics_concern\": false}\n```"
+}

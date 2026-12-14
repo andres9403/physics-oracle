@@ -1,0 +1,59 @@
+{
+  "patch": "i47_p1",
+  "issue": 47,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.4579569,
+  "usage": {
+    "input_tokens": 18,
+    "cache_creation_input_tokens": 36127,
+    "cache_read_input_tokens": 227699,
+    "output_tokens": 6109,
+    "output_tokens_details": {
+      "thinking_tokens": 2527
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 36127,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2217,
+        "cache_read_input_tokens": 38484,
+        "cache_creation_input_tokens": 1929,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1929
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 56.409,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "On basis='mass_frac' the Batch analytical jac_states/jac_params differentiate the kinetics input c/rho_l as 1/rho_l on the target column only, but rho_l = Liquid_1.getDensity() is computed from the phase mass_frac that updatePhase(mass_conc=states) resets on every RHS call; the c/rho_l**2 * d(rho_l)/dc_j terms (all species columns) are missing, a first-order error of roughly the solute mass fraction",
+      "The new Jacobian test monkeypatches Liquid_1.getDensity to a constant before the central differences, so the finite-difference reference is not independent and cannot detect the missing density-derivative terms; it also forces the growth branch (coeff_solub=1e-6), leaving the dissolution branch of the mass_frac Jacobian untested",
+      "The solver guard (Crystallizers.py:1092-1098) still rejects analytical sensitivities for basis != 'mass_conc' and the jac_states/jac_params docstrings still assume mass-concentration inputs, so the new mass_frac Jacobian code cannot be reached from the solver and its supported status is unclear",
+      "solve_steady_state docstring still documents final_fn as [kg/kg/s] on mass_frac (lines ~2531-2535, comment at ~2935), contradicting the new [kg/m**3/s] contract that the updated tests assert",
+      "Redundant duplicate rho_l evaluation in jac_params"
+    ],
+    "physics_concern": true
+  },
+  "text": "**Recommendation: request changes.** The main fix is correct, but the new `mass_frac` Jacobians leave out a first-order term, and the new test hides the gap by freezing the density before taking finite differences.\n\n**What's right**\n- **The main defect is fixed.** The patch removes the `dcomp_dt *= 1/rho_liq` lines from Batch, Semibatch and MSMPR, as the maintainer decision asks. This matches the existing state chain: `nomenclature` declares the liquid state in kg/m\u00b3, the state is initialised from `Liquid_1.mass_conc`, and `unit_model` hands it back through `updatePhase(mass_conc=...)`.\n- **The kinetics-input conversion is kept.** `method_of_moments` and `fvm_method` still divide by density only when building the kinetics input (`Crystallizers.py:694`, `:809`).\n- **Volume derivatives are unchanged**, still in m\u00b3/s.\n- **The default `mass_conc` path is unchanged.** With `dkin_dconc = 1` and `conc_kin = w_conc`, the Jacobians reduce to the old expressions.\n- **The MSMPR and steady-state test updates are reasonable.** The new expected scales correctly carry kg/m\u00b3/s.\n\n**Problems**\n\n1. **The `mass_frac` Jacobian is missing a term.**\n   - On `basis='mass_frac'`, the kinetics input is `c / rho_l`.\n   - `rho_l = Liquid_1.getDensity()` is computed from `Liquid_1.mass_frac`, which `updatePhase(mass_conc=states)` resets on every RHS call (`Phases.py:279`/`478`, then `:522`). So `rho_l` depends on the composition states.\n   - The real derivative of the kinetics input with respect to the state is `1/rho_l \u2212 c/rho_l\u00b2 \u00b7 \u2202rho_l/\u2202c_j`, with contributions in every species column. The patch uses only `1/rho_l`, on the target column alone.\n   - The size of the error is roughly the solute mass fraction (on the order of `1 \u2212 w`), so it is not round-off.\n   - The docstring's \"phase densities held fixed\" approximation was harmless on the `mass_conc` path. On `mass_frac` it now enters through the kinetics.\n   - This applies to both `jac_states` and `jac_params`.\n\n2. **The new test cannot detect problem 1.**\n   - `test_mass_fraction_kinetics_basis_keeps_concentration_states_and_jacobians` monkeypatches `Liquid_1.getDensity` to a constant before computing the central differences of `unit_model`. That builds the model's own approximation into the reference.\n   - The acceptance criterion asks for a comparison with independent finite differences. As written, the test confirms the patch agrees with itself under frozen density, not with the actual model.\n   - It also lowers `coeff_solub` to 1e-6, which forces the growth branch, so the dissolution branch of the `mass_frac` Jacobian is never exercised.\n\n3. **The analytical `mass_frac` Jacobian can't be reached from the solver.**\n   - The guard at `Crystallizers.py:1092\u20131098` still raises `NotImplementedError` for `jac_type='analytical'` whenever `basis != 'mass_conc'`, and the `jac_states`/`jac_params` docstrings still list \"mass-concentration inputs\" as an assumption.\n   - The patch should either finish the Jacobian (including the density terms), relax the guard and update the docs, or state explicitly that the `mass_frac` analytical path stays unsupported.\n\n4. **Some documentation is now stale.**\n   - `solve_steady_state` still says `final_fn` is \"[kg/m**3/s] or [kg/kg/s], according to the unit's basis\" (`Crystallizers.py:2531\u20132535`), and the inline comment at `:2935` still says \"[composition unit/s]\". The updated tests now require kg/m\u00b3/s on both bases.\n\n5. **Minor:** `jac_params` computes `rho_l` twice (`Crystallizers.py:2061` and `:2067`).\n\nI couldn't run the core or Assimulo test lanes, so I haven't verified that they pass.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"On basis='mass_frac' the Batch analytical jac_states/jac_params differentiate the kinetics input c/rho_l as 1/rho_l on the target column only, but rho_l = Liquid_1.getDensity() is computed from the phase mass_frac that updatePhase(mass_conc=states) resets on every RHS call; the c/rho_l**2 * d(rho_l)/dc_j terms (all species columns) are missing, a first-order error of roughly the solute mass fraction\",\n    \"The new Jacobian test monkeypatches Liquid_1.getDensity to a constant before the central differences, so the finite-difference reference is not independent and cannot detect the missing density-derivative terms; it also forces the growth branch (coeff_solub=1e-6), leaving the dissolution branch of the mass_frac Jacobian untested\",\n    \"The solver guard (Crystallizers.py:1092-1098) still rejects analytical sensitivities for basis != 'mass_conc' and the jac_states/jac_params docstrings still assume mass-concentration inputs, so the new mass_frac Jacobian code cannot be reached from the solver and its supported status is unclear\",\n    \"solve_steady_state docstring still documents final_fn as [kg/kg/s] on mass_frac (lines ~2531-2535, comment at ~2935), contradicting the new [kg/m**3/s] contract that the updated tests assert\",\n    \"Redundant duplicate rho_l evaluation in jac_params\"\n  ],\n  \"physics_concern\": true}\n```"
+}

@@ -1,0 +1,87 @@
+{
+  "issue": 50,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 211003,
+    "cached_input_tokens": 135808,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4920,
+    "reasoning_output_tokens": 2986
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (LiquidPhase|VaporPhase|SolidPhase)|def getEnthalpy|moments|vol_perc|mole_conc|mass_frac|rho_liq|delta_hvap\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '84,290p' PharmaPy/Phases.py && sed -n '620,755p' PharmaPy/Phases.py && sed -n '810,1070p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def frac_to_conc|def frac_to_frac|def getDensityMix|def getEnthalpy\\\\(\\\" PharmaPy/Phases.py PharmaPy/ThermoPhysicalProperties.py PharmaPy\"",
+    "/bin/bash -lc \"sed -n '180,240p' PharmaPy/ThermoModule.py && sed -n '285,430p' PharmaPy/ThermoModule.py && sed -n '1070,1085p' PharmaPy/Phases.py && sed -n '1,35p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,60p' tests/Flowsheet/data/compound_database.json && sed -n '240,285p' PharmaPy/ThermoModule.py && sed -n '1210,1220p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i50_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal additive-volume liquid mixture, each species' mole inventory follows from its mass, while total volume follows from the mass-weighted specific volumes. Mole fractions follow from the species mole amounts.",
+      "equation_latex": "n_i=\\frac{1000Mw_i}{MW_i},\\quad V=M\\sum_i\\frac{w_i}{\\rho_i},\\quad c_iV(1000)=n_i,\\quad x_i=\\frac{w_i/MW_i}{\\sum_j w_j/MW_j}",
+      "symbols": "M is liquid mass in kg; w_i is species mass fraction; MW_i is molar mass in g/mol; rho_i is pure-liquid density in kg/m^3; n_i and n are species and total moles; V is volume in m^3; c_i is molar concentration in mol/L; x_i is mole fraction.",
+      "assumptions": [
+        "Mass fractions sum to one, as they do for the supplied test composition.",
+        "Liquid density is the code's ideal additive-volume mixture rule with constant pure-component densities.",
+        "The test database has five species in the order expected by the fixed five-entry composition vector."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: LiquidPhase.__init__, __calcComposition, and __set_amounts; these derive composition concentrations and mass, volume, and mole amounts.",
+      "exercises_change": true,
+      "reasoning": "The expected species moles, total moles, volume, and mole fractions are independently calculated from the supplied composition and database properties. The concentration-to-moles check uses the stated mol/L-to-m^3 factor. The same closure is checked when initializing from mass, volume, and moles.",
+      "problems": [
+        "The fixed five-component composition and database ordering make the candidate dependent on this exact test database.",
+        "It assumes normalized mass fractions and constant densities; both assumptions match this case and the liquid model."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, material balances and mass/mole basis conversions."
+    },
+    {
+      "file": "i50_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The code's vapor enthalpy model uses liquid sensible enthalpy referenced to T_ref plus latent heat, and computes ideal-mixture enthalpy as a composition-weighted sum. Mass and molar specific enthalpy are related by the mixture-average molar mass.",
+      "equation_latex": "h^{mol}=h^{mass}\\frac{\\overline{MW}}{1000},\\quad h_A^{mol}(T_{b,A})=\\int_{T_{ref}}^{T_{b,A}}c_{p,A}^{L}(T)\\,dT+\\Delta H_A^{vap}(T_{b,A}),\\quad h_{mix}^{mol}(T)=\\sum_i x_i h_i^{mol}(T)",
+      "symbols": "h^mol is molar enthalpy in J/mol; h^mass is mass-specific enthalpy in J/kg; MW-bar is average molar mass in g/mol; T_ref is reference temperature; T_b,A is species A's latent-heat reference temperature; cp,A^L is liquid molar heat capacity; Delta H_A^vap is latent heat; x_i is vapor mole fraction.",
+      "assumptions": [
+        "The model uses liquid sensible heat as the enthalpy reference and adds the Watson latent heat term.",
+        "At T_b,A equal to tref_hvap, the Watson factor is one.",
+        "The model assumes ideal-mixture enthalpy additivity, with no heat of mixing.",
+        "The supplied species are subcritical at the tested temperatures."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getHeatVaporization and VaporPhase.getEnthalpy.",
+      "exercises_change": true,
+      "reasoning": "The pure-species expected value is independently integrated from the database heat-capacity polynomial and combined with the database latent heat. The mass/mole basis relation is a unit conversion using the mixture-average molar mass. The pure-versus-mixture comparison is a valid metamorphic check of the code's ideal-mixture assumption.",
+      "problems": [
+        "The test relies on species A being the first database entry when it constructs xA; that is true in the inspected database.",
+        "The ideal-mixture relation is a model assumption implemented by PharmaPy, not a universal property of real vapor mixtures."
+      ],
+      "reference": "Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids, sections on ideal-gas mixture properties and the Watson correlation."
+    },
+    {
+      "file": "i50_c3.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For particles with volume k_v L^3 and solid density rho_s, total solid mass equals rho_s k_v times the third moment of the number density distribution. The discrete check depends on the code's rectangle allocation and trapezoidal integration conventions coinciding for this selected grid and endpoint values.",
+      "equation_latex": "M_s=\\rho_s k_v\\mu_3,\\quad \\mu_3=\\int n(L)L^3\\,dL",
+      "symbols": "M_s is specified solid mass in kg; rho_s is solid density in kg/m^3; k_v is the particle volume shape factor; mu_3 is the third moment; n(L) is number density over particle size L.",
+      "assumptions": [
+        "Particle volume is k_v L^3.",
+        "The tested grid is uniform and the volume distribution is zero at its endpoints, making the code's trapezoidal moment integral agree with its binwise volume allocation in this case.",
+        "The composition is effectively pure species A because zero mass fractions are replaced by machine epsilon."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, getDistribution, convert_distribution, and getMoments.",
+      "exercises_change": true,
+      "reasoning": "The mass balance is physically valid and the specified mass is an independent expected value. However, the tight tolerance relies on a particular discrete quadrature/allocation agreement engineered by this grid and endpoint choice. A correct implementation using another discretization convention could have legitimate discretization error and fail this check.",
+      "problems": [
+        "Tolerance 1e-6 is tight relative to changes in the quadrature or bin interpretation; the endpoint and uniform-grid setup only makes the current conventions coincide.",
+        "The test depends on zero composition entries being replaced by machine epsilon, though its density expectation reproduces that behavior."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, sections on particle-size distributions and distribution moments."
+    }
+  ]
+}

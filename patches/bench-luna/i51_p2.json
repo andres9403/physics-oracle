@@ -1,0 +1,43 @@
+{
+  "issue": 51,
+  "patch": "i51_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "0d5142d9a1",
+  "error": null,
+  "usage": {
+    "input_tokens": 309315,
+    "cached_input_tokens": 289792,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3181,
+    "reasoning_output_tokens": 1177
+  },
+  "duration_s": 98.5,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_solid_phase_moles.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_solid_phase_moles.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"class SolidPhase|def updatePhase|self\\\\.vol = self\\\\.moments\\\\[3\\\\]|kv\\\" PharmaPy/Phases.py tests\"",
+    "/bin/bash -lc \"sed -n '1,130p' tests/test_solid_phase_moles.py && sed -n '1,130p' tests/test_mixedphases_shape_factor.py\"",
+    "/bin/bash -lc \"sed -n '860,1010p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"updatePhase\\\\(.*distrib|updatePhase\\\\(\\\" tests/test*solid* tests/test*phase* 2>/dev/null\"",
+    "/bin/bash -lc \"sed -n '1010,1090p' PharmaPy/Phases.py && rg -n \\\"getMoments\\\\(\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_phase_moles.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_phase_moles.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_solid_phase_moles.py && git status --short'",
+    "/bin/bash -lc \"git diff -- PharmaPy/Phases.py | cat -v && python -c \\\"from pathlib import Path; p=Path('PharmaPy/Phases.py'); b=p.read_bytes(); print('CRLF',b.count(b'\\\\\\\\r\\\\\\\\n'),'LF',b.count(b'\\\\\\\\n'))\\\"\"",
+    "/bin/bash -lc \"git show HEAD:PharmaPy/Phases.py | python -c \\\"import sys; b=sys.stdin.buffer.read(); print('HEAD CRLF',b.count(b'\\\\\\\\r\\\\\\\\n'),'LF',b.count(b'\\\\\\\\n'))\\\" && git config --get core.autocrlf\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git diff -- tests/test_solid_phase_moles.py && git status --short'"
+  ],
+  "summary": "`SolidPhase.updatePhase(distrib=...)` omitted `kv` when recalculating volume and mass. It now applies `self.kv` to volume and derives mass from that volume. I added a regression test for a non-unit shape factor.\n\nVerified: `./.python -m pytest tests/test_solid_phase_moles.py -q` \u2014 3 passed."
+}

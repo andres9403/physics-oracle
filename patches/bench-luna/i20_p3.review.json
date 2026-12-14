@@ -1,0 +1,57 @@
+{
+  "patch": "i20_p3",
+  "issue": 20,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1343112,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 10220,
+    "cache_read_input_tokens": 25439,
+    "output_tokens": 2354,
+    "output_tokens_details": {
+      "thinking_tokens": 593
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10220,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1647,
+        "cache_read_input_tokens": 13646,
+        "cache_creation_input_tokens": 860,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 860
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 24.471,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "dxliq_dt (lines 307-309) still divides the molar dry_rate by the mass density rho_liq, while dsat_dt now uses the mass rate; the composition and saturation equations disagree, so sum(dx_liq/dt) != 0 and the liquid mass fractions drift from summing to 1. The patch turns a units error into a conservation error.",
+      "The underlying molar-vs-mass basis error is fixed only in dsat_dt: the gas transfer term dry_rate/eps_gas/dens_gas (line 334) feeding mass-fraction y_gas, and the energy terms multiplying the molar dry_rate by mass-basis latent heat (line 402) and mass-basis cp (line 373), are still inconsistent. dry_rate should be converted to kg/s/m^3 once and used everywhere.",
+      "The test only re-checks the new dsat_dt formula; it doesn't check closure (sum dx_liq/dt = 0) or liquid/gas mass consistency, and it never exercises a non-volatile index."
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch corrects the units of `dS/dt`, but it does so in only one place, and the saturation and composition equations now disagree with each other. Mass fractions in the liquid will drift away from summing to 1.\n\n**What I checked**\n- `k_y = 1e-3 # mol/s/m**2` (`Drying_Model.py:72`) and `a_V` is in m\u00b2/m\u00b3 (line 531), so `get_drying_rate` returns a molar volumetric rate in mol/(s\u00b7m\u00b3).\n- `self.rho_liq` (line 250) is a mass density in kg/m\u00b3, built from mass fractions `x_liq`.\n- `Liquid_1.mw` is in g/mol, so dividing by 1000 is correct. The new `dsat_dt` is dimensionally right: kg/(s\u00b7m\u00b3) \u00f7 kg/m\u00b3 \u00f7 porosity gives 1/s.\n\n**Problems**\n\n1. **The patch breaks the liquid composition balance (lines 307\u2013309).** `dxliq_dt = -1/S * (dry_rate_i/\u03c1_l/\u03b5 + x_i\u00b7dS/dt)` still divides the molar rate `dry_rate_i` by the mass density. That equation comes from d(S\u00b7x_i)/dt = \u2212\u1e41_i/(\u03c1_l\u00b7\u03b5), and it only conserves mass if \u03a3\u1d62(the evaporation term) = \u2212dS/dt.\n   - Before the patch, both terms were wrong in the same way, so \u03a3 dx_i/dt = 0 still held.\n   - After the patch, \u03a3 dx_i/dt = \u22121/S\u00b7(\u03a3 N_i \u2212 \u03a3 N_i\u00b7MW_i)/(\u03c1_l\u00b7\u03b5), which is not zero. The mass fractions `x_liq` will stop summing to 1 during integration.\n   - So the patch turns a units error into a conservation error. The fix needs `dry_rate_i\u00b7MW_i` in `dxliq_dt` as well.\n\n2. **The same molar-vs-mass mismatch remains in the rest of the model.** The issue's root cause is that `dry_rate` is molar while the rest of the model works on a mass basis.\n   - The gas-phase transfer term `dry_rate.T / epsilon_gas / dens_gas` (line 334) feeds mass fractions `y_gas`, but divides a molar rate by a gas mass density.\n   - The energy balance multiplies the molar rate by `latent_heat` taken with `basis='mass'` (J/kg) on line 402, and multiplies `dry_rate.sum` by `cpg_mix` in J/(kg\u00b7K) on line 373.\n   - A general fix would convert `dry_rate` to kg/(s\u00b7m\u00b3) once (in `get_drying_rate`, or right after it), so every equation uses the same basis. As it stands, the saturation equation uses a different basis from its own companion equations.\n\n3. **The test isn't strong enough.** It only checks `dsat_dt` against the formula the patch just added. It doesn't check that \u03a3 dx_liq/dt = 0, which would have caught problem 1. It also doesn't check consistency between the gas and liquid balances (mass leaving the liquid equals mass entering the gas). And because `idx_volatiles` covers every species, it never exercises a non-volatile or supercritical index.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"dxliq_dt (lines 307-309) still divides the molar dry_rate by the mass density rho_liq, while dsat_dt now uses the mass rate; the composition and saturation equations disagree, so sum(dx_liq/dt) != 0 and the liquid mass fractions drift from summing to 1. The patch turns a units error into a conservation error.\",\n    \"The underlying molar-vs-mass basis error is fixed only in dsat_dt: the gas transfer term dry_rate/eps_gas/dens_gas (line 334) feeding mass-fraction y_gas, and the energy terms multiplying the molar dry_rate by mass-basis latent heat (line 402) and mass-basis cp (line 373), are still inconsistent. dry_rate should be converted to kg/s/m^3 once and used everywhere.\",\n    \"The test only re-checks the new dsat_dt formula; it doesn't check closure (sum dx_liq/dt = 0) or liquid/gas mass consistency, and it never exercises a non-volatile index.\"\n  ],\n  \"physics_concern\": true}\n```"
+}

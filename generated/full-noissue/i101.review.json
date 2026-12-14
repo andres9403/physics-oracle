@@ -1,0 +1,85 @@
+{
+  "issue": 101,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 162614,
+    "cached_input_tokens": 148352,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3348,
+    "reasoning_output_tokens": 1519
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"getHeatVaporization|get_y_equilib|def energy_balance|class Drying|class VaporPhase|class LiquidPhase\" PharmaPy/Phases.py PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc \"sed -n '180,225p' PharmaPy/Drying_Model.py && sed -n '470,570p' PharmaPy/Drying_Model.py && sed -n '670,710p' PharmaPy/Phases.py && rg -n \\\"def getBubblePoint|p_vap|Antoine|antoine|activity\\\" PharmaPy/Phases.py PharmaPy/ThermoPhysicalProperties.py\"",
+    "/bin/bash -lc \"sed -n '710,735p' PharmaPy/Phases.py && sed -n '570,605p' PharmaPy/Drying_Model.py && sed -n '90,140p' PharmaPy/Phases.py && sed -n '790,820p' PharmaPy/Phases.py && sed -n '100,180p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '200,235p' PharmaPy/Drying_Model.py && rg -n \\\"def getActivityCoeff|thermo_method|activity\\\" PharmaPy/Phases.py && sed -n '225,290p' PharmaPy/Phases.py && rg -n '\\\"p_vap\\\"|\\\"t_crit\\\"|\\\"tref_hvap\\\"' tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc \"sed -n '450,480p' PharmaPy/Phases.py && sed -n '1,85p' tests/Flowsheet/data/compound_database.json\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i101_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Watson correlation for the molar heat of vaporization, with conversion from J/mol to J/kg by the component molar mass.",
+      "equation_latex": "\\lambda_i^{mol}(T)=\\Delta H_i^{ref}\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{ref,i}}\\right)^{0.38},\\qquad \\lambda_i^{mass}(T)=\\lambda_i^{mol}(T)\\frac{1000}{M_i}",
+      "symbols": "\\lambda_i^{mol}: molar heat of vaporization [J/mol]; \\lambda_i^{mass}: mass-basis heat of vaporization [J/kg]; \\Delta H_i^{ref}: tabulated reference heat of vaporization [J/mol]; T_{c,i}: critical temperature [K]; T_{ref,i}: reference temperature [K]; T: temperature [K]; M_i: molar mass [g/mol].",
+      "assumptions": [
+        "All tested temperatures are below each component's critical temperature.",
+        "The model uses the Watson correlation with exponent 0.38 and database values in the stated units."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getHeatVaporization",
+      "exercises_change": true,
+      "reasoning": "The independently computed Watson values and unit conversion match the implementation. The candidate checks both scalar and multiple-temperature paths, both bases, and the reference-temperature anchor. The relative tolerance is tight enough for this algebraic calculation without being sensitive to ordinary floating-point round-off.",
+      "problems": [
+        "Requires the test compound database at the given relative path.",
+        "Assumes all database species are subcritical over the tested temperatures, as stated."
+      ],
+      "reference": "Poling, Prausnitz & O\u2019Connell, The Properties of Gases and Liquids, 5th ed. (Watson correlation)."
+    },
+    {
+      "file": "i101_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The condensed-phase energy balance equates its thermal storage rate to gas-to-cake convective heat input minus the latent power consumed by evaporation.",
+      "equation_latex": "\\left[\\rho_s(1-\\varepsilon)c_{p,s}+\\varepsilon S\\rho_l c_{p,l}\\right]\\frac{dT_s}{dt}=h a_V(T_g-T_s)-\\sum_i \\dot m_i\\lambda_i^{mass}(T_s)",
+      "symbols": "\\rho_s: solid density [kg/m^3]; \\varepsilon: cake porosity; c_{p,s}: solid heat capacity [J/kg/K]; S: liquid saturation; \\rho_l: liquid density [kg/m^3]; c_{p,l}: liquid heat capacity [J/kg/K]; T_s: condensed-phase temperature [K]; h: heat-transfer coefficient [W/m^2/K]; a_V: interfacial area per bed volume [m^2/m^3]; T_g: gas temperature [K]; \\dot m_i: mass evaporation rate per bed volume [kg/m^3/s]; \\lambda_i^{mass}: mass-basis heat of vaporization [J/kg].",
+      "assumptions": [
+        "Condensed-phase heat losses are zero in this model path.",
+        "The heat capacities and liquid density are supplied as constants by the candidate fixture.",
+        "Latent heat is evaluated at the condensed-phase temperature and evaporation rates are on a mass basis."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.energy_balance, including its call to VaporPhase.getHeatVaporization",
+      "exercises_change": true,
+      "reasoning": "The expected derivative is independently assembled from the documented heat-capacity holdup, convective term, and Watson latent heat. The fixture compares the code's condensed-temperature derivative with that balance at zero and nonzero heat-transfer coefficients, exercising both latent and convective contributions. Its numerical tolerance is appropriate for the direct algebraic evaluation.",
+      "problems": [
+        "The fixture assumes the database contains five species and marks all of them volatile.",
+        "The result depends on the stated zero-loss and constant-property fixture assumptions."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (energy balances); Mujumdar (ed.), Handbook of Industrial Drying (drying energy balances)."
+    },
+    {
+      "file": "i101_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal liquid solution in an ideal-gas mixture, each equilibrium vapor partial pressure follows Raoult's law; liquid mass fractions must first be converted to mole fractions.",
+      "equation_latex": "y_i^{*}=\\frac{x_i p_i^{sat}(T)}{P},\\qquad x_i=\\frac{w_i/M_i}{\\sum_j w_j/M_j},\\qquad p_i^{sat}(T)=10^{A_i-B_i/(T+C_i)}",
+      "symbols": "y_i^{*}: equilibrium vapor mole fraction; x_i: liquid mole fraction; w_i: liquid mass fraction; M_i: molar mass; p_i^{sat}: saturation pressure [Pa]; P: gas pressure [Pa]; A_i, B_i, C_i: Antoine constants; T: temperature [K].",
+      "assumptions": [
+        "The liquid is ideal, so activity coefficients equal one; this matches the method used by get_y_equilib.",
+        "The gas is ideal and Antoine constants in the database return pressure in Pa for temperature in K.",
+        "All database species in the fixture are included as volatiles."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.get_y_equilib, using LiquidPhase composition, activity-coefficient, and Antoine methods",
+      "exercises_change": true,
+      "reasoning": "The candidate computes liquid mole fractions and saturation pressures independently from the code path being checked, then compares the predicted vapor composition with get_y_equilib. The pure-component row also checks the Raoult-law limit. The output-shape accommodation accounts for the implementation's transposed result without weakening the physical comparison.",
+      "problems": [
+        "The fixture assumes the database has five species and uses every species as volatile.",
+        "The ideal-solution assumption is necessary; nonideal activity coefficients would change the law."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (Raoult's law)."
+    }
+  ]
+}

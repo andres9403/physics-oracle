@@ -1,0 +1,84 @@
+{
+  "issue": 22,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 85489,
+    "cached_input_tokens": 68736,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2985,
+    "reasoning_output_tokens": 1517
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,280p' PharmaPy/Kinetics.py && sed -n '1,260p' PharmaPy/Reactors.py && rg -n \\\"get_rxn_rates|class RxnKinetics|jac\\\" PharmaPy/Kinetics.py PharmaPy/Reactors.py\"",
+    "/bin/bash -lc \"sed -n '280,850p' PharmaPy/Kinetics.py && sed -n '420,500p' PharmaPy/Reactors.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i22_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a mass-balanced stoichiometric reaction network, the molar-mass-weighted sum of species production rates is zero.",
+      "equation_latex": "\\sum_{j=1}^{n_c} M_j R_j = \\sum_{i=1}^{n_r} r_i\\left(\\sum_{j=1}^{n_c} M_j\\nu_{ij}\\right)=0",
+      "symbols": "M_j is the molar mass of species j; R_j is its net molar production rate; r_i is the rate of reaction i; nu_ij is the stoichiometric coefficient of species j in reaction i; n_c and n_r are the numbers of species and reactions.",
+      "assumptions": [
+        "Every tested stoichiometric reaction conserves mass, as the candidate asserts for its chosen species and reactions.",
+        "The species molar masses in the JSON database use a consistent mass-per-mole basis.",
+        "The closed reacting system has no mass-changing processes."
+      ],
+      "code_under_test": "RxnKinetics construction and get_rxn_rates(..., overall_rates=True) in PharmaPy/Kinetics.py.",
+      "exercises_change": true,
+      "reasoning": "The check independently weights the returned species rates by database molar masses and tests their sum relative to the magnitude of the terms. The three selected reactions have mass-balanced stoichiometry, including the custom stoichiometric matrix case; the production-rate scaling does not affect closure.",
+      "problems": [
+        "The conclusion is conditional on the selected reactions being mass-balanced; it does not validate arbitrary user-supplied stoichiometry.",
+        "The stated molar-mass values and closure should be understood at the precision stored in the database."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, chapter on stoichiometry and material balances."
+    },
+    {
+      "file": "i22_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "At equilibrium, the forward and reverse mass-action rates are equal. A van't Hoff temperature dependence follows for a thermodynamic equilibrium constant when reaction enthalpy is constant.",
+      "equation_latex": "K^{\\circ}(T)=\\exp\\!\\left(-\\frac{\\Delta H^{\\circ}-T\\Delta S^{\\circ}}{RT}\\right),\\qquad K^{\\circ}=\\prod_j a_j^{\\nu_j}",
+      "symbols": "K\u00b0 is the dimensionless thermodynamic equilibrium constant; a_j is the dimensionless activity of species j; nu_j is its stoichiometric coefficient; \u0394H\u00b0 and \u0394S\u00b0 are standard reaction enthalpy and entropy; R is the gas constant; T is absolute temperature.",
+      "assumptions": [
+        "The reaction is A + B \u21cc C with ideal-solution activities.",
+        "Reaction enthalpy and entropy are treated as temperature independent.",
+        "Concentrations are converted to dimensionless activities using a stated standard concentration."
+      ],
+      "code_under_test": "RxnKinetics construction, equil_term, equilibrium_model, and get_rxn_rates in PharmaPy/Kinetics.py.",
+      "exercises_change": true,
+      "reasoning": "The candidate's numerical construction matches the code's concentration-based reverse term for its chosen convention, but its stated thermodynamic equation and units are inconsistent: it identifies K as having units L/mol and then takes its logarithm and equates it directly to exp(-\u0394G/RT), which is dimensionless. A standard concentration must explicitly convert the concentration quotient to a dimensionless thermodynamic constant. As written, this violates the rubric's units-consistency requirement.",
+      "problems": [
+        "K_ref is declared in L/mol, but the candidate uses ln(K_ref) as though K_ref were dimensionless.",
+        "The equation equates a dimensionful concentration equilibrium constant to a dimensionless exponential; the standard concentration is mentioned but not included in the equation or entropy calculation.",
+        "The implementation's keq_params convention is numerical and concentration based, so a thermodynamic claim needs to state the activity or standard-state conversion explicitly."
+      ],
+      "reference": "Atkins and de Paula, Physical Chemistry, section on chemical equilibrium and the van't Hoff equation."
+    },
+    {
+      "file": "i22_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The species-rate Jacobian with respect to concentrations equals the derivative of the species-rate function; for this bilinear mass-action rate, central differences have no truncation error in exact arithmetic.",
+      "equation_latex": "J_{jk}=\\frac{\\partial R_j}{\\partial C_k}=\\frac{R_j(C+h e_k)-R_j(C-h e_k)}{2h}",
+      "symbols": "J_jk is the derivative of species j's production rate with respect to concentration k; R_j is species j's net production rate; C is the concentration vector; h is the finite-difference step; e_k is the unit vector for component k.",
+      "assumptions": [
+        "The selected reaction is A + B \u21cc C with first-order reverse dependence on C.",
+        "Concentrations remain above the implementation's floor, as the candidate specifies.",
+        "The same runtime reaction enthalpy is supplied to the rate and Jacobian calculations."
+      ],
+      "code_under_test": "RxnKinetics.derivatives and get_rxn_rates(..., jac=True) in PharmaPy/Kinetics.py.",
+      "exercises_change": true,
+      "reasoning": "The analytic Jacobian and finite-difference estimate are obtained through distinct code paths: derivatives versus repeated rate evaluations. For the chosen reaction, the concentration dependence is quadratic in A and B and linear in C, so the central difference derivative is exact absent floating-point error. The relative tolerance leaves room for round-off while remaining sensitive to missing or mis-scaled derivative terms.",
+      "problems": [
+        "The check covers one reversible reaction and two temperatures, not general reaction orders or custom kinetic models.",
+        "The tolerance argument relies on the stated concentrations staying away from the concentration floor and on the chosen finite-difference step remaining numerically stable."
+      ],
+      "reference": "None confident."
+    }
+  ]
+}

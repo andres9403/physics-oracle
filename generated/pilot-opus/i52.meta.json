@@ -1,0 +1,64 @@
+{
+  "issue": 52,
+  "run": "pilot-opus",
+  "model": "opus",
+  "models_used": [
+    "claude-opus-5-5"
+  ],
+  "mode": "issue",
+  "pre": "bcb8f2314d",
+  "k_requested": 3,
+  "candidates": [
+    {
+      "file": "i52_c1.py",
+      "invalid": null
+    },
+    {
+      "file": "i52_c2.py",
+      "invalid": null
+    },
+    {
+      "file": "i52_c3.py",
+      "invalid": null
+    }
+  ],
+  "prompt_sha256": "fb198e3a1adb",
+  "is_error": false,
+  "cost_usd": 0.5657136,
+  "usage": {
+    "input_tokens": 18,
+    "cache_creation_input_tokens": 44116,
+    "cache_read_input_tokens": 236568,
+    "output_tokens": 8270,
+    "output_tokens_details": {
+      "thinking_tokens": 3833
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 44116,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3645,
+        "cache_read_input_tokens": 46405,
+        "cache_creation_input_tokens": 1830,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1830
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 84.131,
+  "num_turns": 15
+}

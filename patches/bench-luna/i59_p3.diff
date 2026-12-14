@@ -1,0 +1,198 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index c653a45..14a0966 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -196,7 +196,8 @@ class _BaseDistillation:
+         ndarray
+             Component relative volatilities normalized to the heavy key [-].
+         """
+-        temp_bubble = self.Inlet.getBubblePoint(pres, mole_frac=x_frac)  # [K]
++        temp_bubble = self.Inlet.getBubblePoint(
++            pres, mole_frac=x_frac, thermo_method=self.gamma_model)  # [K]
+ 
+         k_vals = self.Inlet.getKeqVLE(temp=temp_bubble,
+                                       pres=pres, x_liq=x_frac,
+@@ -235,9 +236,12 @@ class _BaseDistillation:
+ 
+         # ---------- Determine Light Key and Heavy Key component numbers
+         temp_bubble_feed = self.Inlet.getBubblePoint(pres=self.pres,
+-                                                     mole_frac=z_feed)  # [K]
++                                                     mole_frac=z_feed,
++                                                     thermo_method=self.gamma_model)  # [K]
+ 
+-        k_feed = self.Inlet.getKeqVLE(temp=temp_bubble_feed, pres=self.pres)  # [-]
++        k_feed = self.Inlet.getKeqVLE(
++            temp=temp_bubble_feed, pres=self.pres, x_liq=z_feed,
++            gamma_model=self.gamma_model)  # [-]
+         volatility_order = np.argsort(k_feed)[::-1]  # [-]
+         self.sorted_by_volatility = [self.name_species[ind]
+                                      for ind in volatility_order]
+@@ -1231,7 +1235,9 @@ class DynamicDistillation(_BaseDistillation):
+ 
+         dx_dt = np.zeros_like(x)  # [1/s]
+ 
+-        k_vals = self._Inlet.getKeqVLE(pres=self.pres, temp=temp, x_liq=x)  # [-]
++        k_vals = self._Inlet.getKeqVLE(
++            pres=self.pres, temp=temp, x_liq=x,
++            gamma_model=self.gamma_model)  # [-]
+ 
+         residuals_temp = (x * (k_vals - 1)).sum(axis=1)  # [-]
+         y = k_vals * x  # [-]
+@@ -1328,7 +1334,8 @@ class DynamicDistillation(_BaseDistillation):
+ 
+         x_init = self.Liquid_1.mole_frac.copy()  # [-]
+         temp_init = self.Liquid_1.getBubblePoint(pres=self.pres,
+-                                                 mole_frac=x_init)  # [K]
++                                                 mole_frac=x_init,
++                                                 thermo_method=self.gamma_model)  # [K]
+ 
+         init_states = np.tile(np.hstack((temp_init, x_init)),
+                               (self.num_plates + 1, 1))  # [K], [-]
+@@ -1416,7 +1423,8 @@ class DynamicDistillation(_BaseDistillation):
+                 [val[ind] for val in dp['x_liq'].values()])  # [-]
+ 
+             k_vals = self.Liquid_1.getKeqVLE(pres=self.pres, temp=row,
+-                                             x_liq=x_liquid)  # [-]
++                                             x_liq=x_liquid,
++                                             gamma_model=self.gamma_model)  # [-]
+             y_vals = k_vals * x_liquid  # [-]
+ 
+             for idx, key in enumerate(y_vap):
+diff --git a/tests/test_distillation_activity_model.py b/tests/test_distillation_activity_model.py
+new file mode 100644
+index 0000000..2a5a314
+--- /dev/null
++++ b/tests/test_distillation_activity_model.py
+@@ -0,0 +1,132 @@
++"""Activity-model routing regressions for distillation calculations."""
++
++import numpy as np
++import pytest
++
++import PharmaPy.Distillation as distillation
++from PharmaPy.Distillation import DistillationColumn, DynamicDistillation
++
++
++pytestmark = pytest.mark.unit
++
++
++class _RecordingLiquid:
++    """Small liquid-phase double that records activity-model arguments."""
++
++    def __init__(self, k_values):
++        self.k_values = np.asarray(k_values)
++        self.calls = []
++
++    def getBubblePoint(self, *args, **kwargs):
++        self.calls.append(("bubble", args, kwargs))
++        return 350.0  # [K]
++
++    def getKeqVLE(self, *args, **kwargs):
++        self.calls.append(("keq", args, kwargs))
++        return np.broadcast_to(self.k_values, np.asarray(kwargs["x_liq"]).shape)
++
++
++def test_shortcut_feed_and_alpha_use_configured_activity_model():
++    """Shortcut volatility calculations route the selected model and x."""
++    column = DistillationColumn(
++        pres=101325.0, q_feed=1.0, LK="light", HK="heavy",
++        perc_LK=95.0, perc_HK=5.0, gamma_model="UNIQUAC",
++    )
++    liquid = _RecordingLiquid([2.0, 1.0])
++    column._Inlet = liquid
++    column.feed_flowrate = 10.0  # [mol/s]
++    column.LK_index = 0
++    column.HK_index = 1
++    column.name_species = ["light", "heavy"]
++    column.frac_LK = 0.95
++    column.frac_HK = 0.05
++    column.x_NLK = 1.0
++    column.x_NHK = 0.0
++    z_feed = np.array([0.5, 0.5])  # [-]
++
++    column.global_material_bce(z_feed)
++    alpha = column.get_alpha(column.pres, np.array([0.8, 0.2]))
++
++    bubble_calls = [call for call in liquid.calls if call[0] == "bubble"]
++    keq_calls = [call for call in liquid.calls if call[0] == "keq"]
++    assert bubble_calls[0][2]["thermo_method"] == "UNIQUAC"
++    assert keq_calls[0][2]["gamma_model"] == "UNIQUAC"
++    np.testing.assert_array_equal(keq_calls[0][2]["x_liq"], z_feed)
++    assert bubble_calls[1][2]["thermo_method"] == "UNIQUAC"
++    assert keq_calls[1][2]["gamma_model"] == "UNIQUAC"
++    np.testing.assert_array_equal(keq_calls[1][2]["x_liq"], [0.8, 0.2])
++    np.testing.assert_allclose(alpha, [2.0, 1.0])
++
++
++def test_dynamic_material_balances_use_configured_activity_model():
++    """Dynamic plate K values use the column's selected activity model."""
++    column = DynamicDistillation.__new__(DynamicDistillation)
++    column.pres = 101325.0  # [Pa]
++    column.gamma_model = "UNIFAC"
++    column._Inlet = _RecordingLiquid([1.5, 0.5])
++    column.feed_flowrate = 3.0  # [mol/s]
++    column.q_feed = 1.0
++    column.bot_flowrate = 1.0  # [mol/s]
++    column.dist_flowrate = 2.0  # [mol/s]
++    column.reflux = 1.0
++    column.num_feed = 1
++    column.holdup = 2.0  # [mol]
++    column.get_inputs = lambda _time: {
++        "Inlet": {"mole_frac": np.array([0.5, 0.5]), "mole_flow": 3.0}
++    }
++    liquid_composition = np.array([[0.5, 0.5], [0.6, 0.4], [0.4, 0.6]])
++
++    column.material_balances(
++        time=0.0, temp=np.array([340.0, 350.0, 360.0]),
++        x_liq=liquid_composition,
++    )
++
++    call = next(call for call in column._Inlet.calls if call[0] == "keq")
++    assert call[2]["gamma_model"] == "UNIFAC"
++    np.testing.assert_array_equal(call[2]["x_liq"], liquid_composition)
++
++
++def test_dynamic_result_vapor_profile_uses_configured_activity_model(monkeypatch):
++    """Retrieved vapor compositions use the column's selected activity model."""
++    column = DynamicDistillation.__new__(DynamicDistillation)
++    column.gamma_model = "UNIQUAC"
++    column.pres = 101325.0  # [Pa]
++    column.elapsed_time = 0.0
++    column.states_di = {"temp": {}, "x_liq": {}}
++    column.name_states = ["temp", "x_liq"]
++    column.len_out = [1, 2]
++    column.num_plates = 1
++    column.bot_flowrate = 1.0  # [mol/s]
++    column.dist_flowrate = 1.0  # [mol/s]
++    column.fstates_di = {"y_vap": {}}
++    column._Inlet = type("Inlet", (), {"path_data": "thermo.json"})()
++    column.Liquid_1 = _RecordingLiquid([1.5, 0.5])
++
++    monkeypatch.setattr(
++        distillation, "unpack_discretized",
++        lambda *args, **kwargs: {
++            "temp": np.array([[340.0, 350.0]]),
++            "x_liq": {
++                "light": np.array([[0.6, 0.4]]),
++                "heavy": np.array([[0.4, 0.6]]),
++            },
++        },
++    )
++    monkeypatch.setattr(distillation, "DynamicResult", lambda **kwargs: kwargs)
++    monkeypatch.setattr(
++        distillation, "retrieve_pde_result",
++        lambda *args, **kwargs: {
++            "temp": np.array([340.0]),
++            "x_liq": {
++                "light": np.array([0.6]),
++                "heavy": np.array([0.4]),
++            },
++        },
++    )
++    monkeypatch.setattr(distillation, "LiquidStream", lambda *args, **kwargs: kwargs)
++
++    column.retrieve_results(np.array([0.0]), np.zeros((1, 3)))
++
++    call = next(call for call in column.Liquid_1.calls if call[0] == "keq")
++    assert call[2]["gamma_model"] == "UNIQUAC"
++    np.testing.assert_array_equal(call[2]["x_liq"], [[0.6, 0.4], [0.4, 0.6]])

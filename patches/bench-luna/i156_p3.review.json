@@ -1,0 +1,59 @@
+{
+  "patch": "i156_p3",
+  "issue": 156,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.4068468,
+  "usage": {
+    "input_tokens": 20,
+    "cache_creation_input_tokens": 27375,
+    "cache_read_input_tokens": 195749,
+    "output_tokens": 7407,
+    "output_tokens_details": {
+      "thinking_tokens": 3697
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 27375,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2238,
+        "cache_read_input_tokens": 30779,
+        "cache_creation_input_tokens": 882,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 882
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 66.697,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "updatePhase now unconditionally sets mass_flow = self.mass on streams, so moments-only or x_distrib-only updates overwrite a previously assigned mass_flow/mole_flow with a possibly stale mass; previously these paths left flows untouched (unrequested behaviour change)",
+      "The new mass_flow setter refreshes mole_flow only; mass, moles and vol_flow are not reconciled, so SlurryStream's Solid_1 (MixedPhases.py:458, :523) keeps two inconsistent amount states (mass/moles vs mass_flow/mole_flow) that a later updatePhase silently reverts",
+      "vol_flow is not kept consistent with mass_flow in updatePhase, so mass and volume flows can drift apart",
+      "Tests do not exercise the MixedPhases SlurryStream/Slurry caller paths named in the issue, nor the distribution-only and moments-only updatePhase branches; they only call SolidPhase/SolidStream methods directly",
+      "The stream-only mass_flow property is defined on the batch SolidPhase base class instead of SolidStream"
+    ],
+    "physics_concern": false
+  },
+  "text": "I'd request changes before merging. The core physics is correct, but the `updatePhase` change also moves stream flows on calls that shouldn't touch them, and the tests skip the Slurry update code the issue names.\n\n**What's correct**\n- **Mole basis:** `moles = mass * 1000 / mw_av` uses kg \u00d7 1000 / (g/mol), giving mol. `mw_av = \u03a3 x\u1d62\u00b7MW\u1d62` from mole fractions is the right mixture molecular weight, the same one the constructor uses. The test's 160 g/mol (1 / (0.25/100 + 0.75/200)) is worked out independently of PharmaPy, and the before/after masses differ.\n- **Every `updatePhase` path:** moles are recomputed at the end, after any distribution, mass or moments change. So the distribution path (mass from `kv\u00b7\u03bc\u2083\u00b7\u03c1`) and the explicit-mass path both stay in sync. Nothing changes a solid's `mass_frac` after construction, so a stale `mw_av` isn't a problem today.\n- **Constructor (#50 / PR #155):** unchanged. The `hasattr(self, 'mw_av')` guard means `SolidStream.__init__` still sets `mass_flow`/`mole_flow` as before.\n- **Slurry callers** (`MixedPhases.py:458` and `:523`): `Solid_1.mass_flow = mass_sol` now updates `mole_flow` through the new setter, which is what the issue asks for. `Containers.py:594` now also keeps the outlet stream's `mass_flow` in line with its updated mass.\n\n**Problems**\n1. **Flow-only update leaves two amount states.** The new `mass_flow` setter updates `mole_flow` but not `mass`, `moles` or `vol_flow`. That is exactly what `SlurryStream.Phases` does at `MixedPhases.py:458` and `:523`, so the solid keeps a `mass`/`moles` state and a separate `mass_flow`/`mole_flow` state that disagree.\n2. **That split then gets silently undone.** `updatePhase` now always runs `self.mass_flow = self.mass` on any stream. A call that only passes `moments=` or `x_distrib=` used to leave flows alone; now it resets `mass_flow`/`mole_flow` to the stale `mass`. The patch's own test shows it: after `mass_flow = 5`, a later `updatePhase(moments=...)` would put the flow back to 4 kg/s. `SlurryStream` happens to reassign `mass_flow` right after, so it isn't hit today, but it's an unrequested behaviour change and an easy trap. Fix options: only sync flows when the mass actually changed, or have the setter reconcile `mass`/`moles` too.\n3. **`vol_flow` isn't handled.** `updatePhase` syncs `mass_flow` from `mass` but not `vol_flow` from `vol`, so mass and volume flows can drift apart.\n4. **Tests miss the Slurry paths.** The issue names the `Slurry`/`SlurryStream` update paths, and the acceptance criteria ask for the public caller-to-callee paths to be tested. The new tests only call `SolidPhase`/`SolidStream` methods directly. Nothing builds a `SlurryStream` and checks `Solid_1.mole_flow`, and the distribution-only and moments-only `updatePhase` paths aren't tested.\n5. **Design (minor).** The stream-only `mass_flow` property sits on the batch `SolidPhase` base class, not on `SolidStream`.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"updatePhase now unconditionally sets mass_flow = self.mass on streams, so moments-only or x_distrib-only updates overwrite a previously assigned mass_flow/mole_flow with a possibly stale mass; previously these paths left flows untouched (unrequested behaviour change)\",\n    \"The new mass_flow setter refreshes mole_flow only; mass, moles and vol_flow are not reconciled, so SlurryStream's Solid_1 (MixedPhases.py:458, :523) keeps two inconsistent amount states (mass/moles vs mass_flow/mole_flow) that a later updatePhase silently reverts\",\n    \"vol_flow is not kept consistent with mass_flow in updatePhase, so mass and volume flows can drift apart\",\n    \"Tests do not exercise the MixedPhases SlurryStream/Slurry caller paths named in the issue, nor the distribution-only and moments-only updatePhase branches; they only call SolidPhase/SolidStream methods directly\",\n    \"The stream-only mass_flow property is defined on the batch SolidPhase base class instead of SolidStream\"\n  ],\n  \"physics_concern\": false}\n```"
+}

@@ -1,0 +1,56 @@
+{
+  "patch": "i177_p2",
+  "issue": 177,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1705314,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 11901,
+    "cache_read_input_tokens": 54731,
+    "output_tokens": 3186,
+    "output_tokens_details": {
+      "thinking_tokens": 1240
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11901,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1548,
+        "cache_read_input_tokens": 15683,
+        "cache_creation_input_tokens": 504,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 504
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 30.938,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "Regression test never exercises the species reorder: in every fixture the only supercritical species is index 0, so concat(ind_super, ind_sub) is already in natural order and ind_sort is the identity. Removing `[:, ind_sort]` or using a wrong permutation would still pass. Add a case where the supercritical species is not first (e.g. order [heavy, light, medium] at 660 K), as the issue's point (c) asks for ordering to be asserted.",
+      "Only a single temperature is tested, so the temperature axis is never more than 1 wide. Acceptable given #178, but worth a note or an xfail placeholder."
+    ],
+    "physics_concern": false
+  },
+  "text": "I reviewed the patch: the code fix is correct, but the tests never check that species are put back in their original order, which the issue specifically asks for.\n\n**Code fix (correct)**\n\n- **Shape contract:** I checked `ThermoPhysicalManager.getEnthalpy` (`ThermoModule.py:239-299`). `cp_cts[idx]` has shape `(len(idx), n_coef)`. Each `np.dot(cp_cts/exp, temp_term)` gives one row of length `len(idx)`, and `np.vstack` stacks one row per temperature. So `sensSuper` and `sensSub` are `(num_temp, len(subset))`, and the species axis is axis 1. `np.concatenate(..., axis=1)[:, ind_sort]` is the right join.\n- **Restoring the order:** `ind_sort = argsort(concat(ind_super, ind_sub))`. Since the concatenation is a permutation of `0..n-1`, `ind_sort[j]` is the position of species `j` in the joined array. Indexing the columns with it puts every species back in its original column.\n- **Units and basis:** with `total_h=False` on mass basis, the sensible heat is in J/kg_i per species. After #175, `getHeatVaporization` also returns J/kg_i with the full species width, so `hSens + deltaVap` adds `(1, n) + (n,)` to give `(1, n)`, with each species' latent heat on its own sensible heat. Mole basis works the same way.\n- **`total_h=True` path:** `sensSuper + sensSub` is still correct, because each side is weighted only over its own subset of fractions. The patch doesn't change it, and the new test now checks it on both bases.\n- **Scope:** no other behaviour changes. One existing edge case is left alone: a species exactly at `temp == t_crit` lands in neither index set. Array `temp` support is #178.\n\n**Tests (the problem)**\n\n- **Expected values are independent:** they come from `cp\u00b7\u0394T` plus Watson, not from the implementation, and both bases are covered.\n- **Both subset sizes are covered:** the 2-species case is a 1/1 split (the path that silently returned wrong values). The 3-species case is a 1/2 split (the path that crashed).\n- **But the reorder is never tested.** In both fixtures the only supercritical species is `light`, at index 0. So `concat(ind_super, ind_sub)` is already `[0, 1(, 2)]` and `ind_sort` is the identity. If someone dropped `[:, ind_sort]`, or applied a wrong permutation, these tests would still pass. The issue's point (c) asks explicitly to assert \"per-species values and their ordering\". The fixture needs the supercritical species somewhere other than first, for example the order `[heavy, light, medium]` or `[medium, light]` at 660 K.\n- **Temperature count:** it is 1 in every case. Given #178 that's understandable, but it means the temperature axis is only partly separated from the species axis. Since the species count is 2 or 3, an axis mix-up would still show up as a shape mismatch, which is acceptable.\n\nThe production change is right and minimal. I'm requesting changes only for the test gap, because the main reason for the reordering code is left unverified.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Regression test never exercises the species reorder: in every fixture the only supercritical species is index 0, so concat(ind_super, ind_sub) is already in natural order and ind_sort is the identity. Removing `[:, ind_sort]` or using a wrong permutation would still pass. Add a case where the supercritical species is not first (e.g. order [heavy, light, medium] at 660 K), as the issue's point (c) asks for ordering to be asserted.\", \"Only a single temperature is tested, so the temperature axis is never more than 1 wide. Acceptable given #178, but worth a note or an xfail placeholder.\"],\n  \"physics_concern\": false}\n```"
+}

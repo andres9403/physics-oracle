@@ -1,0 +1,39 @@
+{
+  "issue": 25,
+  "patch": "i25_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "80ab0ec07c",
+  "error": null,
+  "usage": {
+    "input_tokens": 260535,
+    "cached_input_tokens": 212352,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2754,
+    "reasoning_output_tokens": 1529
+  },
+  "duration_s": 65.9,
+  "files": [
+    "PharmaPy/Containers.py",
+    "tests/test_mixer_slurry_energy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Containers.py"
+  ],
+  "test_files": [
+    "tests/test_mixer_slurry_energy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'Containers.py' -g '*mixer*' -g 'test*' | head -120 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '300,540p' PharmaPy/Containers.py && rg -n \\\"class (Mixer|SlurryStream)|def getEnthalpy|energy_balance\\\" PharmaPy/Containers.py PharmaPy/Streams.py PharmaPy/Phases.py tests\"",
+    "/bin/bash -lc \"sed -n '145,300p' PharmaPy/Containers.py && sed -n '540,660p' PharmaPy/MixedPhases.py && sed -n '1,180p' tests/test_solid_stream_mole_flow.py && rg -n \\\"Mixer\\\\(\\\" tests PharmaPy | head -50\"",
+    "/bin/bash -lc './.python -m pytest tests/test_mixer_slurry_energy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Containers.py tests/test_mixer_slurry_energy.py && git status --short'",
+    "/bin/bash -lc \"git diff -- PharmaPy/Containers.py && sed -n '340,352l' PharmaPy/Containers.py && git status --short\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short'"
+  ],
+  "summary": "Fixed the mixer to weight slurry enthalpy by total mass (liquid plus solids). Added a hot/cold slurry regression test.\n\nVerified with `./.python -m pytest tests/test_mixer_slurry_energy.py -q` \u2014 1 passed."
+}

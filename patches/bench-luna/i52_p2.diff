@@ -1,0 +1,79 @@
+diff --git a/PharmaPy/MixedPhases.py b/PharmaPy/MixedPhases.py
+index 57ae250..684a575 100644
+--- a/PharmaPy/MixedPhases.py
++++ b/PharmaPy/MixedPhases.py
+@@ -115,7 +115,7 @@ class Slurry:
+             if self.vol == 0:
+                 raise ValueError('If the moments are provided, Slurry volume needs to be larger than 0.')
+ 
+-            vol_liq = self.vol * (1 - self.moments[3])
++            vol_liq = self.vol * (1 - self.Solid_1.kv * self.moments[3])
+             self.Solid_1.updatePhase(moments=self.moments * self.vol)
+             self.Liquid_1.updatePhase(vol=vol_liq)
+         elif self.distrib is None:
+@@ -566,7 +566,8 @@ class Cake:
+         classify_phases(self)
+ 
+         self.porosity = self.Solid_1.getPorosity()
+-        self.cake_vol = self.Solid_1.moments[3] / (1 - self.porosity)
++        vol_sol = self.Solid_1.kv * self.Solid_1.moments[3]
++        self.cake_vol = vol_sol / (1 - self.porosity)
+         self.alpha = self.get_alpha()
+ 
+         self.num_species = self.Liquid_1.num_species
+diff --git a/tests/test_mixed_phase_shape_factor.py b/tests/test_mixed_phase_shape_factor.py
+new file mode 100644
+index 0000000..609829c
+--- /dev/null
++++ b/tests/test_mixed_phase_shape_factor.py
+@@ -0,0 +1,50 @@
++import numpy as np
++
++from PharmaPy import MixedPhases
++
++
++class _Phase:
++    def __init__(self, **kwargs):
++        self.__dict__.update(kwargs)
++        self.transferred_from_uo = False
++        self.num_species = 1
++
++    def updatePhase(self, **kwargs):
++        self.__dict__.update(kwargs)
++
++
++def test_slurry_liquid_volume_uses_solid_shape_factor(monkeypatch):
++    solid = _Phase(kv=0.5)
++    liquid = _Phase()
++    monkeypatch.setattr(
++        MixedPhases, "classify_phases",
++        lambda slurry: (setattr(slurry, "Solid_1", solid),
++                        setattr(slurry, "Liquid_1", liquid)),
++    )
++    monkeypatch.setattr(MixedPhases, "energy_balance", lambda *args: 300.0)
++
++    slurry = MixedPhases.Slurry(vol=10.0, moments=np.array([1., 2., 3., 0.2]))
++    slurry.Phases = [liquid, solid]
++
++    assert liquid.vol == 9.0
++    np.testing.assert_allclose(solid.moments, slurry.moments * slurry.vol)
++
++
++def test_cake_volume_uses_solid_shape_factor(monkeypatch):
++    solid = _Phase(
++        kv=0.5,
++        moments=np.array([1., 2., 3., 2.0]),
++        getPorosity=lambda: 0.4,
++    )
++    liquid = _Phase()
++    monkeypatch.setattr(
++        MixedPhases, "classify_phases",
++        lambda cake: (setattr(cake, "Solid_1", solid),
++                      setattr(cake, "Liquid_1", liquid)),
++    )
++    monkeypatch.setattr(MixedPhases.Cake, "get_alpha", lambda self: 0.0)
++
++    cake = MixedPhases.Cake()
++    cake.Phases = [liquid, solid]
++
++    assert cake.cake_vol == 1.0 / (1.0 - cake.porosity)

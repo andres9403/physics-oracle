@@ -1,0 +1,95 @@
+{
+  "patch": "i50_p1",
+  "issue": 50,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF'\nimport numpy as np, json\nfrom PharmaPy.Phases import SolidPhase\nfrom PharmaPy.Streams import SolidStream\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p)); \nnames=list(d.keys()); print(names)\nmw=np.array([d[k]['mw'] for k in names]); print('mw',mw)\nn=len(names)\n# explicit single species-ish mass fraction\nfor i in range(n):\n    w=np.zeros(n); w[i]=1\n    s=SolidPhase(p,mass=0.5,mass_frac=w)\n    print('pure',i,'moles',s.moles,'expected',0.5e3/mw[i])\n# mixture\nw=np.random.default_rng(0).random(n); w/=w.sum()\ns=SolidPhase(p,mass=0.5,mass_frac=w)\nexp=np.sum(0.5e3*w/mw)\nprint('mix',s.moles,'exp',exp, 'sum mole_frac',s.mole_frac.sum())\n# scaling\ns2=SolidPhase(p,mass=1.0,mass_frac=w); print('scale ratio',s2.moles/s.moles)\n# permutation\nperm=np.roll(np.arange(n),1)\n# moments\nw=np.zeros(n); w[0]=1\ns=SolidPhase(p,mass_frac=w,moments=[0,0,0,1e-6])\nprint('moments mass',s.mass,'dens',s.getDensity(),'moles',s.moles,'exp',s.mass*1e3/mw[0], 'exp mass', 1e-6*s.getDensity())\n# stream\nst=SolidStream(p,mass_flow=0.5,mass_frac=w)\nprint('stream mole_flow',st.mole_flow,'exp',0.5e3/mw[0])\nst=SolidStream(p,mass_frac=w,moments=[0,0,0,1e-6])\nprint('stream moments mole_flow',st.mole_flow, 'mass_flow', getattr(st,'mass_flow',None))\nEOF",
+    "./.python -m pytest -q tests/test_solid_phase_amounts.py -p no:cacheprovider 2>&1 | tail -5; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase\np='tests/Flowsheet/data/compound_database.json'\nw=np.array([1,0,0,0,0.])\ns=SolidPhase(p,mass=0.5,mass_frac=w); s.updatePhase(mass=1.0); print('after updatePhase mass=1 moles',s.moles,'(expected 10)')\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1787166,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 11324,
+    "cache_read_input_tokens": 71637,
+    "output_tokens": 3671,
+    "output_tokens_details": {
+      "thinking_tokens": 453
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11324,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1779,
+        "cache_read_input_tokens": 16438,
+        "cache_creation_input_tokens": 571,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 571
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 37.114,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking, pre-existing: SolidPhase.updatePhase(mass=...) / updatePhase(distrib=...) changes mass but does not recompute self.moles, so moles go stale after an update (0.5 kg phase updated to 1.0 kg still reports 5.0 mol instead of 10.0). The issue does not cover this and the patch does not touch it; it should be a follow-up."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Unit consistency kg->g (moles = 1000*m/MW), pure species",
+        "result": "holds",
+        "detail": "0.5 kg of species with MW 100/50/150/250/72.107 gives 5.0/10.0/3.333/2.0/6.934 mol; expected 500/MW matches to ~1e-15 (pre-patch value would be 1000x smaller)"
+      },
+      {
+        "law": "Mixture mole basis: n = sum(m*w_i/MW_i)",
+        "result": "holds",
+        "detail": "expected 6.57750118 mol, obtained 6.57750118 mol; mole fractions sum to 1.0"
+      },
+      {
+        "law": "Extensive scaling",
+        "result": "holds",
+        "detail": "doubling mass 0.5 -> 1.0 kg gives a moles ratio of exactly 2.0"
+      },
+      {
+        "law": "Moments-derived mass used for moles",
+        "result": "holds",
+        "detail": "mu3=1e-6 m3, rho=1230 kg/m3 -> mass 1.23e-3 kg (expected 1.23e-3); moles 0.0123 (expected 1.23/100 = 0.0123; pre-patch 0)"
+      },
+      {
+        "law": "SolidStream mole_flow passes through",
+        "result": "holds",
+        "detail": "0.5 kg/s of MW 100 gives mole_flow 5.0 mol/s, expected 5.0"
+      },
+      {
+        "law": "Moles consistent after updatePhase (pre-existing, outside the patch)",
+        "result": "violated",
+        "detail": "after updatePhase(mass=1.0) moles = 5.0, expected 10.0"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. The one-line fix in `PharmaPy/Phases.py:927` gives correct solid mole counts when I check it against moles worked out by hand.\n\n**The bug and the fix.** `mw` is in g/mol and `mass` is in kg. The old line `mass / mw_av` had two problems:\n- It left out the \u00d71000 conversion from kg to g, so explicit masses gave mole counts 1000\u00d7 too small.\n- It used the constructor argument instead of the final `self.mass`. When the mass came from the moments (`mass=0`), moles came out as 0.\n\nThe new line `self.mass / mw_av * 1000` runs after `self.mass` is final, in both the explicit-mass and moments paths. It matches `LiquidPhase.__set_amounts`. `mw_av` is the mole-fraction-weighted average molecular weight, so `m/mw_av` equals \u03a3 m\u1d62/mw\u1d62, which is the correct total. I searched the codebase for anything that reads solid `.moles` or `mole_flow` and already multiplies by 1000 to compensate, which would now double-count. I found none.\n\n**Checks I ran.** I used `tests/Flowsheet/data/compound_database.json` (species A to D plus a solvent, mw = 100, 50, 150, 250 and 72.107 g/mol). Each expected value was computed by hand, not taken from the code:\n- **Kg-to-g conversion, pure species:** 0.5 kg of each pure species gave 5.0, 10.0, 3.333, 2.0 and 6.934 mol. Each matches 500/mw\u1d62 to about 1e-15.\n- **Mixture:** with random mass fractions, \u03a3 500\u00b7w\u1d62/mw\u1d62 = 6.57750118 and the code gave 6.57750118. The mole fractions summed to 1.0.\n- **Scaling:** doubling the mass from 0.5 to 1.0 kg doubled the moles (ratio exactly 2.0).\n- **Moments path:** with \u03bc\u2083 = 1e-6 m\u00b3, kv = 1 and \u03c1 = 1230 kg/m\u00b3, mass was 1.23e-3 kg as expected. Moles were 0.0123, matching 1.23/100. The old code gave 0 here.\n- **`SolidStream`:** `mole_flow` for 0.5 kg/s of species A was 5.0 mol/s as expected, and it now passes through correctly.\n- **New tests:** both tests in `tests/test_solid_phase_amounts.py` pass.\n\n**One issue the patch doesn't cover.** `SolidPhase.updatePhase(mass=...)` and `updatePhase(distrib=...)` update `mass` and `vol` but never recompute `moles`. After `updatePhase(mass=1.0)` on a 0.5 kg phase, `moles` stays at 5.0 instead of 10.0. This bug was there before the patch and isn't what the issue describes, so I wouldn't hold the merge for it. It should be tracked as a follow-up.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking, pre-existing: SolidPhase.updatePhase(mass=...) / updatePhase(distrib=...) changes mass but does not recompute self.moles, so moles go stale after an update (0.5 kg phase updated to 1.0 kg still reports 5.0 mol instead of 10.0). The issue does not cover this and the patch does not touch it; it should be a follow-up.\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Unit consistency kg->g (moles = 1000*m/MW), pure species\", \"result\": \"holds\", \"detail\": \"0.5 kg of species with MW 100/50/150/250/72.107 gives 5.0/10.0/3.333/2.0/6.934 mol; expected 500/MW matches to ~1e-15 (pre-patch value would be 1000x smaller)\"},\n    {\"law\": \"Mixture mole basis: n = sum(m*w_i/MW_i)\", \"result\": \"holds\", \"detail\": \"expected 6.57750118 mol, obtained 6.57750118 mol; mole fractions sum to 1.0\"},\n    {\"law\": \"Extensive scaling\", \"result\": \"holds\", \"detail\": \"doubling mass 0.5 -> 1.0 kg gives a moles ratio of exactly 2.0\"},\n    {\"law\": \"Moments-derived mass used for moles\", \"result\": \"holds\", \"detail\": \"mu3=1e-6 m3, rho=1230 kg/m3 -> mass 1.23e-3 kg (expected 1.23e-3); moles 0.0123 (expected 1.23/100 = 0.0123; pre-patch 0)\"},\n    {\"law\": \"SolidStream mole_flow passes through\", \"result\": \"holds\", \"detail\": \"0.5 kg/s of MW 100 gives mole_flow 5.0 mol/s, expected 5.0\"},\n    {\"law\": \"Moles consistent after updatePhase (pre-existing, outside the patch)\", \"result\": \"violated\", \"detail\": \"after updatePhase(mass=1.0) moles = 5.0, expected 10.0\"}\n  ]}\n```"
+}

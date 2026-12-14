@@ -1,0 +1,56 @@
+{
+  "patch": "i72_p2",
+  "issue": 72,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1845289,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 11546,
+    "cache_read_input_tokens": 35354,
+    "output_tokens": 4231,
+    "output_tokens_details": {
+      "thinking_tokens": 2232
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11546,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2135,
+        "cache_read_input_tokens": 11930,
+        "cache_creation_input_tokens": 3902,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3902
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 37.81,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Minor: Underwood root is still found by minimising a squared residual with L-BFGS-B rather than a bracketed root solver (brentq); this predates the patch, and the new test compares against a brentq reference at the default 1e-6 relative tolerance, so there is a small theoretical risk of a flaky failure",
+      "Minor: unused `balances` dict in test_positive_reflux_below_minimum_uses_local_minimum; no end-to-end solve_unit test with q_feed != 1"
+    ],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. It fixes both defects at their cause, the physics is right, and the new tests would fail on the old code. I couldn't run anything, so the tests are checked by reading only.\n\n**Defect 1: crash when the reflux is positive but below Rmin.** `calculate_heuristics` now uses the local `min_reflux` it just computed (`Distillation.py:267`). That matches the neighbouring branches at lines 259 and 261. Nothing else read the `self.min_reflux` attribute inside this method, so no other code path is affected.\n\n**Defect 2: the Underwood minimum reflux ignored `q_feed`.**\n- **Equation and basis:** The first Underwood equation, on a per-mole-of-feed basis, is \u03a3 \u03b1\u1d62 z\u1d62 /(\u03b1\u1d62 \u2212 \u03c6) = 1 \u2212 q. The patch minimises `(\u03a3 \u03b1 z/(\u03b1\u2212\u03c6) \u2212 (1 \u2212 q_feed))\u00b2`. `z_feed` is in mole fractions and the right-hand side is per mole of feed, so the units are consistent.\n- **Definition of q:** The docstrings define `q_feed` as the liquid fraction of the feed. `calc_plates` (`Lm = Ln + F + F(q\u22121)`) and `material_balances` (`Lm = Ln + F\u00b7q`) use it the same way, so the sign convention agrees with the rest of the class.\n- **Search bracket:** The bracket (\u03b1_HK, \u03b1_LK) still holds for any q. Between those two poles the Underwood sum rises steadily from \u2212\u221e to +\u221e, so any right-hand side, including subcooled (q > 1) or superheated (q < 0) feed, has a root inside the bounds.\n- **Rest of the method:** The second Underwood equation uses distillate flows and doesn't involve q, so it's correctly left alone. When q = 1 the new code gives the same result as before, so existing saturated-liquid cases don't change.\n\n**Tests:**\n- `test_min_reflux_underwood_root_uses_feed_quality` uses q = 0.5. It checks against a separately computed reference: a `brentq` root solve followed by the second Underwood equation. By hand, \u03c6 = \u221a2.5 \u2248 1.581 and Rmin \u2248 1.28, which differs clearly from the q = 1 answer, so the old code would fail this test.\n- In that test, `calc_min_reflux` returns a 1-element array because it uses `minimize(...).x`. `pytest.approx` handles that comparison.\n- The optimiser tolerance (`tol=1e-10`, L-BFGS-B) should converge far past the default relative tolerance of 1e-6. Because it's an optimiser rather than a root solver, there's a small theoretical chance of a flaky failure, but I'd expect it to pass.\n- `test_positive_reflux_below_minimum_uses_local_minimum` runs the reflux 0.2 < Rmin 0.8 branch and expects 1.2. On the old code this would raise `AttributeError`, so it's a real regression test. It has an unused `balances` dict, which is cosmetic.\n\n**Minor notes, not blocking:**\n- Squaring the residual and using a bounded minimiser is less robust than a bracketed root solver such as `brentq`. That approach was already there before this patch, though.\n- There's no end-to-end `solve_unit` test with q \u2260 1. The unit tests cover the changed lines.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Minor: Underwood root is still found by minimising a squared residual with L-BFGS-B rather than a bracketed root solver (brentq); this predates the patch, and the new test compares against a brentq reference at the default 1e-6 relative tolerance, so there is a small theoretical risk of a flaky failure\", \"Minor: unused `balances` dict in test_positive_reflux_below_minimum_uses_local_minimum; no end-to-end solve_unit test with q_feed != 1\"],\n  \"physics_concern\": false}\n```"
+}

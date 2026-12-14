@@ -1,0 +1,38 @@
+{
+  "issue": 80,
+  "patch": "i80_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "bdbac472b2",
+  "error": null,
+  "usage": {
+    "input_tokens": 333744,
+    "cached_input_tokens": 293504,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2252,
+    "reasoning_output_tokens": 434
+  },
+  "duration_s": 60.1,
+  "files": [
+    "PharmaPy/DynamicExtraction.py",
+    "tests/test_dynamic_extractor_normalization.py"
+  ],
+  "src_files": [
+    "PharmaPy/DynamicExtraction.py"
+  ],
+  "test_files": [
+    "tests/test_dynamic_extractor_normalization.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'tests/**' | head -100 && rg -n \\\"get_augmented_arrays|class DynamicExtractor|DynamicExtractor\\\" PharmaPy tests\"",
+    "/bin/bash -lc \"sed -n '1,220p' PharmaPy/DynamicExtraction.py && sed -n '300,430p' PharmaPy/DynamicExtraction.py && sed -n '1,230p' tests/test_dynamic_extractor_normalization.py && sed -n '1,130p' tests/test_dynamic_extractor_default_k_fun.py\"",
+    "/bin/bash -lc 'rg -n \"target_states|light_phase|heavy_phase|def energy_balances\" PharmaPy/DynamicExtraction.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_normalization.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_normalization.py && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_normalization.py -q && git diff --check'"
+  ],
+  "summary": "Fixed `DynamicExtractor.get_augmented_arrays` so inlet temperatures follow the light and heavy phase roles, matching the inlet compositions. Added a regression covering both feed/solvent phase orderings.\n\nVerified with `./.python -m pytest tests/test_dynamic_extractor_normalization.py -q`: **4 passed**. `git diff --check` also passed."
+}

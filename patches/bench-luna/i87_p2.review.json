@@ -1,0 +1,56 @@
+{
+  "patch": "i87_p2",
+  "issue": 87,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2184564,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 14323,
+    "cache_read_input_tokens": 57500,
+    "output_tokens": 4593,
+    "output_tokens_details": {
+      "thinking_tokens": 2292
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 14323,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1575,
+        "cache_read_input_tokens": 17686,
+        "cache_creation_input_tokens": 923,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 923
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 45.227,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Non-blocking: the test is a single-species stubbed unit test with no integrated/conservation check; its comments label enthalpies kJ/mol although the code's *1000 factor assumes J/mol",
+      "Non-blocking, out of scope: the CSTR temperature-form balance likely has the same spurious F*sum((C_in,i - C_i)*h_i(T)) term (in-minus-out is the dH/dt form, not N*Cp*dT/dt); worth a separate issue"
+    ],
+    "physics_concern": false
+  },
+  "text": "The patch fixes the bug, and the physics checks out. I'm approving it with a few non-blocking notes.\n\n**Derivation check.** Take the semibatch balance with no outflow: dH/dt = F\u00b7\u03a3 C_in,i\u00b7h_in,i(T_in) \u2212 Q, where H = \u03a3 N_i\u00b7h_i(T) and dN_i/dt = F\u00b7C_in,i + V\u00b7\u03a3_j \u03bd_ij\u00b7r_j. Expanding dH/dt gives:\n\nN\u00b7Cp\u00b7dT/dt = F\u00b7\u03a3 C_in,i\u00b7(h_in,i \u2212 h_i(T)) \u2212 V\u00b7\u03a3_j \u0394H_rxn,j(T)\u00b7r_j \u2212 Q\n\nThe new semibatch branch at `PharmaPy/Reactors.py:1046-1048` computes exactly `inlet_flow * \u03a3 inlet_conc*(h_inj \u2212 h_tempj) * 1000`. The old code subtracted F\u00b7\u03a3 C_i\u00b7h_i(T) using the holdup composition, which is the enthalpy of an outflow that doesn't exist. Taking the reaction enthalpy at T is consistent with sensible enthalpies referenced to `temp_ref`, since the existing `getHeatOfRxn` path handles that. The material balance the energy balance has to match (`SemibatchReactor.material_balances`, which reuses CSTR's dC/dt = F/V\u00b7(C_in \u2212 C) + r and appends dV/dt = F) is the correct concentration form for a vessel with no outflow, so the two balances now agree.\n\n**Units and shapes.** The factors are unchanged: flow in m\u00b3/s, concentration in mol/L, \u00d71000 to get mol/m\u00b3, times J/mol, gives W. The arrays have the same shapes as the old code (`inlet_conc`, `h_inj` and `h_tempj` are broadcast and summed over axis 1), so both the ODE path and the `heat_prof` path still work.\n\n**Scope.** The branch condition `'vol' in self.states_uo` is the same switch the method already uses at line 1083 for `vol_ht`. Only `SemibatchReactor.nomenclature` adds `'vol'`; CSTR never does. So the CSTR's behaviour is unchanged. For isothermal semibatch runs, the reported heat duty (`ht_term = -(source + flow)`) also changes. That is the correct knock-on effect, not a regression.\n\n**Tests.** The unit test is minimal. It builds the reactor with `__new__` and stubs, but it does tell the old code from the new. By hand, the old formula gives +0.2555 W and the new one gives \u22120.4 W, which matches the expected value. Its weaknesses:\n- It uses a single species, so it never exercises a feed composition that differs from the holdup across several species.\n- It has no integrated check, such as a total-enthalpy conservation test on a full `solve_unit` run.\n- Its comments label the enthalpy stubs kJ/mol, but the \u00d71000 factor in the code assumes J/mol. That's only a comment error, but it's misleading.\n\n**Out of scope, worth a follow-up issue.** The same derivation applied to the constant-volume CSTR gives N\u00b7Cp\u00b7dT/dt = F\u00b7\u03a3 C_in,i\u00b7(h_in,i \u2212 h_i(T)) too. Its current \u03a3 C_in\u00b7h_in \u2212 \u03a3 C\u00b7h form is the dH/dt balance, not the temperature form. So the CSTR probably has the same spurious F\u00b7\u03a3 (C_in,i \u2212 C_i)\u00b7h_i(T) term. The issue explicitly calls the CSTR form correct, and changing it would go beyond this issue, so it doesn't block this PR. It should be checked separately.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Non-blocking: the test is a single-species stubbed unit test with no integrated/conservation check; its comments label enthalpies kJ/mol although the code's *1000 factor assumes J/mol\", \"Non-blocking, out of scope: the CSTR temperature-form balance likely has the same spurious F*sum((C_in,i - C_i)*h_i(T)) term (in-minus-out is the dH/dt form, not N*Cp*dT/dt); worth a separate issue\"],\n  \"physics_concern\": false}\n```"
+}

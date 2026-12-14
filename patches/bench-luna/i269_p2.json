@@ -1,0 +1,59 @@
+{
+  "issue": 269,
+  "patch": "i269_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4c3c888195",
+  "error": null,
+  "usage": {
+    "input_tokens": 1444352,
+    "cached_input_tokens": 1389312,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 11791,
+    "reasoning_output_tokens": 4075
+  },
+  "duration_s": 284.2,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_crystallizer_parameter_evaluations.py",
+    "tests/test_phase_names_and_distribution.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_parameter_evaluations.py",
+    "tests/test_phase_names_and_distribution.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"convert_distribution|test_grid_update_refreshes_conversion_widths|vol_distrib\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '1600,1810p' PharmaPy/Phases.py && sed -n '1,380p' tests/test_phase_names_and_distribution.py && sed -n '2370,2420p' PharmaPy/Crystallizers.py && sed -n '3280,3330p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"vol_distrib|1D-FVM|Crystallizer\" tests | head -100 && rg -n \"class .*Cryst|def retrieve|retrieve_outputs|_retrieve\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '1,220p' tests/test_crystallizer_estimation_retrieval.py && sed -n '2361,2440p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1,20p' tests/test_phase_names_and_distribution.py && sed -n '205,270p' tests/test_phase_names_and_distribution.py\"",
+    "/bin/bash -lc \"sed -n '1,85p' tests/test_crystallizer_parameter_evaluations.py && sed -n '1,130p' tests/conftest.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py -q'",
+    "/bin/bash -lc 'rg -n \"class DynamicResult|def flatten_states\" PharmaPy/Results.py PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '1650,1698p' PharmaPy/Crystallizers.py && sed -n '166,235p' PharmaPy/Results.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_parameter_evaluations.py::test_batch_fvm_retrieval_publishes_shape_independent_vol_distribution -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_parameter_evaluations.py::test_batch_fvm_retrieval_publishes_shape_independent_vol_distribution -q'",
+    "/bin/bash -lc \"sed -n '2435,2488p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_parameter_evaluations.py::test_batch_fvm_retrieval_publishes_shape_independent_vol_distribution -q'",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff --stat && git diff -- PharmaPy/Phases.py tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc 'file PharmaPy/Phases.py && git diff --numstat && git diff -- PharmaPy/Phases.py | cat -v'",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Phases.py'); b=p.read_bytes(); start=b.index(b'    def convert_distribution('); end=b.index(b'        if x_distrib is None:', start); block=b[start:end].replace(b'\\\\\\\\r\\\\\\\\n', b'\\\\\\\\n'); b=b[:start]+block+b[end:]; old=b'            distrib_out = num_distr * self.dx * x_distrib**3 / \\\\\\\\\\\\\\\\r\\\\\\\\n'; new=b'            distrib_out = num_distr * self.dx * x_distrib**3 / \\\\\\\\\\\\\\\\n'; b=b.replace(old,new); p.write_bytes(b)\\\" && git diff --check && git status --short && git diff --stat\"",
+    "/bin/bash -lc \"sed -n '1678,1703p' PharmaPy/Phases.py | cat -v\"",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Phases.py'); b=p.read_bytes(); b=b.replace(b'x_distrib**3 / \\\\\\\\\\\\\\\\r\\\\\\\\n', b'x_distrib**3 / \\\\\\\\\\\\\\\\n'); p.write_bytes(b)\\\" && git diff --check && git status --short && git diff --stat\"",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Phases.py'); lines=p.read_bytes().splitlines(keepends=True); lines=[line.replace(b'\\\\\\\\r\\\\\\\\n', b'\\\\\\\\n') if b'distrib_out = num_distr' in line else line for line in lines]; p.write_bytes(b''.join(lines))\\\" && git diff --check && git status --short && git diff --stat\"",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff --stat'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'"
+  ],
+  "summary": "`convert_distribution` multiplied bin volumes by `kv` but normalized by a third moment that excludes it. I removed that extra factor and documented that fractions can still sum to less than one when bin-sum and trapezoidal quadratures differ.\n\nUpdated regressions cover independent bin-volume calculations across a `kv` sweep, a volume-to-number-to-volume round trip, nonuniform-grid mismatch, and the crystallizer\u2019s published `vol_distrib`. For the tested geometric grid, the reported fractions sum to **0.8**; this is the remaining quadrature discrepancy.\n\nValidation: `38 passed` across the two focused test files; `git diff --check` passed."
+}

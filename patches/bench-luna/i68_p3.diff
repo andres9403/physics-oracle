@@ -1,0 +1,232 @@
+diff --git a/PharmaPy/Crystallizers.py b/PharmaPy/Crystallizers.py
+index 8c086cd..473226b 100644
+--- a/PharmaPy/Crystallizers.py
++++ b/PharmaPy/Crystallizers.py
+@@ -590,7 +590,7 @@ class _BaseCryst:
+                 rho_sol_in = None
+ 
+                 rhos_in = np.array([rho_liq_in, rho_sol_in])
+-                h_in = self.Inlet.getEnthalpy(temp=inlet_temp)
++                h_in = self.Inlet.getEnthalpy(temp=inlet_temp) * rho_liq_in
+ 
+                 phis_in = [1, 0]
+ 
+@@ -1903,14 +1903,16 @@ class MSMPR(_BaseCryst):
+         flow_term = input_flow * (h_in - h_sp)
+         source_term = dh_cryst*cryst_rate * vol
+ 
+-        if 'temp' in self.controls.keys():
++        if self.adiabatic:
++            ht_term = 0
++        elif 'temp' in self.controls.keys():
+             ht_term = capacitance * vol  # return capacitance
+         elif 'temp' in self.states_uo:
+             ht_term = self.u_ht*area_ht*(temp - temp_ht)
+         if heat_prof:
+             heat_components = np.hstack([source_term, ht_term, flow_term])
+             return heat_components
+-        else:
++        elif temp_ht is not None:
+             # Balance inside the tank
+             dtemp_dt = (flow_term - source_term - ht_term) / vol / capacitance
+ 
+@@ -1928,6 +1930,9 @@ class MSMPR(_BaseCryst):
+                 self.u_ht*area_ht*(temp_ht - temp) / rho_ht/vol_ht/cp_ht
+ 
+             return dtemp_dt, dtht_dt
++        else:
++            dtemp_dt = (flow_term - source_term - ht_term) / vol / capacitance
++            return dtemp_dt
+ 
+     def retrieve_results(self, time, states):
+         time = np.array(time)
+@@ -2240,10 +2245,11 @@ class SemibatchCryst(MSMPR):
+         # print(dtemp_dt)
+ 
+         if temp_ht is not None:
+-            tht_in = self.temp_ht_in  # degC
+-            flow_ht = self.flow_ht
+-            cp_ht = 4180  # J/kg/K
+-            rho_ht = 1000
++            ht_media = self.Utility.get_inputs(time)
++            tht_in = ht_media['temp_in']
++            flow_ht = ht_media['vol_flow']
++            cp_ht = self.Utility.cp
++            rho_ht = self.Utility.rho
+             vol_ht = self.vol_tank*0.14  # m**3
+ 
+             dtht_dt = flow_ht / vol_ht * (tht_in - temp_ht) - \
+diff --git a/PharmaPy/MixedPhases.py b/PharmaPy/MixedPhases.py
+index d0bac29..3cc626e 100644
+--- a/PharmaPy/MixedPhases.py
++++ b/PharmaPy/MixedPhases.py
+@@ -329,6 +329,8 @@ class Slurry:
+         if volfracs is None:
+             volfracs = self.getFractions()
+ 
++        volfracs = np.array(volfracs, copy=True)
++
+         if density is None:
+             density = self.getDensity()
+ 
+diff --git a/tests/test_crystallizer_energy_balances.py b/tests/test_crystallizer_energy_balances.py
+new file mode 100644
+index 0000000..b0e374a
+--- /dev/null
++++ b/tests/test_crystallizer_energy_balances.py
+@@ -0,0 +1,155 @@
++"""Regression tests for crystallizer energy-balance units and jacket states."""
++
++import numpy as np
++import pytest
++
++from assimulo_helpers import import_module_with_assimulo_stub
++
++
++pytestmark = pytest.mark.unit
++
++
++@pytest.fixture
++def crystallizer_types(monkeypatch):
++    module = import_module_with_assimulo_stub(
++        monkeypatch,
++        "PharmaPy.Crystallizers",
++        solvers={"CVode": object},
++        problem={"Explicit_Problem": object},
++    )
++    return module.MSMPR, module.SemibatchCryst
++
++
++class _Slurry:
++    def getEnthalpy(self, temp, volfracs, density):
++        return 100.0
++
++    def getCp(self, temp, volfracs, density, times_vliq=False):
++        return 10.0
++
++
++def test_msmpr_adiabatic_energy_balance_has_no_jacket_state(crystallizer_types):
++    MSMPR, _ = crystallizer_types
++    cryst = MSMPR.__new__(MSMPR)
++    cryst.Solid_1 = type("Solid", (), {"kv": 1.0})()
++    cryst.Slurry = _Slurry()
++    cryst.diam_tank = 1.0
++    cryst.area_base = 0.0
++    cryst.adiabatic = True
++    cryst.controls = {}
++    cryst.states_uo = []
++
++    rate = cryst.energy_balances(
++        0.0, None, 0.0, {"Inlet": {"vol_flow": 2.0}},
++        (np.array([1000.0, 1500.0]), None), np.zeros(4), None,
++        0.0, 300.0, None, 2.0, 150.0,
++    )
++
++    assert rate == pytest.approx(5.0)
++
++
++def test_semibatch_jacket_energy_balance_uses_utility_properties(
++        crystallizer_types):
++    _, SemibatchCryst = crystallizer_types
++
++    class Utility:
++        cp = 5000.0
++        rho = 800.0
++
++        def __init__(self):
++            self.calls = 0
++
++        def get_inputs(self, time):
++            self.calls += 1
++            return {"temp_in": 280.0, "vol_flow": 0.1}
++
++    cryst = SemibatchCryst.__new__(SemibatchCryst)
++    cryst.Solid_1 = type("Solid", (), {"kv": 1.0})()
++    cryst.Slurry = _Slurry()
++    cryst.diam_tank = 1.0
++    cryst.area_base = 0.0
++    cryst.vol_tank = 2.0
++    cryst.vol_offset = 0.75
++    cryst.adiabatic = False
++    cryst.u_ht = 3.0
++    utility = Utility()
++    cryst._Utility = utility
++
++    tank_rate, jacket_rate = cryst.energy_balances(
++        0.0, None, 0.0, {"Inlet": {"vol_flow": 1.0}},
++        (np.array([1000.0, 1500.0]), np.array([1000.0, None])),
++        np.zeros(4), 0.0, 300.0, 290.0, 2.0, np.zeros(4), 100.0,
++    )
++
++    assert np.isfinite(tank_rate)
++    assert np.isfinite(jacket_rate)
++    assert utility.calls == 1
++
++
++def test_liquid_inlet_enthalpy_is_converted_to_volumetric_basis(
++        crystallizer_types):
++    MSMPR, _ = crystallizer_types
++
++    class Liquid:
++        def updatePhase(self, mass_conc):
++            pass
++
++    class Solid:
++        def getMoments(self, distrib):
++            return np.zeros(4)
++
++    class Slurry:
++        def getDensity(self, temp):
++            return np.array([1000.0, 1500.0])
++
++    class LiquidInlet:
++        __module__ = "PharmaPy.Streams"
++
++        def getDensity(self, temp):
++            return 1000.0
++
++        def getEnthalpy(self, temp):
++            return 2.0  # J/kg
++
++    cryst = MSMPR.__new__(MSMPR)
++    cryst.method = "moments"
++    cryst.controls = {}
++    cryst.dim_states = [4, 1, 1, 1]
++    cryst.name_states = ["mu_n", "mass_conc", "temp", "vol"]
++    cryst.states_di = {"mu_n": {"dim": 4}}
++    cryst.Slurry = Slurry()
++    cryst.Liquid_1 = Liquid()
++    cryst.Solid_1 = Solid()
++    cryst._Inlet = LiquidInlet()
++    cryst.get_inputs = lambda time: {
++        "Inlet": {"temp": 290.0, "vol_flow": 0.1},
++        "Liquid_1": {"mass_conc": np.array([0.1])},
++    }
++    cryst.material_balances = lambda *args, **kwargs: (None, 0.0)
++    cryst.energy_balances = lambda *args, **kwargs: kwargs["h_in"]
++
++    result = cryst.unit_model(
++        0.0, np.array([0.0, 0.0, 0.0, 0.0, 0.1, 300.0, 2.0]),
++        enrgy_bce=True,
++    )
++
++    assert result == pytest.approx(2000.0)  # J/m**3
++
++
++def test_slurry_get_cp_does_not_mutate_volume_fractions():
++    from PharmaPy.MixedPhases import Slurry
++
++    class Phase:
++        def getCp(self, temp, basis):
++            return 2.0
++
++    slurry = Slurry.__new__(Slurry)
++    slurry.Liquid_1 = Phase()
++    slurry.Solid_1 = Phase()
++    fractions = np.array([0.8, 0.2])
++    density = np.array([1000.0, 1500.0])
++
++    cp = slurry.getCp(300.0, fractions, density, times_vliq=True)
++
++    np.testing.assert_array_equal(fractions, [0.8, 0.2])
++    assert np.isfinite(cp)

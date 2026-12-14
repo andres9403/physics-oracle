@@ -1,0 +1,88 @@
+{
+  "patch": "i72_p3",
+  "issue": 72,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF'\nimport numpy as np, scipy.optimize as so\nfrom PharmaPy.Distillation import DistillationColumn\ndef col(q, alpha):\n    c = DistillationColumn(pres=101325,q_feed=q,LK=\"a\",HK=\"b\",perc_LK=95.,perc_HK=5.)\n    c.LK_index=0; c.HK_index=1\n    c.get_alpha=lambda *a: np.asarray(alpha,float)\n    return c\na=2.5; z=np.array([.5,.5]); xD=np.array([.95,.05]); xB=np.array([.05,.95])\n# D,B from mass balance F=1\nD=(0.5-0.05)/(0.95-0.05); B=1-D\nfor q in [1.0,0.5,0.0,1.3,-0.2]:\n    # analytic McCabe-Thiele pinch: q-line y = q/(q-1)x - z/(q-1) intersect y=a x/(1+(a-1)x)\n    if q==1: xs=0.5; ys=a*xs/(1+(a-1)*xs)\n    elif q==0: ys=0.5; xs=ys/(a-(a-1)*ys)\n    else:\n        g=lambda x: q/(q-1)*x-0.5/(q-1) - a*x/(1+(a-1)*x)\n        xs=so.brentq(g,1e-9,1-1e-9); ys=a*xs/(1+(a-1)*xs)\n    Rexp=(0.95-ys)/(ys-xs)\n    c=col(q,[a,1.0])\n    R=c.calc_min_reflux(xD,xB,D,B,z)\n    print(q, 'expected',Rexp,'got',R)\n# mass-scaling: D,B scaled by 10 -> Rmin unchanged\nc=col(0.5,[a,1.0]); print('scale',c.calc_min_reflux(xD,xB,10*D,10*B,z))\n# ternary with inert heavy nonkey alpha 0.5, z small; and permutation\nalpha3=[4.0,2.0,1.0]; z3=np.array([.3,.4,.3])\nfor q in [1.0,0.5]:\n    c=col(q,alpha3); c.LK_index=1;c.HK_index=2\n    phi_root=so.brentq(lambda p: sum(np.array(alpha3)*z3/(np.array(alpha3)-p))-(1-q),1.0001,1.9999)\n    xd3=np.array([0.3/0.7*1,0.38/0.7*1,0]); \n    D3=0.3+0.38+0.015; xd3=np.array([0.3,0.38,0.015])/D3\n    Rexp=sum(np.array(alpha3)*xd3/(np.array(alpha3)-phi_root))-1\n    R=c.calc_min_reflux(xd3,None,D3,1-D3,z3)\n    cp=col(q,alpha3[::-1]); cp.LK_index=1; cp.HK_index=0\n    Rp=cp.calc_min_reflux(xd3[::-1],None,D3,1-D3,z3[::-1])\n    print('ternary q',q,'expected',Rexp,'got',R,'permuted',Rp)\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Distillation import DistillationColumn\nfor R0 in [0.5, 2.0, None, -1.2]:\n    c = DistillationColumn(pres=101325,q_feed=0.5,LK=\"a\",HK=\"b\",perc_LK=95.,perc_HK=5.,reflux=R0,num_plates=None,num_feed=None)\n    c.LK_index=0;c.HK_index=1;c.frac_LK=.95;c.frac_HK=.05\n    c.get_alpha=lambda *a: np.array([2.5,1.0])\n    D=0.5\n    c.global_material_bce=lambda z:(np.array([.95,.05]),np.array([.05,.95]),D,1-D)\n    c.z_feed=np.array([.5,.5])\n    out=c.calculate_heuristics()\n    print(R0, out['min_reflux'], out['reflux'], out['num_plates'], out['num_feed'])\nEOF\n./.python -m pytest -q tests/test_distillation.py 2>&1 | tail -3"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.20448460000000002,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 12197,
+    "cache_read_input_tokens": 61150,
+    "output_tokens": 4708,
+    "output_tokens_details": {
+      "thinking_tokens": 800
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12197,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1913,
+        "cache_read_input_tokens": 16958,
+        "cache_creation_input_tokens": 924,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 924
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 45.702,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Underwood Rmin vs independent McCabe-Thiele pinch (binary, alpha=2.5, z=0.5, xD=0.95) across feed quality",
+        "result": "holds",
+        "detail": "q=1: 1.1000 vs 1.1000; q=0.5: 1.498683 vs 1.498683; q=0: 2.1 vs 2.1; q=1.3: 0.940966 vs 0.940966; q=-0.2: 2.388815 vs 2.388815"
+      },
+      {
+        "law": "Ternary Underwood with non-key (brentq root of 1st eq + 2nd eq by hand)",
+        "result": "holds",
+        "detail": "q=1: expected 0.896077 got 0.896077; q=0.5: expected 1.085639 got 1.085639"
+      },
+      {
+        "law": "Species permutation invariance",
+        "result": "holds",
+        "detail": "reversed species/key indices gives identical Rmin 0.896077 / 1.085639"
+      },
+      {
+        "law": "Extensive scaling (D,B x10) leaves intensive Rmin unchanged",
+        "result": "holds",
+        "detail": "1.498683 vs 1.498683"
+      },
+      {
+        "law": "Reflux below Rmin falls back to 1.5*Rmin without crash",
+        "result": "holds",
+        "detail": "reflux=0.5 < Rmin=1.4987 -> 2.2480 = 1.5*Rmin; reflux 2.0/None/-1.2 -> 2.0/2.248/1.798 as specified"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. Both defects are fixed, and the physics checks I ran all match values I worked out independently.\n\n**What the code does now.**\n- `calc_min_reflux` now solves the full first Underwood equation, `\u03a3 \u03b1\u1d62z\u1d62/(\u03b1\u1d62\u2212\u03c6) = 1\u2212q`. The search for \u03c6 stays between \u03b1_HK and \u03b1_LK, and that range always contains exactly one root. The second Underwood equation, `V_min = \u03a3 \u03b1\u1d62 D x_D\u1d62/(\u03b1\u1d62\u2212\u03c6)`, then gives `R_min = L_min/D`.\n- The constructor docstring defines `q_feed` as the liquid fraction of the feed on a molar basis. That matches the Underwood convention and how `calc_plates` uses it (`Lm = Ln + F + F(q\u22121)`).\n- In `calculate_heuristics`, the below-minimum branch now uses the local `min_reflux`, so it no longer reads `self.min_reflux` before it has been set.\n\n**Checks I ran.** For each one I fixed \u03b1 with a stub and computed the expected answer without calling the patched code.\n1. **Binary case against a McCabe\u2013Thiele pinch.** Setup: \u03b1=2.5, z=0.5, x_D=0.95, x_B=0.05. I found the expected value by intersecting the q-line with the equilibrium curve and taking `R_min = (x_D\u2212y*)/(y*\u2212x*)`. I solved for the intersection directly with `brentq`.\n   - q=1: expected 1.1000, got 1.1000000039.\n   - q=0.5: expected 1.498683, got 1.498683.\n   - q=0 (saturated vapour): expected 2.1, got 2.1.\n   - q=1.3 (subcooled): expected 0.940966, got 0.940966.\n   - q=\u22120.2 (superheated): expected 2.388815, got 2.388815.\n   \n   Before the patch, every q value would have given 1.1. The patched code now follows q correctly in both directions.\n2. **Ternary case with a light non-key.** Setup: \u03b1=(4,2,1), z=(0.3,0.4,0.3), with the keys being the 2nd and 3rd species. I got the expected value by finding \u03c6 with `brentq` and applying the second Underwood equation by hand.\n   - q=1: expected 0.896077, got 0.896077.\n   - q=0.5: expected 1.085639, got 1.085639.\n3. **Reversing the species order.** With species and key indices reversed, R_min was the same (0.896077 and 1.085639).\n4. **Scaling the flows.** Multiplying D and B by 10 leaves R_min unchanged at 1.498683, as an intensive ratio should.\n5. **The crash case.** I ran `calculate_heuristics` with `reflux=0.5`, below R_min=1.4987. It now prints the warning and returns reflux=2.2480, which is 1.5 \u00d7 R_min, instead of raising `AttributeError`.\n   - The other reflux settings still behave as before: `reflux=2.0` is passed through, `None` gives 1.5\u00b7R_min, and `\u22121.2` gives 1.7984 = 1.2\u00b7R_min.\n   - The Gilliland and Kirkbride steps produce plate counts that make sense: 13 to 16 plates, against a Fenske minimum of about 6.4 (ln 361/ln 2.5).\n6. **Existing tests.** All 3 tests in `tests/test_distillation.py` pass, including the two new ones.\n\n**Minor notes, not blocking.**\n- The new tests use mocks: one stubs `calc_min_reflux`, the other stubs the optimiser. Neither checks R_min against an analytic value; a binary McCabe\u2013Thiele case like check 1 would make a stronger regression test.\n- The optimiser's `tol=1e-10` gives R_min to about 1e-8 relative accuracy. That is fine for a shortcut-design method.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Underwood Rmin vs independent McCabe-Thiele pinch (binary, alpha=2.5, z=0.5, xD=0.95) across feed quality\", \"result\": \"holds\", \"detail\": \"q=1: 1.1000 vs 1.1000; q=0.5: 1.498683 vs 1.498683; q=0: 2.1 vs 2.1; q=1.3: 0.940966 vs 0.940966; q=-0.2: 2.388815 vs 2.388815\"},\n    {\"law\": \"Ternary Underwood with non-key (brentq root of 1st eq + 2nd eq by hand)\", \"result\": \"holds\", \"detail\": \"q=1: expected 0.896077 got 0.896077; q=0.5: expected 1.085639 got 1.085639\"},\n    {\"law\": \"Species permutation invariance\", \"result\": \"holds\", \"detail\": \"reversed species/key indices gives identical Rmin 0.896077 / 1.085639\"},\n    {\"law\": \"Extensive scaling (D,B x10) leaves intensive Rmin unchanged\", \"result\": \"holds\", \"detail\": \"1.498683 vs 1.498683\"},\n    {\"law\": \"Reflux below Rmin falls back to 1.5*Rmin without crash\", \"result\": \"holds\", \"detail\": \"reflux=0.5 < Rmin=1.4987 -> 2.2480 = 1.5*Rmin; reflux 2.0/None/-1.2 -> 2.0/2.248/1.798 as specified\"}\n  ]}\n```"
+}

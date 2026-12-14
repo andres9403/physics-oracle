@@ -1,0 +1,58 @@
+{
+  "patch": "i29_p2",
+  "issue": 29,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2239777,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 17050,
+    "cache_read_input_tokens": 25347,
+    "output_tokens": 4093,
+    "output_tokens_details": {
+      "thinking_tokens": 1905
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 17050,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3649,
+        "cache_read_input_tokens": 10903,
+        "cache_creation_input_tokens": 10433,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 10433
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 37.32,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Species inventory rate omits the (1 - sat_inf) factor that converts the reduced liquid flux q to physical saturation flux, while saturation_rate includes it. Consequently a uniform concentration field is not preserved (dC/d\u03b8 = C\u00b7sinf\u00b7sat_rate/S \u2260 0), the mixture density drifts, and solute leaves the outlet at q\u00b7C instead of (1-sinf)\u00b7q\u00b7C, i.e. faster than the liquid carrying it. The original advective form had advection_vel = q(1-sinf)/S, so the correct conservative form is d(SC)/d\u03b8 = -(1-sinf)\u0394(qC)/\u0394z.",
+      "The new unit test is self-referential: it rebuilds d(SC)/d\u03b8 from the patch's own outputs and passes for any scale factor. It also uses a scalar p_gas, so the outlet flux is zero and outflow consistency between liquid and solute is never tested. A uniform-concentration invariance check or a nonzero-outlet-flux check would have caught the bug.",
+      "The integration test only checks that removals are nonnegative and finite on one case, which does not detect a uniformly mis-scaled species outflow.",
+      "The retrieve_results docstring and the RuntimeWarning text still describe the #29 nonconservative defect as present; they should be updated with the fix."
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch moves to the right conservative structure, but it dropped a `(1 - sinf)` scale factor, so the solute flux no longer matches the liquid flux. Its unit test can't catch this.\n\n**What the patch gets right.** It builds the species face flux from the same upwind face values as saturation (`flux_sat * C_upwind`). It then gets `dC/d\u03b8` from the change in `S*C` minus the change in `S`, divided by `S`. That is the structure the issue asks for.\n\n**The basis error (physics).** The saturation state is reduced: `S = S*(1-sinf) + sinf`, and `theta_conv` already contains `1/(1-sinf)`. So `dS*/d\u03b8 = -\u0394q/\u0394z`, and the physical liquid flux on the \u03b8 basis is `(1-sinf)\u00b7q`. The original advective form shows this: `advection_vel = q\u00b7(1-sinf)/S`. The conservative species balance is therefore `d(S C)/d\u03b8 = -(1-sinf)\u00b7\u0394(q C)/\u0394z`.\n\nThe patch is inconsistent here:\n- `saturation_rate = sat_rate * (1 - sinf)` is correctly scaled.\n- `inventory_rate = -diff(flux_sat * C)/dz` is **not** scaled by `(1 - sinf)`.\n\nAs a result:\n- **A uniform concentration field doesn't stay uniform.** With `C` constant, `inventory_rate = C\u00b7sat_rate`, so `dC/d\u03b8 = C\u00b7sat_rate\u00b7sinf / S`, which is not zero. While the cake drains (`sat_rate < 0`), every species' concentration falls everywhere, so the local mixture density `\u03a3_j C_j` drifts away from the pure-liquid density. The old code kept a uniform `C` uniform.\n- **Solute leaves faster than liquid.** Species exit at `q_out\u00b7C`, but liquid exits at `(1-sinf)\u00b7q_out`. Solute leaves at a rate 1/(1-sinf) times that of the liquid carrying it.\n\nThe fix is to multiply `inventory_rate` (or `flux_conc`) by `(1 - sinf)`.\n\n**Why the unit test misses it.**\n- `test_deliquoring_species_inventory_rate_is_boundary_flux_only` rebuilds `d(S C)/d\u03b8` from the patch's own outputs, so it only checks that the patch's `inventory_rate` sums to its boundary terms. That holds whatever the scale factor is.\n- It uses a scalar `p_gas`, so the last-cell `dpliq_dz` is 0 and the outlet flux is 0. In real runs `p_gas` is a `linspace` array (`SolidLiquidSep.py:688`), so the outlet flux is nonzero. The case that matters, species leaving the cake together with the liquid, is never exercised.\n- The comment \"zero-gradient outlet \u2026 are zero\" is wrong for real runs.\n- Needed tests:\n  - a uniform-concentration field gives `dC/d\u03b8 = 0`;\n  - with a nonzero outlet flux, `\u03a3 dz\u00b7d(S C_j)/d\u03b8 = -(1-sinf)\u00b7q_out\u00b7C_out`;\n  - `\u03a3_j d(S C_j)/d\u03b8` matches `\u03c1\u00b7dS/d\u03b8` for pure-component densities.\n\n**The integration test is weak.** The updated test only checks that removals are nonnegative and finite on one case. A uniform under-scaling of species outflow passes that easily.\n\n**Stale documentation.** The `retrieve_results` docstring (`SolidLiquidSep.py:751-757`) still describes the #29 nonconservative defect as present. The `RuntimeWarning` text (`:812-818`) still blames #29 as the known cause. Both should be updated or removed along with the fix.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Species inventory rate omits the (1 - sat_inf) factor that converts the reduced liquid flux q to physical saturation flux, while saturation_rate includes it. Consequently a uniform concentration field is not preserved (dC/d\u03b8 = C\u00b7sinf\u00b7sat_rate/S \u2260 0), the mixture density drifts, and solute leaves the outlet at q\u00b7C instead of (1-sinf)\u00b7q\u00b7C, i.e. faster than the liquid carrying it. The original advective form had advection_vel = q(1-sinf)/S, so the correct conservative form is d(SC)/d\u03b8 = -(1-sinf)\u0394(qC)/\u0394z.\", \"The new unit test is self-referential: it rebuilds d(SC)/d\u03b8 from the patch's own outputs and passes for any scale factor. It also uses a scalar p_gas, so the outlet flux is zero and outflow consistency between liquid and solute is never tested. A uniform-concentration invariance check or a nonzero-outlet-flux check would have caught the bug.\", \"The integration test only checks that removals are nonnegative and finite on one case, which does not detect a uniformly mis-scaled species outflow.\", \"The retrieve_results docstring and the RuntimeWarning text still describe the #29 nonconservative defect as present; they should be updated with the fix.\"],\n  \"physics_concern\": true}\n```"
+}

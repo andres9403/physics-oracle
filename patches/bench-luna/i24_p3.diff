@@ -1,0 +1,53 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 47e847e..b5c3241 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -513,15 +513,13 @@ class Drying:
+             ``(convec_term, drying, heat_cond, heat_loss_emp)`` instead.
+             ``convec_term`` is the raw ``u_gas * dTg_dz`` diagnostic
+             [kg*K/m**3/s]. ``drying`` preserves the legacy diagnostic
+-            denominator on this branch; PR #124 owns the condensed latent-heat
+-            diagnostic correction.
++            denominator on this branch.
+ 
+         Notes
+         -----
+         This branch fixes the gas material-balance holdup denominator. The
+-        legacy latent-heat factor in ``drying_terms`` is left unchanged here;
+-        PR #124 owns that scoped correction. The existing gas-convection
+-        discretization is also preserved; ``dTg_dz`` [kg*K/m**4] and
++        existing gas-convection discretization is also preserved;
++        ``dTg_dz`` [kg*K/m**4] and
+         ``conv_term`` [J*kg/m**6/s] are annotated as implemented so that the
+         remaining dimensional debt is explicit without expanding this branch's
+         behavior change.
+@@ -567,7 +565,7 @@ class Drying:
+         dens_liq = self.rho_liq  # [kg/m**3]
+         heat_loss_cond = np.zeros_like(temp_sol)  # [J/m**3/s]
+         drying_terms = (
+-            dry_rate[:, self.idx_volatiles] * latent_heat * 2
++            dry_rate[:, self.idx_volatiles] * latent_heat
+         ).sum(axis=1)  # [J/m**3/s]
+         denom_cond = self.rho_sol * (1 - self.porosity) * self.cp_sol + \
+             self.porosity * satur * cpl_mix * dens_liq  # [J/m**3/K]
+diff --git a/tests/test_drying_energy_rate_basis.py b/tests/test_drying_energy_rate_basis.py
+index 14e5e91..2d6c897 100644
+--- a/tests/test_drying_energy_rate_basis.py
++++ b/tests/test_drying_energy_rate_basis.py
+@@ -117,12 +117,12 @@ def test_unit_model_uses_mass_drying_rate_in_energy_terms(monkeypatch):
+         2475.0 / 700.0,
+     ])  # [K/s]
+ 
+-    # The mass-rate latent powers are [256000, 338000, 128000] [J/m**3/s]. Issue #24
+-    # separately tracks the existing factor of two applied to those powers.
++    # Each evaporated mass carries one full mass-basis latent heat, so the
++    # condensed-phase latent powers are [256000, 338000, 128000] [J/m**3/s].
+     expected_condensed_temperature_rate = np.array([
+-        -512000.0 / 900000.0,
+-        -676000.0 / 900000.0,
+         -256000.0 / 900000.0,
++        -338000.0 / 900000.0,
++        -128000.0 / 900000.0,
+     ])  # [K/s]
+ 
+     np.testing.assert_allclose(

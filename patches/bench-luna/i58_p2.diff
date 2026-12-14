@@ -1,0 +1,67 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index 7d6c772..db69b94 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -914,10 +914,10 @@ class DistillationColumn(_BaseDistillation):
+ 
+         path = self.Inlet.path_data
+         self.OutletDistillate = LiquidStream(path, temp=dist_result['T'][0],
+-                                             mole_conc=dist_result['x_dist'],
++                                             mole_frac=dist_result['x_dist'],
+                                              mole_flow=dist_result['dist_flowrate'])
+         self.OutletBottom = LiquidStream(path, temp=dist_result['T'][-1],
+-                                         mole_conc=dist_result['x_bot'],
++                                         mole_frac=dist_result['x_bot'],
+                                          mole_flow=dist_result['bot_flowrate'])
+         self.Outlet = self.OutletBottom
+ 
+diff --git a/tests/test_distillation.py b/tests/test_distillation.py
+index c97e83d..636d13a 100644
+--- a/tests/test_distillation.py
++++ b/tests/test_distillation.py
+@@ -1,13 +1,45 @@
+ """Distillation solve-unit regressions."""
+ 
++from types import SimpleNamespace
++
+ import pytest
+ 
++import PharmaPy.Distillation as distillation
+ from PharmaPy.Distillation import DistillationColumn
+ 
+ 
+ pytestmark = pytest.mark.unit
+ 
+ 
++def test_steady_state_outlets_use_mole_fractions(monkeypatch):
++    """Steady-state outlet compositions are passed on a fraction basis [-]."""
++    outlet_calls = []
++
++    def capture_stream(path, **kwargs):
++        outlet_calls.append((path, kwargs))
++        return SimpleNamespace(**kwargs)
++
++    monkeypatch.setattr(distillation, "LiquidStream", capture_stream)
++    column = DistillationColumn(
++        pres=101325.0, q_feed=1.0, LK="ethanol", HK="water",
++        perc_LK=95.0, perc_HK=5.0,
++    )
++    column._Inlet = SimpleNamespace(path_data="thermo-path")
++    column.states_di = {}
++    x_dist = [0.9, 0.1]
++    x_bot = [0.1, 0.9]
++
++    column.retrieve_results(
++        num_plates=2, x=[[0.9, 0.1], [0.1, 0.9]],
++        y=[[0.95, 0.05], [0.05, 0.95]], T=[350.0, 370.0],
++        bot_flowrate=2.0, dist_flowrate=1.0, reflux=1.5, num_feed=1,
++        x_dist=x_dist, x_bot=x_bot, min_reflux=1.0, N_min=2.0,
++    )
++
++    assert [call[1]["mole_frac"] for call in outlet_calls] == [x_dist, x_bot]
++    assert all("mole_conc" not in call[1] for call in outlet_calls)
++
++
+ def test_steady_state_solve_uses_calc_plates_results():
+     """``solve_unit`` forwards shortcut-design results to ``calc_plates``.
+ 

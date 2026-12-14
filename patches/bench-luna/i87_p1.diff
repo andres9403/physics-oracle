@@ -1,0 +1,79 @@
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index d41bdb5..c41c4c4 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -1044,7 +1044,10 @@ class CSTR(_BaseReactor):
+                                    total_h=False, basis='mole')
+ 
+         h_in = (inlet_conc * h_inj).sum(axis=1) * 1000  # J/m**3
+-        h_temp = (mole_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
++        if 'vol' in self.states_uo:  # Semibatch has no material outflow
++            h_temp = (inlet_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
++        else:
++            h_temp = (mole_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
+         flow_term = inlet_flow * (h_in - h_temp)  # W
+ 
+         # Balance terms (W) - convert vol to L
+diff --git a/tests/test_semibatch_energy_balance.py b/tests/test_semibatch_energy_balance.py
+new file mode 100644
+index 0000000..99fc49c
+--- /dev/null
++++ b/tests/test_semibatch_energy_balance.py
+@@ -0,0 +1,57 @@
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++from PharmaPy.Reactors import CSTR
++
++
++@pytest.mark.parametrize('states_uo', [[], ['vol']])
++def test_energy_balance_convective_enthalpy_uses_correct_composition(
++        states_uo):
++    reactor = CSTR.__new__(CSTR)
++    reactor.states_uo = states_uo
++    reactor.temp_ref = 298.15
++    reactor.mask_species = np.array([True, False])
++    reactor.isothermal = False
++    reactor.Liquid_1 = SimpleNamespace(
++        getCpPure=lambda temp: (None, np.array([1.0, 1.0])),
++        getEnthalpy=lambda temp, temp_ref, total_h, basis: np.array([[3.0, 4.0]]),
++        getHeatOfRxn=lambda *args: np.zeros((1, 1)),
++    )
++    reactor._Kinetics = SimpleNamespace(
++        delta_hrxn=np.array([0.0]),
++        tref_hrxn=298.15,
++        stoich_matrix=np.zeros((1, 2)),
++        get_rxn_rates=lambda *args, **kwargs: np.zeros((1, 1)),
++    )
++    reactor.Inlet = SimpleNamespace(
++        getEnthalpy=lambda *args, **kwargs: np.array([[10.0, 20.0]])
++    )
++    reactor.heat_transfer = lambda *args: np.array([0.0])
++
++    inlet_conc = np.array([[2.0, 1.0]])
++    holdup_conc = np.array([[0.5, 2.0]])
++    inputs = {'Inlet': {
++        'vol_flow': np.array([0.1]),
++        'mole_conc': inlet_conc,
++        'temp': np.array([300.0]),
++    }}
++
++    result = reactor.energy_balances(
++        0.0, holdup_conc, np.array([1.0]), np.array([300.0]), None,
++        inputs,
++    )
++
++    if 'vol' in states_uo:
++        # F * sum(C_in * (h_in - h(T))) / (V * sum(C * Cp))
++        flow_term = 0.1 * np.sum(inlet_conc * (np.array([[10.0, 20.0]]) - [3.0, 4.0])) * 1000
++    else:
++        # CSTR outlet enthalpy is weighted by the holdup composition.
++        flow_term = 0.1 * (
++            np.sum(inlet_conc * np.array([[10.0, 20.0]])
++                   - holdup_conc * np.array([[3.0, 4.0]]))
++        ) * 1000
++    heat_capacity = np.sum(holdup_conc * 1000)
++
++    np.testing.assert_allclose(result, flow_term / heat_capacity)

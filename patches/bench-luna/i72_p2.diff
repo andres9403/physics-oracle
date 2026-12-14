@@ -1,0 +1,101 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index f4ad02f..de5c106 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -213,7 +213,8 @@ class _BaseDistillation:
+ 
+         def f(phi):
+             fun = (sum(alpha * z_feed /
+-                       (alpha - phi + np.finfo(float).eps)))**2
++                       (alpha - phi + np.finfo(float).eps)) -
++                   (1 - self.q_feed))**2
+ 
+             return fun
+ 
+@@ -263,7 +264,7 @@ class _BaseDistillation:
+                 'Specified reflux less than min_reflux, calculation proceeds '
+                 'with 1.5 * min_reflux')
+ 
+-            reflux = 1.5 * self.min_reflux
++            reflux = 1.5 * min_reflux
+ 
+         else:
+             reflux = self.reflux
+diff --git a/tests/test_distillation.py b/tests/test_distillation.py
+index 63c5fc8..c209afb 100644
+--- a/tests/test_distillation.py
++++ b/tests/test_distillation.py
+@@ -1,3 +1,4 @@
++import numpy as np
+ import pytest
+ 
+ pytest.importorskip("assimulo")
+@@ -55,3 +56,68 @@ def test_steady_state_solve_uses_calc_plates_results(monkeypatch):
+         "reflux": 1.8,
+         "num_plates": 7,
+     }]
++
++
++def test_min_reflux_underwood_root_uses_feed_quality(monkeypatch):
++    from scipy.optimize import brentq
++
++    q_feed = 0.5
++    z_feed = [0.5, 0.5]
++    alpha = [2.5, 1.0]
++    x_dist = [0.9, 0.1]
++    dist_flowrate = 1.0
++    column = DistillationColumn(
++        pres=101325,
++        q_feed=q_feed,
++        LK="ethanol",
++        HK="water",
++        perc_LK=95.0,
++        perc_HK=5.0,
++    )
++    column.LK_index = 0
++    column.HK_index = 1
++    monkeypatch.setattr(column, "get_alpha", lambda pres, x: np.array(alpha))
++
++    def underwood_equation(phi):
++        underwood_sum = sum(a * z / (a - phi)
++                            for a, z in zip(alpha, z_feed))
++        return underwood_sum - (1 - q_feed)
++
++    phi_expected = brentq(underwood_equation, 1.0 + 1e-8, 2.5 - 1e-8)
++    vapor_min = sum(a * flow * x / (a - phi_expected)
++                    for a, flow, x in zip(alpha, [dist_flowrate] * 2, x_dist))
++    expected_min_reflux = vapor_min - 1
++
++    min_reflux = column.calc_min_reflux(
++        x_dist, [0.1, 0.9], dist_flowrate, 1.0, z_feed=z_feed)
++
++    assert min_reflux == pytest.approx(expected_min_reflux)
++
++
++def test_positive_reflux_below_minimum_uses_local_minimum(monkeypatch):
++    column = DistillationColumn(
++        pres=101325,
++        q_feed=1.0,
++        LK="ethanol",
++        HK="water",
++        perc_LK=95.0,
++        perc_HK=5.0,
++        reflux=0.2,
++        num_plates=5,
++        num_feed=2,
++    )
++    column.z_feed = np.array([0.5, 0.5])
++    balances = {
++        "x_dist": [0.95, 0.05],
++        "x_bottom": [0.05, 0.95],
++        "dist_flow": 1.0,
++        "bottom_flow": 1.0,
++    }
++    monkeypatch.setattr(column, "global_material_bce", lambda z: (
++        balances["x_dist"], balances["x_bottom"], 1.0, 1.0))
++    monkeypatch.setattr(column, "calc_min_reflux", lambda *args: 0.8)
++    monkeypatch.setattr(column, "calc_num_min", lambda *args: 2.0)
++
++    result = column.calculate_heuristics()
++
++    assert result["reflux"] == pytest.approx(1.2)

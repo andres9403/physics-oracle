@@ -1,0 +1,83 @@
+{
+  "issue": 24,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 90731,
+    "cached_input_tokens": 75520,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2803,
+    "reasoning_output_tokens": 1127
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '460,610p' PharmaPy/Drying_Model.py && rg -n \\\"def energy_balance|def getHeatVaporization|def getCp\\\\(|def getDensity|latent_heat|dry_rate\\\" PharmaPy/Drying_Model.py PharmaPy\"",
+    "/bin/bash -lc \"sed -n '600,645p' PharmaPy/Phases.py && sed -n '330,380p' PharmaPy/Drying_Model.py && sed -n '250,285p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i24_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the same condensed state and heat capacity, latent cooling at power Q is canceled by convective heating at the same power, when these are the only condensed-phase energy terms.",
+      "equation_latex": "\\left.\\frac{dT_c}{dt}\\right|_{\\dot m_i,\\,h=0}+\\left.\\frac{dT_c}{dt}\\right|_{\\dot m_i=0,\\,h a_V(T_g-T_c)=Q}=0,\\qquad Q=\\sum_i\\dot m_i\\Delta H_{vap,i}",
+      "symbols": "T_c is condensed-phase temperature [K]; t is time [s]; \\dot m_i is volatile mass evaporation rate per bed volume [kg/m^3/s]; \\Delta H_{vap,i} is mass-basis latent heat [J/kg]; h is the heat-transfer coefficient [W/m^2/K]; a_V is interfacial area per bed volume [m^2/m^3]; T_g is gas temperature [K]; Q is latent power per bed volume [J/m^3/s].",
+      "assumptions": [
+        "Both evaluations use the same condensed temperature, saturation, composition, and condensed heat capacity.",
+        "Latent heat and convection are the only condensed-phase energy terms; heat loss and gas convection are zero.",
+        "The heating case uses a node-wise gas-to-condensed temperature difference that supplies exactly Q at each node."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance, including its condensed-phase latent term and heat_transf term.",
+      "exercises_change": true,
+      "reasoning": "The two evaluations independently set the latent power and convective power to equal magnitudes. With a common condensed heat capacity, their temperature-rate contributions must cancel. The check calls energy_balance and compares the two returned condensed-temperature derivatives; it does not derive either expected value by repeating the implementation formula.",
+      "problems": [
+        "The relation relies on the test's fixed condensed state and heat capacity across both cases; it would not hold if evaporation-induced state changes were included between evaluations.",
+        "The mock property objects must satisfy the attributes and method signatures used by Drying.energy_balance."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, energy conservation equations; Mujumdar, Handbook of Industrial Drying."
+    },
+    {
+      "file": "i24_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With latent heat as the only condensed-phase energy term, condensed-phase heat capacity per bed volume times the temperature rate equals negative latent power per bed volume.",
+      "equation_latex": "\\left[(1-\\varepsilon)\\rho_s c_{p,s}+\\varepsilon S\\rho_l c_{p,l}\\right]\\frac{dT_c}{dt}=-\\sum_i\\dot m_i\\Delta H_{vap,i}",
+      "symbols": "\\varepsilon is cake porosity [-]; \\rho_s and c_{p,s} are solid density [kg/m^3] and mass heat capacity [J/kg/K]; S is liquid saturation [-]; \\rho_l and c_{p,l} are liquid density [kg/m^3] and mass heat capacity [J/kg/K]; T_c is condensed temperature [K]; t is time [s]; \\dot m_i is volatile mass evaporation rate per bed volume [kg/m^3/s]; \\Delta H_{vap,i} is mass-basis latent heat [J/kg].",
+      "assumptions": [
+        "Solid and retained liquid share the condensed temperature.",
+        "Gas-to-condensed heat transfer and heat loss are zero.",
+        "The rates and latent heats use the mass bases stated, and the heat capacity includes only solid and retained liquid."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance, specifically dTcond_dt, denom_cond, and the latent-power calculation.",
+      "exercises_change": true,
+      "reasoning": "The expected rate is computed from independently supplied latent heats and condensed material properties, then compared with the condensed derivative returned by energy_balance. Units close to K/s. The test supplies a nonzero evaporation rate and zero gas-to-condensed temperature difference, so the latent contribution is exercised.",
+      "problems": [
+        "The law applies to the condensed balance with no other condensed heat sources or sinks; the test sets the heat-transfer term to zero by using equal gas and condensed temperatures.",
+        "The property mocks and supplied liquid composition must represent a normalized mixture for the specified mixture heat capacity."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, energy conservation equations; Mujumdar, Handbook of Industrial Drying."
+    },
+    {
+      "file": "i24_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The magnitude of the latent contribution to the condensed-temperature rate is latent power divided by condensed-phase heat capacity per bed volume.",
+      "equation_latex": "\\left|\\mathrm{drying}_{diag}\\right|=\\left|\\left.\\frac{dT_c}{dt}\\right|_{h=0}\\right|=\\frac{\\sum_i\\dot m_i\\Delta H_{vap,i}}{(1-\\varepsilon)\\rho_s c_{p,s}+\\varepsilon S\\rho_l c_{p,l}}",
+      "symbols": "\\mathrm{drying}_{diag} is the latent-heat diagnostic returned by energy_balance(return_terms=True) [K/s]; T_c is condensed temperature [K]; \\dot m_i is volatile mass evaporation rate per bed volume [kg/m^3/s]; \\Delta H_{vap,i} is mass-basis latent heat [J/kg]; \\varepsilon is porosity [-]; \\rho_s and c_{p,s} are solid density [kg/m^3] and mass heat capacity [J/kg/K]; S is liquid saturation [-]; \\rho_l and c_{p,l} are liquid density [kg/m^3] and mass heat capacity [J/kg/K].",
+      "assumptions": [
+        "The diagnostic represents the latent contribution to the condensed-temperature rate.",
+        "Latent heat is the only condensed-phase energy term; heat transfer and heat loss are zero.",
+        "The diagnostic's sign is ignored by comparing magnitudes."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance(return_terms=True), whose second returned term is self.drying.",
+      "exercises_change": true,
+      "reasoning": "The check compares the returned latent diagnostic against an independently computed physical rate based on supplied latent heats and condensed heat capacity. It tests the diagnostic's stated K/s meaning and its condensed-phase denominator; the magnitudes avoid depending on the sign convention.",
+      "problems": [
+        "It assumes the second return value remains the latent diagnostic; that is the return ordering documented by energy_balance.",
+        "The diagnostic is checked only in a setup with zero heat transfer and heat loss, where it can be isolated from the other condensed energy terms."
+      ],
+      "reference": "none confident"
+    }
+  ]
+}

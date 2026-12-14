@@ -1,0 +1,37 @@
+{
+  "issue": 80,
+  "patch": "i80_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "bdbac472b2",
+  "error": null,
+  "usage": {
+    "input_tokens": 192261,
+    "cached_input_tokens": 170496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 1721,
+    "reasoning_output_tokens": 419
+  },
+  "duration_s": 42.7,
+  "files": [
+    "PharmaPy/DynamicExtraction.py",
+    "tests/test_dynamic_extractor_stage_efficiency.py"
+  ],
+  "src_files": [
+    "PharmaPy/DynamicExtraction.py"
+  ],
+  "test_files": [
+    "tests/test_dynamic_extractor_stage_efficiency.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"get_augmented_arrays|temp_augm|DynamicExtractor|energy_balances\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '1,130p' PharmaPy/DynamicExtraction.py && sed -n '300,380p' PharmaPy/DynamicExtraction.py && sed -n '1,290p' tests/test_dynamic_extractor_stage_efficiency.py\"",
+    "/bin/bash -lc \"sed -n '130,380p' tests/test_dynamic_extractor_stage_efficiency.py && sed -n '300,380p' PharmaPy/DynamicExtraction.py && rg -n \\\"target_states|initialize_model|idx_raff|light_phase\\\" PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_stage_efficiency.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_stage_efficiency.py && git status --short'"
+  ],
+  "summary": "Fixed `get_augmented_arrays` so inlet temperatures follow the light and heavy phase roles, matching the composition arrays. Added a regression test for a solvent-light/feed-heavy extractor with different inlet temperatures.\n\nValidation: `./.python -m pytest tests/test_dynamic_extractor_stage_efficiency.py -q` \u2014 6 passed. `git diff --check` passed."
+}

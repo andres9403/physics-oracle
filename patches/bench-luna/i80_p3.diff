@@ -1,0 +1,59 @@
+diff --git a/PharmaPy/DynamicExtraction.py b/PharmaPy/DynamicExtraction.py
+index d13bfe6..5a82ee2 100644
+--- a/PharmaPy/DynamicExtraction.py
++++ b/PharmaPy/DynamicExtraction.py
+@@ -343,8 +343,8 @@ class DynamicExtractor:
+ 
+         x_augm = np.vstack((x_in, di_states['x_i']))  # [-]
+         y_augm = np.vstack((di_states['y_i'], y_in))  # [-]
+-        temp_augm = np.hstack((temp_in['feed'], di_states['temp'],
+-                               temp_in['solvent']))  # [K]
++        temp_augm = np.hstack((temp_in[light], di_states['temp'],
++                               temp_in[heavy]))  # [K]
+ 
+         light_flows = np.zeros(self.num_stages + 1)  # [mol/s]
+         heavy_flows = np.zeros_like(light_flows)  # [mol/s]
+diff --git a/tests/test_dynamic_extractor_stage_efficiency.py b/tests/test_dynamic_extractor_stage_efficiency.py
+index 0247e93..f283c5b 100644
+--- a/tests/test_dynamic_extractor_stage_efficiency.py
++++ b/tests/test_dynamic_extractor_stage_efficiency.py
+@@ -237,6 +237,39 @@ def test_material_balances_reject_unbroadcastable_distribution_coefficients():
+         extractor.material_balances(0.0, **_three_stage_material_inputs())
+ 
+ 
++def test_augmented_temperatures_follow_light_and_heavy_phase_roles():
++    """Inlet temperatures stay paired with their phase compositions."""
++    extractor = dynamic_extraction.DynamicExtractor(num_stages=1)
++    extractor.target_states = {
++        "light_phase": "solvent",
++        "heavy_phase": "feed",
++    }
++    di_states = {
++        "x_i": np.array([[0.4, 0.6]]),
++        "y_i": np.array([[0.7, 0.3]]),
++        "temp": np.array([300.0]),  # [K]
++    }
++    inputs = {
++        "feed": {"Inlet": {
++            "mole_frac": np.array([0.8, 0.2]),
++            "mole_flow": 2.0,
++            "temp": 320.0,
++        }},
++        "solvent": {"Inlet": {
++            "mole_frac": np.array([0.1, 0.9]),
++            "mole_flow": 3.0,
++            "temp": 280.0,
++        }},
++    }
++
++    x_augm, y_augm, temp_augm, _, _ = extractor.get_augmented_arrays(
++        di_states, inputs)
++
++    np.testing.assert_allclose(x_augm[0], inputs["solvent"]["Inlet"]["mole_frac"])
++    np.testing.assert_allclose(y_augm[-1], inputs["feed"]["Inlet"]["mole_frac"])
++    np.testing.assert_allclose(temp_augm, [280.0, 300.0, 320.0])
++
++
+ def test_initialize_model_solves_componentwise_distribution_coefficients(
+         data_path):
+     """Real phase and root collaborators solve every staged ``K_i`` row."""

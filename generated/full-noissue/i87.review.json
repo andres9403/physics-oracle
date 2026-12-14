@@ -1,0 +1,91 @@
+{
+  "issue": 87,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 282529,
+    "cached_input_tokens": 235392,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 6766,
+    "reasoning_output_tokens": 4165
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (BatchReactor|CSTR|PlugFlowReactor)|def solve_unit|def .*balance|delta_hrxn|adiabatic|mole_conc\" PharmaPy/Reactors.py'",
+    "/bin/bash -lc \"sed -n '620,710p' PharmaPy/Reactors.py && sed -n '970,1078p' PharmaPy/Reactors.py && sed -n '1510,1700p' PharmaPy/Reactors.py && sed -n '1770,1900p' PharmaPy/Reactors.py\"",
+    "/bin/bash -lc \"sed -n '710,820p' PharmaPy/Reactors.py && sed -n '880,925p' PharmaPy/Reactors.py && sed -n '1070,1145p' PharmaPy/Reactors.py && sed -n '1,180p' tests/integration/data/pfr_test_pure_comp.json && rg -n \\\"def getHeatOfRxn|def getEnthalpy|def getCpPure|mask_species|partic_species\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '250,330p' PharmaPy/Reactors.py && sed -n '1135,1215p' PharmaPy/Reactors.py && sed -n '130,285p' PharmaPy/ThermoModule.py && sed -n '220,340p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"rg -n \\\"vol_tank|vol_offset|unit_model\\\" PharmaPy/Reactors.py | head -45 && sed -n '450,575p' PharmaPy/Reactors.py && sed -n '1930,1985p' PharmaPy/Reactors.py\"",
+    "/bin/bash -lc \"sed -n '350,425p' PharmaPy/Reactors.py && sed -n '1688,1750p' PharmaPy/Reactors.py && sed -n '1460,1505p' PharmaPy/Reactors.py && rg -n \\\"class LiquidPhase|mole_conc\\\" PharmaPy/Phases.py | head -25\"",
+    "/bin/bash -lc \"sed -n '100,215p' PharmaPy/Phases.py && rg -n \\\"class LiquidStream|def __init__\\\" PharmaPy/Streams.py | head -25 && sed -n '100,220p' PharmaPy/Streams.py && sed -n '1410,1465p' PharmaPy/Reactors.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i87_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a constant-volume, adiabatic batch reaction A + B \u2192 C with equimolar A and B, sensible enthalpy plus reaction formation enthalpy is conserved, reactive mass is conserved, and the concentration follows the integrated second-order rate law.",
+      "equation_latex": "\\sum_j C_j(t)\\int_{T_r}^{T(t)}c_{p,j}(T')\\,dT'-\\sum_j C_j(0)\\int_{T_r}^{T_0}c_{p,j}(T')\\,dT'+\\left(C_{A,0}-C_A(t)\\right)\\Delta H_{\\mathrm{rxn}}(T_r)=0,\\quad \\sum_{j\\in\\{A,B,C\\}}M_jC_j(t)=\\sum_{j\\in\\{A,B,C\\}}M_jC_j(0),\\quad C_A(t)=\\frac{C_{A,0}}{1+kC_{A,0}t}",
+      "symbols": "C_j is species j concentration; T and T_0 are reactor and initial temperatures; T_r is the heat-of-reaction reference temperature; c_{p,j} is species j molar heat capacity; \u0394H_rxn is reaction enthalpy per mole of A consumed; M_j is molar mass; k is the second-order rate constant; t is time.",
+      "assumptions": [
+        "Constant liquid volume and negligible jacket heat transfer, as configured in the candidate.",
+        "Ideal mixture enthalpy is the sum of pure-species sensible enthalpies plus reaction formation enthalpy; the code applies Kirchhoff\u2019s law using species heat capacities.",
+        "The A + B \u2192 C stoichiometry is mass-balanced for the supplied data, and the equimolar feed reduces the kinetics to \u2212dC_A/dt = k C_A\u00b2.",
+        "The candidate checks only reactive-species mass; the inert concentration is fixed, so this is equivalent to checking total mass conservation for this setup."
+      ],
+      "code_under_test": "PharmaPy.Reactors.BatchReactor.material_balances, energy_balances, and solve_unit",
+      "exercises_change": true,
+      "reasoning": "The candidate constructs the enthalpy expectation analytically from the supplied heat-capacity polynomials and reaction enthalpy, and independently derives the equimolar second-order batch law. Its implementation uses the batch reactor\u2019s participating-species state order A, B, C and restores the fixed inert concentration for the enthalpy check. The stated tolerance is tight relative to the configured solver tolerances and the negligible heat leak.",
+      "problems": [
+        "The mass check omits the inert solvent explicitly; it is valid here because that concentration is fixed by the batch model.",
+        "The result depends on the supplied data retaining the expected species names and order, which the candidate obtains from the JSON file."
+      ],
+      "reference": "H. S. Fogler, Elements of Chemical Reaction Engineering, batch-reactor mole balances and energy balances."
+    },
+    {
+      "file": "i87_c2.py",
+      "verdict": "wrong",
+      "confidence": "medium",
+      "law": "A steady, perfectly mixed CSTR with constant volume and density obeys Q(C_in,j \u2212 C_j) + \u03bd_j rV = 0; for first-order A consumption, C_A = C_A,in/(1 + k\u03c4).",
+      "equation_latex": "C_A^{ss}=\\frac{C_{A,in}}{1+k\\tau},\\quad C_j^{ss}=C_{j,in}+\\nu_j\\left(C_{A,in}-C_A^{ss}\\right),\\quad \\tau=\\frac{V}{Q}",
+      "symbols": "C_j and C_j,in are reactor/outlet and inlet concentrations; \u03bd_j is the species stoichiometric coefficient with \u03bd_A = \u22121; k is the first-order rate constant; V is liquid volume; Q is volumetric flow; \u03c4 is residence time.",
+      "assumptions": [
+        "Perfect mixing, fixed reactor volume, and equal inlet and outlet volumetric flow.",
+        "First-order kinetics and isothermal operation.",
+        "The final state is close to steady state after 40 nominal residence times."
+      ],
+      "code_under_test": "PharmaPy.Reactors.CSTR.material_balances and solve_unit",
+      "exercises_change": true,
+      "reasoning": "The equations match the CSTR material-balance implementation for the stated formal stoichiometry. However, the candidate calls this a physical A \u2192 C reaction while the supplied property data give A and C different molecular formulas and molar masses (105.52 versus 204.6941 g/mol). That single-species reaction violates elemental and mass conservation, so it is not a physically valid reaction for a physics-oracle invariant. The stated transient-decay estimate is also inaccurate: the slow product washout mode decays on \u03c4, giving exp(\u221240), rather than exp(\u2212(1/\u03c4+k)t); this remains negligible for the chosen run time but is a concrete assumption error.",
+      "problems": [
+        "A \u2192 C is not mass- or element-balanced for the supplied A and C data; the reaction as stated is physically impossible without omitted species.",
+        "The asserted slowest-mode decay rate is wrong: the product washout mode decays as exp(\u2212t/\u03c4), not exp(\u2212(1/\u03c4+k)t).",
+        "The candidate checks the concentration balances of all four listed species, but it does not check total mass conservation."
+      ],
+      "reference": "O. Levenspiel, Chemical Reaction Engineering, ideal mixed-flow reactor material balances."
+    },
+    {
+      "file": "i87_c3.py",
+      "verdict": "wrong",
+      "confidence": "medium",
+      "law": "At steady state in an adiabatic plug-flow reactor with constant volumetric flow, A + C is invariant for a 1:1 A \u2192 C conversion, and sensible plus formation enthalpy is conserved along the flow.",
+      "equation_latex": "C_A(V)+C_C(V)=C_{A,in},\\quad \\sum_j C_j(V)\\int_{T_r}^{T(V)}c_{p,j}(T')\\,dT'-\\sum_j C_{j,in}\\int_{T_r}^{T_{in}}c_{p,j}(T')\\,dT'+\\left(C_{A,in}-C_A(V)\\right)\\Delta H_{\\mathrm{rxn}}(T_r)=0",
+      "symbols": "C_j(V) and C_j,in are species concentrations at reactor coordinate V and at the inlet; T(V), T_in, and T_r are local, inlet, and reference temperatures; c_p,j is species molar heat capacity; \u0394H_rxn is reaction enthalpy per mole of A consumed.",
+      "assumptions": [
+        "Steady state, constant volumetric flow and density, and negligible axial dispersion and wall heat transfer.",
+        "Ideal mixture enthalpy and Kirchhoff temperature correction using the supplied heat capacities.",
+        "The candidate uses a finite-volume discretization and allows a 2e-3 residual for its estimated energy discretization error."
+      ],
+      "code_under_test": "PharmaPy.Reactors.PlugFlowReactor.material_balances, energy_balances, and solve_unit",
+      "exercises_change": true,
+      "reasoning": "The stoichiometric invariant and enthalpy closure follow from the formal 1:1 reaction and the configured adiabatic energy balance; the analytic heat-capacity integral is independent of the implementation and the tolerance allows the stated discretization error. But the physical reaction specified by the candidate is not valid for the supplied species: A and C have different elemental formulas and molar masses. That violates elemental and mass conservation, so the candidate cannot serve as a physically correct oracle for this setup.",
+      "problems": [
+        "A \u2192 C is not mass- or element-balanced for the supplied A and C data; the stated reaction is physically impossible without omitted species.",
+        "The energy check is applied to finite-volume cell states, so its tolerance must continue to accommodate spatial-discretization error if the grid or scheme changes.",
+        "The candidate assumes a steady state after 30 residence times; it checks only the final simulated profile."
+      ],
+      "reference": "H. S. Fogler, Elements of Chemical Reaction Engineering, adiabatic energy balances for flow reactors."
+    }
+  ]
+}

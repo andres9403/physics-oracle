@@ -1,0 +1,43 @@
+{
+  "issue": 24,
+  "patch": "i24_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "18442e9c16",
+  "error": null,
+  "usage": {
+    "input_tokens": 275475,
+    "cached_input_tokens": 230016,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3131,
+    "reasoning_output_tokens": 1367
+  },
+  "duration_s": 69.5,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_energy_rate_basis.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_energy_rate_basis.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"drying_terms|energy_balance|getHeatVaporization\" PharmaPy/Drying_Model.py tests'",
+    "/bin/bash -lc 'git status --short --branch'",
+    "/bin/bash -lc \"sed -n '1,240p' tests/test_drying_energy_rate_basis.py\"",
+    "/bin/bash -lc \"sed -n '475,590p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_energy_rate_basis.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py && git status --short'",
+    "/bin/bash -lc 'file PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py'",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); p.write_bytes(b.replace(b'\\\\r\\\\n', b'\\\\n').replace(b'\\\\n', b'\\\\r\\\\n'))\\\" && git diff --check && git diff --stat && git status --short\"",
+    "/bin/bash -lc 'git diff --stat && git diff -- PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py && git status --short && file PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check'"
+  ],
+  "summary": "Removed the unsupported factor of two from the condensed-phase latent heat term. Updated the existing regression test to expect a single application of latent heat with heat transfer and loss set to zero.\n\nVerified with `./.python -m pytest tests/test_drying_energy_rate_basis.py -q` \u2014 **1 passed**."
+}

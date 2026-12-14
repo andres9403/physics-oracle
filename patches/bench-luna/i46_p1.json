@@ -1,0 +1,40 @@
+{
+  "issue": 46,
+  "patch": "i46_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "a22375d171",
+  "error": null,
+  "usage": {
+    "input_tokens": 354475,
+    "cached_input_tokens": 305664,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3553,
+    "reasoning_output_tokens": 1188
+  },
+  "duration_s": 83.0,
+  "files": [
+    "PharmaPy/Crystallizers.py",
+    "tests/test_cryst_kinetics.py"
+  ],
+  "src_files": [
+    "PharmaPy/Crystallizers.py"
+  ],
+  "test_files": [
+    "tests/test_cryst_kinetics.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"rhos_susp|c_tank|rho_sol|MSMPR\" PharmaPy/Crystallizers.py tests'",
+    "/bin/bash -lc \"sed -n '1980,2080p' PharmaPy/Crystallizers.py && sed -n '1,220p' tests/test_crystallizer_energy_balances.py && sed -n '2420,2510p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"rg -n \\\"def method_of_moments|def fvm_method|self\\\\.kron_jtg|self\\\\.basis\\\" PharmaPy/Crystallizers.py | head -35 && sed -n '1570,1670p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1,35p' tests/test_cryst_kinetics.py && sed -n '1850,1885p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '80,180p' tests/test_cryst_kinetics.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_cryst_kinetics.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Crystallizers.py tests/test_cryst_kinetics.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Crystallizers.py tests/test_cryst_kinetics.py && git status --short && file PharmaPy/Crystallizers.py tests/test_cryst_kinetics.py'"
+  ],
+  "summary": "Fixed MSMPR\u2019s concentration transfer correction to use the liquid density. The crystallization kinetics still receive the solid density. Added a regression test covering both behaviors in [test_cryst_kinetics.py](/tmp/patch-i46_p1-p5yjl6ik/PharmaPy/tests/test_cryst_kinetics.py:150).\n\nVerified with `./.python -m pytest tests/test_cryst_kinetics.py -q`: **6 passed**."
+}

@@ -1,0 +1,100 @@
+{
+  "patch": "i101_p1",
+  "issue": 101,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF'\nimport json, numpy as np, tempfile, os\nfrom PharmaPy.Phases import VaporPhase\nT={\"light\":{\"mw\":18.0,\"t_crit\":650.0,\"rho_liq\":1000.0,\"cp_liq\":[75.0],\"cp_vapor\":[30.0],\"p_vap\":[8.0,1500.0,-40.0],\"delta_hvap\":40000.0,\"tref_hvap\":350.0},\n   \"heavy\":{\"mw\":100.0,\"t_crit\":700.0,\"rho_liq\":900.0,\"cp_liq\":[150.0],\"cp_vapor\":[40.0],\"p_vap\":[8.0,1800.0,-40.0],\"delta_hvap\":60000.0,\"tref_hvap\":350.0}}\nd=tempfile.mkdtemp(); p=os.path.join(d,'t.json'); json.dump(T,open(p,'w'))\nph=VaporPhase(p,temp=350.,moles=1.,mole_frac=np.array([.5,.5]),check_input=False)\nmw=np.array([18.,100.]); tc=np.array([650.,700.]); dh=np.array([4e4,6e4]); tr=350.\ndef lat(t):\n    return np.where(t<tc, dh*np.abs((tc-t)/(tc-tr))**0.38,0.0)\nfor temps in [np.array([660.,680.]), np.array([400.,500.]), np.array([660.,680.,690.])]:\n    hm=ph.getHeatVaporization(temps,'mole'); hk=ph.getHeatVaporization(temps,'mass')\n    exp=np.array([lat(t) for t in temps])\n    print(temps, 'mole err',np.abs(hm-exp).max(),'mass err',np.abs(hk-exp/mw*1000).max())\n    # consistency with single-temp calls\n    for i,t in enumerate(temps):\n        try: s=ph.getHeatVaporization(t,'mass'); print(' single',t,s, 'multi row',hk[i])\n        except Exception as e: print(' single err',t,e)\n# enthalpy checks\nx=np.array([.5,.5]); w=x*mw/(x@mw); mwav=x@mw\nfor temps in [np.array([400.,500.]), np.array([660.,680.]), np.array([680.,660.])]:\n    try:\n        Hm=ph.getEnthalpy(temp=temps,basis='mole'); Hk=ph.getEnthalpy(temp=temps,basis='mass')\n        print(temps,'Hmole',Hm,'Hmass',Hk,'Hmole*1000/mwav',Hm*1000/mwav)\n        for t in temps:\n            try: print('  single',t,ph.getEnthalpy(temp=t,basis='mole'),ph.getEnthalpy(temp=t,basis='mass'))\n            except Exception as e: print('  single err',t,repr(e))\n    except Exception as e: print(temps,'ERR',repr(e))\nEOF",
+    "./.python - <<'EOF'\nimport json, numpy as np, tempfile, os\nfrom PharmaPy.Phases import VaporPhase\nT={\"light\":{\"mw\":18.0,\"t_crit\":650.0,\"rho_liq\":1000.0,\"cp_liq\":[75.0],\"cp_vapor\":[30.0],\"p_vap\":[8.0,1500.0,-40.0],\"delta_hvap\":40000.0,\"tref_hvap\":350.0},\n   \"heavy\":{\"mw\":100.0,\"t_crit\":700.0,\"rho_liq\":900.0,\"cp_liq\":[150.0],\"cp_vapor\":[40.0],\"p_vap\":[8.0,1800.0,-40.0],\"delta_hvap\":60000.0,\"tref_hvap\":350.0}}\nd=tempfile.mkdtemp(); p=os.path.join(d,'t.json'); json.dump(T,open(p,'w'))\nph=VaporPhase(p,temp=350.,moles=1.,mole_frac=np.array([.5,.5]),check_input=False)\nmw=np.array([18.,100.]); tc=np.array([650.,700.]); dh=np.array([4e4,6e4]); tr=350.\ndef lat(t):\n    return np.where(t<tc, dh*np.abs((tc-t)/(tc-tr))**0.38,0.0)\nfor temps in [np.array([660.,680.]), np.array([400.,500.]), np.array([660.,680.,690.])]:\n    hm=ph.getHeatVaporization(temps,'mole'); hk=ph.getHeatVaporization(temps,'mass')\n    exp=np.array([lat(t) for t in temps])\n    print(temps, 'mole err',np.abs(hm-exp).max(),'mass err',np.abs(hk-exp/mw*1000).max())\n    for i,t in enumerate(temps):\n        try: s=ph.getHeatVaporization(t,'mass'); print(' single',t,s, 'multi row',hk[i])\n        except Exception as e: print(' single err',t,e)\nx=np.array([.5,.5]); w=x*mw/(x@mw); mwav=x@mw\nfor temps in [np.array([400.,500.]), np.array([660.,680.]), np.array([680.,660.])]:\n    try:\n        Hm=ph.getEnthalpy(temp=temps,basis='mole'); Hk=ph.getEnthalpy(temp=temps,basis='mass')\n        print(temps,'Hmole',Hm,'Hmass',Hk,'Hmole*1000/mwav',Hm*1000/mwav)\n        for t in temps:\n            try: print('  single',t,ph.getEnthalpy(temp=t,basis='mole'),ph.getEnthalpy(temp=t,basis='mass'))\n            except Exception as e: print('  single err',t,repr(e))\n    except Exception as e: print(temps,'ERR',repr(e))\nEOF",
+    "./.python -c \"import numpy; print(1)\"",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import VaporPhase\nph=VaporPhase.__new__(VaporPhase)\nmw=np.array([18.,100.]); tc=np.array([650.,700.]); dh=np.array([4e4,6e4]); tr=350.\nph.mw=mw; ph.t_crit=tc; ph.delta_hvap=dh; ph.tref_hvap=np.array([tr,tr])\ndef lat(t): return np.where(t<tc, dh*np.abs((tc-t)/(tc-tr))**0.38,0.0)\nfor temps in [np.array([660.,680.]), np.array([400.,500.]), np.array([660.,680.,690.])]:\n    hm=ph.getHeatVaporization(temps,'mole'); hk=ph.getHeatVaporization(temps,'mass')\n    exp=np.array([lat(t) for t in temps])\n    print(temps, hk.shape,'mole err',np.abs(hm-exp).max(),'mass err',np.abs(hk-exp/mw*1000).max())\n    print('  mass/mole ratio*mw/1000', (hk*mw/1000)[hm>0]/hm[hm>0])\n    for i,t in enumerate(temps):\n        try: s=ph.getHeatVaporization(t,'mass'); print('  single',t,s,'multi row',hk[i])\n        except Exception as e: print('  single err',t,repr(e))\nfor temps in [np.array([640.,660.]), np.array([660.,710.])]:\n    try: print(temps, ph.getHeatVaporization(temps,'mass'))\n    except Exception as e: print(temps,'ERR',repr(e))\nEOF",
+    "./.python - <<'EOF'\nimport json, numpy as np\nfrom PharmaPy.Phases import VaporPhase\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p)); print({k:(v.get('t_crit'),v.get('mw'),v.get('delta_hvap'),v.get('tref_hvap'), 'cp_vapor' in v) for k,v in d.items()})\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.Phases as P\nfrom PharmaPy.Phases import VaporPhase\nbase = VaporPhase.__mro__[1]\nbase.getEnthalpy = lambda self,*a,**k: 0.0   # isolate latent contribution\nph=VaporPhase.__new__(VaporPhase)\nmw=np.array([18.,100.]); tc=np.array([650.,700.]); dh=np.array([4e4,6e4]); tr=350.\nph.mw=mw; ph.t_crit=tc; ph.delta_hvap=dh; ph.tref_hvap=np.array([tr,tr])\nx=np.array([.5,.5]); w=x*mw/(x@mw); mwav=x@mw\nph.frac_to_frac=lambda mole_frac=None, mass_frac=None: w if mole_frac is not None else x\ndef lat(t): return np.where(t<tc, dh*np.abs((tc-t)/(tc-tr))**0.38,0.0)\nfor temps in [np.array([660.,680.]), np.array([400.,500.])]:\n    Hk=ph.getEnthalpy(temp=temps,mole_frac=x,basis='mass'); Hm=ph.getEnthalpy(temp=temps,mole_frac=x,basis='mole')\n    exp_m=np.array([lat(t)@x for t in temps]); exp_k=np.array([(lat(t)/mw*1000)@w for t in temps])\n    print(temps,'mass',Hk,'exp',exp_k,'| mole',Hm,'exp',exp_m,'| mole->mass',Hm*1000/mwav)\nfor t in [400.0, 660.0]:\n    try: print(t,'single mass',ph.getEnthalpy(temp=t,mole_frac=x,basis='mass'),'exp',(lat(t)/mw*1000)@w)\n    except Exception as e: print(t,'single mass ERR',repr(e))\n    try: print(t,'single mole',ph.getEnthalpy(temp=t,mole_frac=x,basis='mole'),'exp',lat(t)@x)\n    except Exception as e: print(t,'single mole ERR',repr(e))\nEOF"
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF'\nimport json, numpy as np, tempfile, os\nfrom PharmaPy.Phases import VaporPhase\nT={\"light\":{\"mw\":18.0,\"t_crit\":650.0,\"rho_liq\":1000.0,\"cp_liq\":[75.0],\"cp_vapor\":[30.0],\"p_vap\":[8.0,1500.0,-40.0],\"delta_hvap\":40000.0,\"tref_hvap\":350.0},\n   \"heavy\":{\"mw\":100.0,\"t_crit\":700.0,\"rho_liq\":900.0,\"cp_liq\":[150.0],\"cp_vapor\":[40.0],\"p_vap\":[8.0,1800.0,-40.0],\"delta_hvap\":60000.0,\"tref_hvap\":350.0}}\nd=tempfile.mkdtemp(); p=os.path.join(d,'t.json'); json.dump(T,open(p,'w'))\nph=VaporPhase(p,temp=350.,moles=1.,mole_frac=np.array([.5,.5]),check_input=False)\nmw=np.array([18.,100.]); tc=np.array([650.,700.]); dh=np.array([4e4,6e4]); tr=350.\ndef lat(t):\n    return np.where(t<tc, dh*np.abs((tc-t)/(tc-tr))**0.38,0.0)\nfor temps in [np.array([660.,680.]), np.array([400.,500.]), np.array([660.,680.,690.])]:\n    hm=ph.getHeatVaporization(temps,'mole'); hk=ph.getHeatVaporization(temps,'mass')\n    exp=np.array([lat(t) for t in temps])\n    print(temps, 'mole err',np.abs(hm-exp).max(),'mass err',np.abs(hk-exp/mw*1000).max())\n    # consistency with single-temp calls\n    for i,t in enumerate(temps):\n        try: s=ph.getHeatVaporization(t,'mass'); print(' single',t,s, 'multi row',hk[i])\n        except Exception as e: print(' single err',t,e)\n# enthalpy checks\nx=np.array([.5,.5]); w=x*mw/(x@mw); mwav=x@mw\nfor temps in [np.array([400.,500.]), np.array([660.,680.]), np.array([680.,660.])]:\n    try:\n        Hm=ph.getEnthalpy(temp=temps,basis='mole'); Hk=ph.getEnthalpy(temp=temps,basis='mass')\n        print(temps,'Hmole',Hm,'Hmass',Hk,'Hmole*1000/mwav',Hm*1000/mwav)\n        for t in temps:\n            try: print('  single',t,ph.getEnthalpy(temp=t,basis='mole'),ph.getEnthalpy(temp=t,basis='mass'))\n            except Exception as e: print('  single err',t,repr(e))\n    except Exception as e: print(temps,'ERR',repr(e))\nEOF",
+    "./.python - <<'EOF'\nimport json, numpy as np, tempfile, os\nfrom PharmaPy.Phases import VaporPhase\nT={\"light\":{\"mw\":18.0,\"t_crit\":650.0,\"rho_liq\":1000.0,\"cp_liq\":[75.0],\"cp_vapor\":[30.0],\"p_vap\":[8.0,1500.0,-40.0],\"delta_hvap\":40000.0,\"tref_hvap\":350.0},\n   \"heavy\":{\"mw\":100.0,\"t_crit\":700.0,\"rho_liq\":900.0,\"cp_liq\":[150.0],\"cp_vapor\":[40.0],\"p_vap\":[8.0,1800.0,-40.0],\"delta_hvap\":60000.0,\"tref_hvap\":350.0}}\nd=tempfile.mkdtemp(); p=os.path.join(d,'t.json'); json.dump(T,open(p,'w'))\nph=VaporPhase(p,temp=350.,moles=1.,mole_frac=np.array([.5,.5]),check_input=False)\nmw=np.array([18.,100.]); tc=np.array([650.,700.]); dh=np.array([4e4,6e4]); tr=350.\ndef lat(t):\n    return np.where(t<tc, dh*np.abs((tc-t)/(tc-tr))**0.38,0.0)\nfor temps in [np.array([660.,680.]), np.array([400.,500.]), np.array([660.,680.,690.])]:\n    hm=ph.getHeatVaporization(temps,'mole'); hk=ph.getHeatVaporization(temps,'mass')\n    exp=np.array([lat(t) for t in temps])\n    print(temps, 'mole err',np.abs(hm-exp).max(),'mass err',np.abs(hk-exp/mw*1000).max())\n    for i,t in enumerate(temps):\n        try: s=ph.getHeatVaporization(t,'mass'); print(' single',t,s, 'multi row',hk[i])\n        except Exception as e: print(' single err',t,e)\nx=np.array([.5,.5]); w=x*mw/(x@mw); mwav=x@mw\nfor temps in [np.array([400.,500.]), np.array([660.,680.]), np.array([680.,660.])]:\n    try:\n        Hm=ph.getEnthalpy(temp=temps,basis='mole'); Hk=ph.getEnthalpy(temp=temps,basis='mass')\n        print(temps,'Hmole',Hm,'Hmass',Hk,'Hmole*1000/mwav',Hm*1000/mwav)\n        for t in temps:\n            try: print('  single',t,ph.getEnthalpy(temp=t,basis='mole'),ph.getEnthalpy(temp=t,basis='mass'))\n            except Exception as e: print('  single err',t,repr(e))\n    except Exception as e: print(temps,'ERR',repr(e))\nEOF",
+    "./.python - <<'EOF'\nimport json, numpy as np\nfrom PharmaPy.Phases import VaporPhase\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p)); print({k:(v.get('t_crit'),v.get('mw'),v.get('delta_hvap'),v.get('tref_hvap'), 'cp_vapor' in v) for k,v in d.items()})\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.31810510000000003,
+  "usage": {
+    "input_tokens": 20,
+    "cache_creation_input_tokens": 15975,
+    "cache_read_input_tokens": 153658,
+    "output_tokens": 7952,
+    "output_tokens_details": {
+      "thinking_tokens": 1406
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15975,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2285,
+        "cache_read_input_tokens": 20379,
+        "cache_creation_input_tokens": 1281,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1281
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 69.216,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "The single-temperature mass-basis branch in VaporPhase.getHeatVaporization (Phases.py:715, `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`) still drops supercritical component columns. For a scalar T=660 with Tc=[650,700] it returns shape (1,), and getEnthalpy(temp=660, basis='mass') raises 'shapes (1,) and (2,) not aligned'. This is the same bug as the issue on the scalar path (the default temp=self.temp). The fix is the same in-place assignment `deltahvap[idx] = ...`.",
+      "The new test only checks the shape and finiteness of the multi-temperature mixture enthalpy, not its value against an independently computed \u03a3 w_i\u00b7\u0394H_i/mw_i, and has no case for a scalar temperature with a supercritical component.",
+      "Pre-existing, out of scope: getEnthalpy picks supercritical components with `temp > self.t_crit`, comparing each temperature against the critical temperature at the same position, which is only meaningful for a single temperature; getHeatVaporization raises when a component is subcritical at some requested temperatures and supercritical at others."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Watson correlation, multi-temperature, mole and mass basis",
+        "result": "holds",
+        "detail": "T=[660,680],[400,500],[660,680,690]: max abs error vs. independent Watson values 0.0 for both bases; shape (n_T,2); supercritical column = 0"
+      },
+      {
+        "law": "Mass/mole unit consistency (J/kg = J/mol\u00b71000/mw)",
+        "result": "holds",
+        "detail": "mass\u00b7mw/1000 \u00f7 mole = 1.0 for every non-zero entry"
+      },
+      {
+        "law": "Mixture latent enthalpy, mass basis = \u03a3 w_i \u0394H_i (multi-temperature)",
+        "result": "holds",
+        "detail": "T=[660,680]: got [223000.68,171362.10], expected [223000.68,171362.10]; equals H_mole\u00b71000/mw_av"
+      },
+      {
+        "law": "Behaviour to keep: single temperature, all subcritical",
+        "result": "holds",
+        "detail": "T=400: mass 795837.76 vs expected 795837.76; mole 46954.43 vs expected 46954.43"
+      },
+      {
+        "law": "Shape/basis consistency, single temperature with a supercritical component, mass basis",
+        "result": "violated",
+        "detail": "T=660: getHeatVaporization mass shape (1,) vs mole shape (2,); getEnthalpy raises ValueError instead of expected 223000.68 J/kg"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch correctly fixes the multi-temperature case the issue describes, but the single-temperature mass-basis branch on the very next line has the same column-dropping bug and still crashes.\n\n**What the patch changes.** In `PharmaPy/Phases.py:713` the mass-basis conversion now writes back into the full `(num_temp, num_comp)` array instead of replacing it with a subset. Components above their critical temperature keep zero latent heat, and the array keeps its full shape.\n\n**How I checked it.** Writing a thermo JSON file was blocked, so I built the phase directly and set `mw`, `t_crit`, `delta_hvap` and `tref_hvap` by hand, using the same two-species data as the test. I then compared the code against Watson's correlation, computed separately: \u0394H = \u0394H_ref\u00b7((Tc\u2212T)/(Tc\u2212Tref))^0.38 for T < Tc, and 0 otherwise. To check the enthalpy mixing in isolation, I replaced the parent class's sensible-heat calculation with 0 inside that one process.\n\n- **Multi-temperature latent heat.** For T = [660, 680], [400, 500] and [660, 680, 690], the mole and mass results match the correlation to within 0.0. The shape is now (n_T, 2), and the supercritical column is 0.\n- **Unit conversion.** Mass result \u00d7 mw / 1000 divided by the mole result gives exactly 1 for every non-zero entry.\n- **Multi-temperature vs. single-temperature calls.** Each row of the multi-temperature result matches the single-temperature value for the subcritical component.\n- **Mixture latent enthalpy, multi-temperature.** The mass-basis result equals \u03a3 w\u1d62\u00b7\u0394H\u1d62 (J/kg), e.g. [223000.68, 171362.10] at T = [660, 680]. It also equals the mole-basis result \u00d7 1000 / mw_av, so mass and mole bases agree. The crash in the issue is gone.\n- **Single temperature, all components subcritical (T = 400).** Mass 795837.76 and mole 46954.43 both match the expected values, so the behaviour that had to be kept still works.\n- **Single temperature, one component supercritical (T = 660), mass basis.** `getEnthalpy` still raises `ValueError: shapes (1,) and (2,) not aligned`. Line 715 still does `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`, which drops columns. `getHeatVaporization(660.0, 'mass')` returns shape (1,), while the mole basis returns shape (2,). This is the scalar-temperature version of the same bug, and it's the default path (`temp=self.temp`). The fix is the same one-line change: `deltahvap[idx] = deltahvap[idx] / self.mw[idx] * 1000`.\n\n**Other problems.**\n- The new test only checks that the mixture enthalpy has the right shape and is finite. It doesn't compare it against an independently computed value.\n- There's no test for the scalar-temperature case with a supercritical component.\n- Not introduced by this patch, and out of scope here, but worth knowing:\n  - `getEnthalpy` decides which components are supercritical with `temp > self.t_crit`, which compares each temperature against the critical temperature at the same position. That's only meaningful for a single temperature.\n  - `getHeatVaporization` raises an error when a component is subcritical at some of the requested temperatures and supercritical at others (e.g. T = [640, 660] with Tc = 650).\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"The single-temperature mass-basis branch in VaporPhase.getHeatVaporization (Phases.py:715, `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`) still drops supercritical component columns. For a scalar T=660 with Tc=[650,700] it returns shape (1,), and getEnthalpy(temp=660, basis='mass') raises 'shapes (1,) and (2,) not aligned'. This is the same bug as the issue on the scalar path (the default temp=self.temp). The fix is the same in-place assignment `deltahvap[idx] = ...`.\",\n    \"The new test only checks the shape and finiteness of the multi-temperature mixture enthalpy, not its value against an independently computed \u03a3 w_i\u00b7\u0394H_i/mw_i, and has no case for a scalar temperature with a supercritical component.\",\n    \"Pre-existing, out of scope: getEnthalpy picks supercritical components with `temp > self.t_crit`, comparing each temperature against the critical temperature at the same position, which is only meaningful for a single temperature; getHeatVaporization raises when a component is subcritical at some requested temperatures and supercritical at others.\"\n  ],\n  \"physics_concern\": true,\n  \"checks\": [\n    {\"law\": \"Watson correlation, multi-temperature, mole and mass basis\", \"result\": \"holds\", \"detail\": \"T=[660,680],[400,500],[660,680,690]: max abs error vs. independent Watson values 0.0 for both bases; shape (n_T,2); supercritical column = 0\"},\n    {\"law\": \"Mass/mole unit consistency (J/kg = J/mol\u00b71000/mw)\", \"result\": \"holds\", \"detail\": \"mass\u00b7mw/1000 \u00f7 mole = 1.0 for every non-zero entry\"},\n    {\"law\": \"Mixture latent enthalpy, mass basis = \u03a3 w_i \u0394H_i (multi-temperature)\", \"result\": \"holds\", \"detail\": \"T=[660,680]: got [223000.68,171362.10], expected [223000.68,171362.10]; equals H_mole\u00b71000/mw_av\"},\n    {\"law\": \"Behaviour to keep: single temperature, all subcritical\", \"result\": \"holds\", \"detail\": \"T=400: mass 795837.76 vs expected 795837.76; mole 46954.43 vs expected 46954.43\"},\n    {\"law\": \"Shape/basis consistency, single temperature with a supercritical component, mass basis\", \"result\": \"violated\", \"detail\": \"T=660: getHeatVaporization mass shape (1,) vs mole shape (2,); getEnthalpy raises ValueError instead of expected 223000.68 J/kg\"}\n  ]}\n```"
+}

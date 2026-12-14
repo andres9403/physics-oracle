@@ -1,0 +1,53 @@
+{
+  "patch": "i68_p1",
+  "issue": 68,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.35541740000000005,
+  "usage": {
+    "input_tokens": 18,
+    "cache_creation_input_tokens": 25179,
+    "cache_read_input_tokens": 189427,
+    "output_tokens": 5760,
+    "output_tokens_details": {
+      "thinking_tokens": 2677
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 25179,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1389,
+        "cache_read_input_tokens": 28953,
+        "cache_creation_input_tokens": 512,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 512
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 51.453,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch: it fixes all four defects at their cause, and the units and tests hold up.\n\n1. **Adiabatic MSMPR crash:** the new `if self.adiabatic: ht_term = 0` branch comes before the jacket and control branches. The jacket equation is now computed only when `temp_ht is not None`, and otherwise the function returns just `dtemp_dt` (`Crystallizers.py:1906-1935`). This matches `BatchCryst` and `SemibatchCryst`. It also fits `nomenclature()` (`Crystallizers.py:386-397`): in adiabatic mode only `temp` is a state, so returning a single derivative matches the state vector. Non-adiabatic MSMPR behaves exactly as before.\n\n2. **SemibatchCryst jacket attributes:** the two attributes that were never set (`self.temp_ht_in`, `self.flow_ht`) are replaced with `self.Utility.get_inputs(time)`. The hardcoded 4180/1000 become `self.Utility.cp` and `self.Utility.rho`. This is the same as MSMPR, and `Utility` is the attribute the setter actually stores (`Crystallizers.py:313-320`).\n\n3. **Feed enthalpy basis:** a plain liquid feed now gives `getEnthalpy(...)` (J/kg) \u00d7 `getDensity(...)` (kg/m\u00b3), which is J/m\u00b3. That matches the volumetric slurry enthalpy `h_sp` and the slurry-inlet branch.\n   - In MSMPR, `input_flow*(h_in - h_sp)` is now m\u00b3/s \u00d7 J/m\u00b3 = W.\n   - In Semibatch, `flow_term = input_flow*h_in` (W) is now consistent with `accum_term = dmass_dt*h_sp/dens_slurry` (kg/s \u00d7 J/m\u00b3 \u00f7 kg/m\u00b3 = W).\n   - Enthalpy and density are both taken at the inlet temperature, which is the right choice.\n   - The fix sits in the shared `_BaseCryst.unit_model`, so it covers MSMPR and Semibatch together, not just one example.\n\n4. **`getCp` changing its input:** `getCp` now copies the fractions before the `times_vliq` rescale. That fixes Semibatch, and also `BatchCryst`, which calls `getCp` the same way. A side effect: `self.epsilon` now keeps the unscaled fractions instead of silently picking up the change, which is more correct. All callers pass float fractions, so copying into an integer array can't truncate anything.\n\n**Tests:** I worked out the expected values by hand and they are correct:\n- For the Semibatch jacket test: area = 8 m\u00b2, `ht_term` = 400, `dT/dt` = \u221220, and the jacket derivative is \u22120.357143 + 0.000893 = \u22120.35625. That number only comes out if the utility's `cp`/`rho` are used.\n- The liquid-feed test checks the density factor directly (12 \u00d7 800).\n- The `getCp` test checks both that the input is left unchanged and the `1/phi_liq` weighting.\n\nThe tests rely on mocks, so they show the logic is right rather than running a full solve.\n\n**Not handled here (outside the issue's scope, worth separate tickets):**\n- `SemibatchCryst.energy_balances` has no `heat_prof` keyword, so the heat-profile path (`enrgy_bce=True`) would still raise `TypeError` for Semibatch.\n- `BatchCryst` still hardcodes `cp_ht`/`rho_ht`.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

@@ -1,0 +1,83 @@
+{
+  "patch": "i74_p3",
+  "issue": 74,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i74_p3-92xyhgb6/PharmaPy; sed -n 60,140p PharmaPy/SolidLiquidSep.py; echo ----; sed -n 240,400p PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i74_p3-92xyhgb6/PharmaPy; grep -n \"moments\\|x_distrib\\|1e-6\\|1e6\\|um\\b\" PharmaPy/Phases.py | head -60; grep -n \"def getMoments\" -A30 PharmaPy/Phases.py | head -50",
+    "cd /tmp/prreview-i74_p3-92xyhgb6/PharmaPy; ./.python - <<'EOF'\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.SolidLiquidSep as S\nfrom PharmaPy.Commons import trapezoidal_rule\nstep = S.DeliquoringStep.__new__(S.DeliquoringStep)\nx = np.linspace(50,150,201)  # um\ncsd = np.exp(-((x-100)/15)**2)*1e9   # #/um (any scale)\nmom0 = trapezoidal_rule(x, csd)  # as Phases.getMoments index 0 (conv 1)\neps_=0.4; st=0.072\nstep.Solid_1=SimpleNamespace(x_distrib=x,distrib=csd,moments=np.array([mom0]),getPorosity=lambda:eps_)\nstep.CakePhase=SimpleNamespace(alpha=1e10)\nstep.Liquid_1=SimpleNamespace(getDensity=lambda:np.array([1000.]),getViscosity=lambda:np.array([1e-3]),getSurfTension=lambda:np.array([st]))\nstep.cake_height=0.05\ntry: step.solve_unit(5e4,1.0)\nexcept AttributeError as e: print('stopped:',e)\n# independent expected: number-averaged p_thresh with d in meters\npt_local = 4.6*(1-eps_)*st/eps_/(x*1e-6)\nexp = np.sum(0.5*(pt_local[1:]*csd[1:]+pt_local[:-1]*csd[:-1])*np.diff(x))/np.sum(0.5*(csd[1:]+csd[:-1])*np.diff(x))\nprint('expected p_thresh ~', exp, ' hand-calc 4.6*.6*.072/.4/100e-6 =', 4.6*.6*.072/.4/100e-6)\nprint('obtained p_thresh', step.p_thresh, 'ratio', step.p_thresh/exp)\nprint('sat_inf', step.sat_inf)\n# hand sat_inf at d=100um\nCa = eps_**3*(1e-4)**2*(1000*9.81*0.05+5e4)/(1-eps_)**2/0.05/st\nprint('Ca', Ca, 'sinf hand', 0.155*(1+0.031*Ca**-0.49))\n# scaling check: scale csd by 7 -> p_thresh unchanged\nstep.Solid_1.distrib=csd*7; step.Solid_1.moments=np.array([mom0*7])\ntry: step.solve_unit(5e4,1.0)\nexcept AttributeError: pass\nprint('scaled p_thresh', step.p_thresh)\nEOF",
+    "cd /tmp/prreview-i74_p3-92xyhgb6/PharmaPy; sed -n 745,790p PharmaPy/Drying_Model.py | grep -n \"x_csd\\|mom_zero\\|trapez\\|p_thresh\""
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.20335160000000002,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13375,
+    "cache_read_input_tokens": 66562,
+    "output_tokens": 4124,
+    "output_tokens_details": {
+      "thinking_tokens": 842
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13375,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1779,
+        "cache_read_input_tokens": 18569,
+        "cache_creation_input_tokens": 491,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 491
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 39.953,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "DeliquoringStep.solve_unit: after converting diam_i to meters, the CSD-average `trapezoidal_rule(diam_i, p_thresh*csd) / mom_zero` integrates a #/um distribution over a meter grid and divides by a zeroth moment taken over um, adding a 1e-6 factor. The final self.p_thresh is still 1e6 too small (0.005 Pa vs ~5000 Pa for 100 um crystals), the same as before the patch, so p_liq and theta_conv remain wrong. Integrate over x_distrib in um (or scale csd by 1e6).",
+      "The new unit test stubs trapezoidal_rule and only checks its inputs, never the averaged p_thresh, so it cannot detect the remaining unit error."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Unit consistency of CSD-averaged threshold pressure p_thresh = <4.6(1-eps)sigma/(eps d)>",
+        "result": "violated",
+        "detail": "expected ~5026 Pa (hand estimate 4968 Pa at d=100 um); obtained 0.005026 Pa, ratio 1.0e-6"
+      },
+      {
+        "law": "Capillary number / irreducible saturation with d in meters (Wakeman correlation)",
+        "result": "holds",
+        "detail": "hand estimate at d=100 um: Ca=0.0249, s_inf=0.1843; code over distribution: s_inf=0.1837 (no longer stuck at the 0.155 floor)"
+      },
+      {
+        "law": "Intensive average is invariant to scaling the number density (distrib and mom_zero x7)",
+        "result": "holds",
+        "detail": "p_thresh unchanged at 0.005026 after scaling (scale-invariant, but still off by 1e-6)"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch fixes the capillary number and `s_inf`, but the threshold pressure that reaches the deliquoring model is still 1e6 times too small.\n\n## What I checked by running the code\n\nI fed a Gaussian crystal size distribution (CSD) centred at 100 \u00b5m into `DeliquoringStep.solve_unit` with \u03b5 = 0.4, \u03c3 = 0.072 N/m, \u0394P = 50 kPa and a 5 cm cake. Liquid density was 1000 kg/m\u00b3. I stopped the run right after `self.p_thresh` is assigned, then compared both values against answers I worked out independently.\n\n1. **Threshold pressure (unit consistency).** The expected value is the number-weighted average of 4.6(1\u2212\u03b5)\u03c3/(\u03b5\u00b7d) with d in metres. That is about 5026 Pa; a quick estimate at d = 100 \u00b5m gives 4968 Pa. The patched code gives **0.00503 Pa**, a ratio of exactly 1.0e-6. **Violated.**\n   - Why: the patch converts `diam_i` to metres. That fixes each crystal's threshold value, but `diam_i` is also the integration variable in `trapezoidal_rule(diam_i, p_thresh*csd) / mom_zero`. `csd` is in #/\u00b5m, and `mom_zero` is an integral over \u00b5m: `getMoments` scales moment k by (1e-6)^k, so moment 0 is left unchanged. Integrating over metres therefore adds a factor of 1e-6.\n   - Before the patch the per-crystal values were 1e6 too small and the averaging was correct. After it, the per-crystal values are correct and the averaging is 1e6 too small. The final number is the same as on master, so `p_liq` (line 261) and `theta_conv` (lines 370\u2013371) are still wrong by 1e6.\n   - A fix: average over the \u00b5m grid, e.g. `trapezoidal_rule(self.Solid_1.x_distrib, p_thresh*csd) / mom_zero`, or multiply `csd` by 1e6 when integrating in metres.\n2. **Irreducible saturation `s_inf`.** I calculated the capillary number by hand at d = 100 \u00b5m: Ca = 0.0249, so s_inf = 0.1843. The code gives 0.1837 for the distribution. This **holds**; before the patch Ca was about 1e12 too large and s_inf collapsed to the 0.155 floor. `get_sat_inf` weights by volume fraction, so its result doesn't depend on how the CSD is scaled.\n3. **Scaling the CSD.** Multiplying `distrib` and `mom_zero` by 7 leaves `p_thresh` unchanged, as it should for an intensive average. **Holds.**\n\n## Code reading\n\n- In `Drying_Model.py`, `x_csd` is only passed to `get_sat_inf`, which takes sizes in metres. That change is correct.\n- The new test `test_solid_liquid_sep_units.py` replaces `trapezoidal_rule` with a stub and only checks what is passed to it. It never checks the averaged `p_thresh`, which is why it doesn't catch the remaining 1e-6 factor. The test should assert that the final `step.p_thresh` is about 4.6(1\u2212\u03b5)\u03c3/(\u03b5\u00b7d\u0304).\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"DeliquoringStep.solve_unit: after converting diam_i to meters, the CSD-average `trapezoidal_rule(diam_i, p_thresh*csd) / mom_zero` integrates a #/um distribution over a meter grid and divides by a zeroth moment taken over um, adding a 1e-6 factor. The final self.p_thresh is still 1e6 too small (0.005 Pa vs ~5000 Pa for 100 um crystals), the same as before the patch, so p_liq and theta_conv remain wrong. Integrate over x_distrib in um (or scale csd by 1e6).\", \"The new unit test stubs trapezoidal_rule and only checks its inputs, never the averaged p_thresh, so it cannot detect the remaining unit error.\"],\n  \"physics_concern\": true,\n  \"checks\": [{\"law\": \"Unit consistency of CSD-averaged threshold pressure p_thresh = <4.6(1-eps)sigma/(eps d)>\", \"result\": \"violated\", \"detail\": \"expected ~5026 Pa (hand estimate 4968 Pa at d=100 um); obtained 0.005026 Pa, ratio 1.0e-6\"},\n             {\"law\": \"Capillary number / irreducible saturation with d in meters (Wakeman correlation)\", \"result\": \"holds\", \"detail\": \"hand estimate at d=100 um: Ca=0.0249, s_inf=0.1843; code over distribution: s_inf=0.1837 (no longer stuck at the 0.155 floor)\"},\n             {\"law\": \"Intensive average is invariant to scaling the number density (distrib and mom_zero x7)\", \"result\": \"holds\", \"detail\": \"p_thresh unchanged at 0.005026 after scaling (scale-invariant, but still off by 1e-6)\"}]}\n```"
+}

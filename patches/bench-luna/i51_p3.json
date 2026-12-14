@@ -1,0 +1,40 @@
+{
+  "issue": 51,
+  "patch": "i51_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "0d5142d9a1",
+  "error": null,
+  "usage": {
+    "input_tokens": 198686,
+    "cached_input_tokens": 180992,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2036,
+    "reasoning_output_tokens": 788
+  },
+  "duration_s": 50.1,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_solid_phase_moles.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_solid_phase_moles.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"class SolidPhase|def updatePhase|moments\\\\[3\\\\]|kv\\\" PharmaPy/Phases.py tests\"",
+    "/bin/bash -lc \"sed -n '810,1020p' PharmaPy/Phases.py && sed -n '1,140p' tests/test_solid_phase_moles.py && sed -n '1,150p' tests/test_mixedphases_shape_factor.py\"",
+    "/bin/bash -lc \"sed -n '1020,1110p' PharmaPy/Phases.py && rg -n \\\"updatePhase\\\\(.*distrib|updatePhase\\\\(\\\" tests/test_*solid* tests/test_*phase*\"",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_phase_moles.py -q'",
+    "/bin/bash -lc 'git diff --check'",
+    "/bin/bash -lc 'git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_solid_phase_moles.py'",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Phases.py'); b=p.read_bytes(); print('CRLF', b.count(b'\\\\\\\\r\\\\\\\\n'), 'LF', b.count(b'\\\\\\\\n'))\\\" && git show HEAD:PharmaPy/Phases.py | python -c \\\"import sys; b=sys.stdin.buffer.read(); print('HEAD CRLF', b.count(b'\\\\\\\\r\\\\\\\\n'), 'LF', b.count(b'\\\\\\\\n'))\\\" \""
+  ],
+  "summary": "`updatePhase(distrib=...)` omitted `kv` when deriving crystal volume and mass. It now applies `kv` to the third moment and calculates mass from that volume in [Phases.py](/tmp/patch-i51_p3-7_z8cxd8/PharmaPy/PharmaPy/Phases.py:972). Added a regression test in [test_solid_phase_moles.py](/tmp/patch-i51_p3-7_z8cxd8/PharmaPy/tests/test_solid_phase_moles.py:73).\n\nValidation: `./.python -m pytest tests/test_solid_phase_moles.py -q` passed (3 tests). `git diff --check` reported trailing whitespace on the changed lines because the source file uses CRLF line endings."
+}

@@ -1,0 +1,46 @@
+{
+  "issue": 29,
+  "patch": "i29_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "3148769c73",
+  "error": null,
+  "usage": {
+    "input_tokens": 930235,
+    "cached_input_tokens": 880896,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 9819,
+    "reasoning_output_tokens": 5599
+  },
+  "duration_s": 202.4,
+  "files": [
+    "PharmaPy/SolidLiquidSep.py",
+    "tests/test_separation_spatial_handoff.py"
+  ],
+  "src_files": [
+    "PharmaPy/SolidLiquidSep.py"
+  ],
+  "test_files": [
+    "tests/test_separation_spatial_handoff.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'pwd && rg -n \"flux_conc|advection_vel|class SolidLiquidSep|deliquor\" PharmaPy/SolidLiquidSep.py tests'",
+    "/bin/bash -lc \"rg --files -g 'AGENTS.md' -g 'CONTRIBUTING*' -g 'test*' | head -80 && sed -n '430,535p' PharmaPy/SolidLiquidSep.py && sed -n '870,950p' tests/test_separation_spatial_handoff.py\"",
+    "/bin/bash -lc \"rg -n \\\"def upwind_fvm|upwind_fvm\\\\(\\\" PharmaPy && sed -n '1,130p' tests/test_separation_spatial_handoff.py && rg -n \\\"removal_diagnostics_valid|nonconservative.*#29\\\" PharmaPy/SolidLiquidSep.py tests\"",
+    "/bin/bash -lc \"sed -n '50,82p' PharmaPy/SolidLiquidSep.py && sed -n '438,470p' PharmaPy/Commons.py && sed -n '700,825p' PharmaPy/SolidLiquidSep.py && rg -n \\\"class DeliquoringStep|delta_z|z_centers\\\" PharmaPy/SolidLiquidSep.py | head -25\"",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_spatial_handoff.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_spatial_handoff.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_spatial_handoff.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/SolidLiquidSep.py tests/test_separation_spatial_handoff.py && git status --short'",
+    "/bin/bash -lc 'file PharmaPy/SolidLiquidSep.py tests/test_separation_spatial_handoff.py && git diff --stat && git diff --numstat && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/SolidLiquidSep.py tests/test_separation_spatial_handoff.py'",
+    "/bin/bash -lc 'rg -n \"#29|nonconservative transport defect|nonconservative.*species\" PharmaPy tests/test_separation_spatial_handoff.py'",
+    "/bin/bash -lc 'git diff --stat && git status --short && rg -n \"def material_balance|test_deliquoring_species_inventory_rate|test_conservative_deliquoring|removal diagnostics are invalid\" PharmaPy/SolidLiquidSep.py tests/test_separation_spatial_handoff.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_separation_spatial_handoff.py -q'",
+    "/bin/bash -lc \"git status --short && git diff --stat && sed -n '498,530p' PharmaPy/SolidLiquidSep.py && sed -n '125,165p' tests/test_separation_spatial_handoff.py\""
+  ],
+  "summary": "The concentration update differentiated concentration before applying the spatially varying velocity, so species inventory didn\u2019t conserve across cells. I changed it to use sign-aware upwind species fluxes and account for the coupled saturation change in [SolidLiquidSep.py](/tmp/patch-i29_p3-orshkdis/PharmaPy/PharmaPy/SolidLiquidSep.py). Added a flux-balance regression and updated the removal diagnostics test in [test_separation_spatial_handoff.py](/tmp/patch-i29_p3-orshkdis/PharmaPy/tests/test_separation_spatial_handoff.py).\n\n**Verification:** `./.python -m pytest tests/test_separation_spatial_handoff.py -q` \u2014 57 passed."
+}

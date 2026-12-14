@@ -1,0 +1,90 @@
+{
+  "issue": 46,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 179899,
+    "cached_input_tokens": 161536,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4802,
+    "reasoning_output_tokens": 2668
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def material_balances|def energy_balances|class (SemibatchCryst|MSMPR|BatchCryst)\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '1560,1735p' PharmaPy/Crystallizers.py && sed -n '1977,2165p' PharmaPy/Crystallizers.py && sed -n '2395,2580p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1710,1795p' PharmaPy/Crystallizers.py && sed -n '2130,2225p' PharmaPy/Crystallizers.py && sed -n '2560,2645p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"def method_of_moments|transf =\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '460,515p' PharmaPy/Crystallizers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i46_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a semibatch crystallizer with no outlet, each liquid species inventory plus target crystals accumulates at the feed rate; total liquid-plus-crystal mass accumulation equals total feed mass.",
+      "equation_latex": "\\frac{d(V_L c_j)}{dt}+\\delta_{j,t}\\rho_s k_v\\frac{d\\mu_3}{dt}=\\phi_{in}Q c_{in,j}+\\delta_{j,t}\\rho_s k_v Q\\mu_{3,in},\\qquad \\rho_L\\frac{dV_L}{dt}+\\rho_s k_v\\frac{d\\mu_3}{dt}=\\phi_{in}Q\\rho_{L,in}+\\rho_s k_v Q\\mu_{3,in}",
+      "symbols": "V_L is liquid volume; c_j is liquid mass concentration of species j; \u03b4_{j,t} selects the crystallizing target; \u03c1_s and \u03c1_L are crystal and liquid densities; k_v is the crystal volume shape factor; \u03bc_3 is the third size moment; Q is feed volumetric flow; \u03c6_in is feed liquid volume fraction; c_{in,j} and \u03c1_{L,in} are feed liquid concentration and density; \u03bc_{3,in} is feed third moment per feed volume.",
+      "assumptions": [
+        "No outlet stream; feed contains liquid and crystals of the pure target compound.",
+        "Crystals have constant density and volume k_v \u03bc_3.",
+        "Liquid density is constant at the instant evaluated.",
+        "Moment and feed units are converted consistently from \u03bcm to m.",
+        "The code's moment method relates crystallization mass transfer to the kinetic contribution to the third-moment rate."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: SemibatchCryst.material_balances",
+      "exercises_change": true,
+      "reasoning": "The implementation adds feed moments to the total-basis distribution derivative, uses the feed liquid fraction and density in the liquid flow terms, and sets dV/dt from liquid feed minus crystallization transfer. In method_of_moments, the crystallization transfer equals \u03c1_s k_v times the kinetic third-moment contribution, so combining the returned concentration, volume, and moment derivatives gives the stated species and total-mass closures. The candidate's expected feed terms are independently formed from its specified feed inputs.",
+      "problems": [
+        "The check assumes the moments method; SemibatchCryst's shown material-balance implementation does not provide a corresponding 1D-FVM branch.",
+        "It relies on the stated pure-target-crystal and constant-density assumptions."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, population and mass balances for crystallizers."
+    },
+    {
+      "file": "i46_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed MSMPR at fixed slurry volume, the rate of change of each species inventory per slurry volume equals inlet minus outlet species flow, with crystals contributing to the target inventory.",
+      "equation_latex": "\\phi\\frac{dc_j}{dt}+c_j\\frac{d\\phi}{dt}+\\delta_{j,t}\\rho_s k_v\\frac{d\\mu_3}{dt}=\\frac{1}{\\tau}\\left[\\phi_{in}c_{in,j}+\\delta_{j,t}\\rho_s(1-\\phi_{in})-\\phi c_j-\\delta_{j,t}\\rho_s(1-\\phi)\\right],\\qquad \\frac{d\\phi}{dt}=-k_v\\frac{d\\mu_3}{dt}",
+      "symbols": "\u03c6 and \u03c6_in are tank and feed liquid volume fractions; c_j and c_{in,j} are tank and feed liquid mass concentrations; \u03b4_{j,t} selects the crystallizing target; \u03c1_s is crystal density; k_v is the crystal volume shape factor; \u03bc_3 and its derivative are the third moment per slurry volume and its rate; \u03c4=V/Q is residence time.",
+      "assumptions": [
+        "The slurry volume is fixed, the contents are perfectly mixed, and the outlet composition equals the tank composition.",
+        "Crystals are pure target compound with constant density.",
+        "Tank and feed moments are on a per-slurry-volume basis with consistent unit conversion.",
+        "The selected feed solid fraction equals the tank solid fraction, as constructed by the candidate.",
+        "The moment method's crystallization transfer corresponds to the kinetic third-moment contribution."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: MSMPR.material_balances",
+      "exercises_change": true,
+      "reasoning": "The code's concentration derivative is the liquid flow contribution minus the crystallization transfer, divided by \u03c6. Its moment derivative includes inlet-minus-outlet flow and kinetic growth/nucleation. Combining \u03c6 dc_j/dt with c_j d\u03c6/dt and the target crystal accumulation cancels the internal crystallization transfer and yields the stated inlet-minus-outlet inventory balance. The expected flow terms are independently constructed from the supplied feed and tank states.",
+      "problems": [
+        "The check exercises only the moments method, not the alternate 1D-FVM branch.",
+        "The fixed-volume, well-mixed CSTR interpretation and pure-target crystals are required assumptions."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, MSMPR population and mass balances."
+    },
+    {
+      "file": "i46_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "With no crystallization or stream flow, wall heat transfer is U A (T\u2212T_j); the tank loses that heat and the jacket gains it, with each temperature rate divided by that vessel's heat capacity.",
+      "equation_latex": "C_v V\\frac{dT}{dt}=-UA(T-T_j),\\qquad \\rho_{ht}c_{p,ht}V_{ht}\\frac{dT_j}{dt}=UA(T-T_j),\\qquad A=\\pi D\\frac{V}{\\pi D^2/4}+A_{base}",
+      "symbols": "C_v is tank volumetric heat capacity; V is tank volume; T and T_j are tank and jacket temperatures; U is overall heat-transfer coefficient; A is wetted area; D is vessel diameter; A_base is base area; \u03c1_ht, c_{p,ht}, and V_ht are jacket-fluid density, heat capacity, and holdup volume.",
+      "assumptions": [
+        "No crystals, crystallization, or meaningful feed flow; the vessel is cylindrical and the wetted area is lateral area plus base.",
+        "The jacket is a well-mixed lumped capacitance with no utility flow.",
+        "The candidate's supplied property values must match each model's jacket energy balance."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: BatchCryst.energy_balances, MSMPR.energy_balances, SemibatchCryst.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The tank heat-transfer term and wetted-area construction match the stated law under the candidate's no-crystal assumptions. However, the candidate uses jacket density 800 kg/m\u00b3 and heat capacity 3500 J/kg/K to calculate the expected jacket temperature rate for all three models. BatchCryst.energy_balances instead hardcodes 1000 kg/m\u00b3 and 4180 J/kg/K for its jacket balance. The batch comparison therefore uses an expected value inconsistent with the code, far beyond its 1e-6 tolerance.",
+      "problems": [
+        "The expected BatchCryst jacket temperature derivative uses Utility.rho and Utility.cp, but BatchCryst.energy_balances hardcodes 1000 kg/m\u00b3 and 4180 J/kg/K.",
+        "The candidate's stated jacket-gain equation is valid only when the jacket holdup and heat capacity correspond to the values used in that model's balance."
+      ],
+      "reference": "Incropera & DeWitt, Fundamentals of Heat and Mass Transfer, lumped-capacitance energy balances with an overall heat-transfer coefficient."
+    }
+  ]
+}

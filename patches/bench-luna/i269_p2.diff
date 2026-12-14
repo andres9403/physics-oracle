@@ -1,0 +1,195 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 3563fc7..41b1568 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -1676,8 +1676,17 @@ class SolidPhase(ThermoPhysicalManager):
+         if distrib is not None or mass is not None:
+             self._reconcile_moles_from_mass()
+ 
+-    def convert_distribution(self, x_distrib=None, num_distr=None,
+-                             vol_distr=None, mass=0):
++    def convert_distribution(self, x_distrib=None, num_distr=None,
++                             vol_distr=None, mass=0):
++        """Convert between number and volume distributions.
++
++        Number-to-volume fractions use per-bin volumes on the numerator and
++        the trapezoidally integrated third moment on the denominator. The
++        shape factor cancels because both bin and total crystal volumes use
++        the same factor. On grids where the bin-width sum differs from the
++        trapezoidal moment quadrature, the returned fractions need not sum to
++        one; this preserves the existing quadrature convention.
++        """
+         if x_distrib is None:
+             x_distrib = self.x_distrib
+ 
+@@ -1688,7 +1697,7 @@ class SolidPhase(ThermoPhysicalManager):
+             mom_three = self.getMoments(distrib=num_distr, mom_num=3)
+             mom_three[mom_three == 0] = eps
+ 
+-            distrib_out = num_distr * self.dx * x_distrib**3 * self.kv / \
++            distrib_out = num_distr * self.dx * x_distrib**3 / \
+                 mom_three / 1e18
+         elif vol_distr is not None:
+             if mass == 0:
+diff --git a/tests/test_crystallizer_parameter_evaluations.py b/tests/test_crystallizer_parameter_evaluations.py
+index 66a69d9..3f7596e 100644
+--- a/tests/test_crystallizer_parameter_evaluations.py
++++ b/tests/test_crystallizer_parameter_evaluations.py
+@@ -68,6 +68,30 @@ def make_unit(data_path, method='1D-FVM', scale=1.0, radius=0.0):
+     return unit, np.concatenate((population, concentrations, [LIQUID_VOLUME]))
+ 
+ 
++@pytest.mark.unit
++def test_batch_fvm_retrieval_publishes_shape_independent_vol_distribution(
++        data_path, monkeypatch):
++    """FVM result ``vol_distrib`` publishes the corrected phase conversion.
++
++    Retrieval reports CSD fractions through ``SolidPhase.convert_distribution``.
++    The explicit expected values show the new reporting basis: bin-volume sum
++    divided by trapezoidal third moment, without a residual ``kv`` multiplier.
++    """
++    unit, states = make_unit(data_path)
++    monkeypatch.setattr(unit, 'get_heat_duty', lambda time, rows: None)
++    population = states[:unit.num_distr]  # [#/um], synthetic FVM result row
++    third_moment = unit.Solid_1.getMoments(distrib=population, mom_num=3)
++    expected = (population * unit.Solid_1.dx * unit.Solid_1.x_distrib**3
++                / third_moment / 1e18)  # [-], explicit corrected report basis
++    old_shape_scaled_values = expected * unit.Solid_1.kv  # [-], prior report
++
++    unit.retrieve_results(np.array([0.0, 1.0]), np.tile(states, (2, 1)))
++
++    np.testing.assert_allclose(unit.result.vol_distrib[0], expected,
++                               rtol=RTOL, atol=0)
++    assert not np.allclose(unit.result.vol_distrib[0], old_shape_scaled_values)
++
++
+ @pytest.mark.unit
+ @pytest.mark.parametrize('method', ['moments', '1D-FVM'])
+ @pytest.mark.parametrize('masked', [False, True])
+diff --git a/tests/test_phase_names_and_distribution.py b/tests/test_phase_names_and_distribution.py
+index db747c8..0768b58 100644
+--- a/tests/test_phase_names_and_distribution.py
++++ b/tests/test_phase_names_and_distribution.py
+@@ -1,4 +1,4 @@
+-"""Regressions for #66, #64, and #162 using real phases and slurry streams.
++"""Regressions for #66, #64, #162, and #269 using real phases and streams.
+ 
+ The shared thermodynamic database supplies pure solid A (1230 kg/m**3).
+ No optional solver backend is needed. Analytic bin masses and trapezoidal
+@@ -8,6 +8,7 @@ Refs:
+ https://github.com/PharmaPy-org/PharmaPy/issues/64
+ https://github.com/PharmaPy-org/PharmaPy/issues/66
+ https://github.com/PharmaPy-org/PharmaPy/issues/162
++https://github.com/PharmaPy-org/PharmaPy/issues/269
+ """
+ 
+ from types import SimpleNamespace
+@@ -205,8 +206,8 @@ def test_zero_mass_distribution_and_moments_are_preserved(thermo_path, distrib_t
+ 
+ 
+ @pytest.mark.parametrize('grid, widths, expected_conversion', [
+-    (UNIFORM_GRID, UNIFORM_WIDTH, [0.0, 0.25, 0.25, 0.0]),
+-    (GEOMETRIC_GRID, GEOMETRIC_WIDTHS, [0.0, 2 / 165, 64 / 165, 0.0]),
++    (UNIFORM_GRID, UNIFORM_WIDTH, [0.0, 0.5, 0.5, 0.0]),
++    (GEOMETRIC_GRID, GEOMETRIC_WIDTHS, [0.0, 4 / 165, 128 / 165, 0.0]),
+ ])
+ def test_grid_update_refreshes_conversion_widths(
+         thermo_path, grid, widths, expected_conversion):
+@@ -221,21 +222,19 @@ def test_grid_update_refreshes_conversion_widths(
+     widths : float or numpy.ndarray
+         Independently calculated bin widths [um].
+     expected_conversion : list of float
+-        Expected output [-] of the existing number-to-volume conversion.
++        Expected output [-] of the number-to-volume conversion.
+ 
+     Notes
+     -----
+-    The uniform grid's third moment is 1e14 um**3; each occupied bin contributes
+-    0.5 * 50 * 1e12 um**3 after applying kv. On the geometric grid the third
+-    moment is 187.5 * 8e12 + 750 * 64e12 = 49.5e15 um**3. Bin volumes are
+-    0.5 * 150 * 8e12 and 0.5 * 600 * 64e12 um**3. These ratios preserve the
+-    existing conversion's normalization defect: a volume -> number -> volume
+-    round trip returns ``kv * v_i`` when the quadratures agree. Bin-sum
+-    quadrature in the conversion also differs from the trapezoidal moments,
+-    causing further disagreement for geometric grids or nonzero end weights.
+-    No tracking issue number exists yet; this is recorded as follow-up work
+-    on this branch. These provisional expectations pin current behavior only
+-    to isolate #162 and must change when the conversion is corrected.
++    The uniform grid's third moment is 1e14 um**3, and its two occupied bins
++    have equal volume. On the geometric grid, the bin-volume sum is
++    39.6e15 um**3, while the trapezoidal third moment is 49.5e15 um**3. The
++    conversion uses the latter as its denominator, so fractions sum to 0.8 on
++    this nonuniform grid. This pre-existing quadrature difference is distinct
++    from the shape-factor correction in issue #269. These values replace the
++    provisional conversion expectation added in PR #263:
++    https://github.com/PharmaPy-org/PharmaPy/pull/263; the follow-up is
++    https://github.com/PharmaPy-org/PharmaPy/issues/269.
+     """
+     phase = SolidPhase(
+         thermo_path, mass_frac=SOLID_COMPOSITION, kv=SHAPE_FACTOR,
+@@ -260,6 +259,65 @@ def test_grid_update_refreshes_conversion_widths(
+     assert phase.dx == pytest.approx(original_width, rel=REL_TOL)
+ 
+ 
++@pytest.mark.parametrize('kv', [0.2, 0.5, 1.0])
++def test_number_to_volume_fractions_are_shape_factor_invariant(thermo_path, kv):
++    """Fractions match independent bin volumes over total solid volume.
++
++    The uniform, zero-ended fixture makes its bin-volume sum agree with the
++    trapezoidal third moment, so independently calculated fractions sum to
++    one. The shape factor occurs in both physical volumes and cancels.
++    """
++    phase = SolidPhase(
++        thermo_path, mass_frac=SOLID_COMPOSITION, kv=kv,
++        x_distrib=UNIFORM_GRID, distrib=NUMBER_DENSITY,
++    )
++    bin_volumes = (NUMBER_DENSITY * phase.dx * UNIFORM_GRID**3
++                   * kv * 1e-18)  # [m**3], independently computed bin volumes
++    expected = bin_volumes / phase.vol  # [-], phase.vol = kv * mu_3
++
++    converted = phase.convert_distribution(num_distr=NUMBER_DENSITY)
++
++    np.testing.assert_allclose(converted, expected, rtol=REL_TOL, atol=0)
++    np.testing.assert_allclose(converted, [0.0, 0.5, 0.5, 0.0],
++                               rtol=REL_TOL, atol=0)
++    assert converted.sum() == pytest.approx(1.0, rel=REL_TOL)
++
++
++def test_volume_number_volume_round_trip_and_nonuniform_quadrature(thermo_path):
++    """Round trips agree on uniform grid; nonuniform quadrature stays visible.
++
++    Zero endpoint bins make rectangle bin sums equal trapezoid moments on the
++    uniform grid. On the geometric grid, the rectangle bin-volume sum is
++    39.6e15 um**3 but the trapezoidal third moment is 49.5e15 um**3, so the
++    reported fractions sum to 0.8. The conversion preserves that quadrature
++    difference instead of hiding it through an additional renormalization.
++    """
++    phase = SolidPhase(
++        thermo_path, mass=1.0, mass_frac=SOLID_COMPOSITION, kv=SHAPE_FACTOR,
++        x_distrib=np.array([50.0, 100.0, 150.0, 200.0]),
++        distrib=NUMBER_DENSITY,
++    )
++    source_volume_fractions = np.array([0.0, 0.2, 0.8, 0.0])  # [-]
++    number_distribution = phase.convert_distribution(
++        vol_distr=source_volume_fractions, mass=phase.mass,
++    )
++    round_trip = phase.convert_distribution(num_distr=number_distribution)
++    np.testing.assert_allclose(round_trip, source_volume_fractions,
++                               rtol=REL_TOL, atol=0)
++
++    geometric = SolidPhase(
++        thermo_path, mass_frac=SOLID_COMPOSITION, kv=SHAPE_FACTOR,
++        x_distrib=GEOMETRIC_GRID, distrib=NUMBER_DENSITY,
++    )
++    geometric_conversion = geometric.convert_distribution(
++        num_distr=NUMBER_DENSITY,
++    )
++    np.testing.assert_allclose(geometric_conversion,
++                               [0.0, 4 / 165, 128 / 165, 0.0],
++                               rtol=REL_TOL, atol=0)
++    assert geometric_conversion.sum() == pytest.approx(0.8, rel=REL_TOL)
++
++
+ @pytest.mark.parametrize('grid, widths', [
+     (UNIFORM_GRID, UNIFORM_WIDTH), (GEOMETRIC_GRID, GEOMETRIC_WIDTHS),
+ ])

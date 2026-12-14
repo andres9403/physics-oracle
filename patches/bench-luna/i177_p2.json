@@ -1,0 +1,46 @@
+{
+  "issue": 177,
+  "patch": "i177_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "71ef40544b",
+  "error": null,
+  "usage": {
+    "input_tokens": 524637,
+    "cached_input_tokens": 461824,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5109,
+    "reasoning_output_tokens": 2095
+  },
+  "duration_s": 117.2,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_phases_vapor_enthalpy_supercritical.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_phases_vapor_enthalpy_supercritical.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"def getEnthalpy|total_h|VaporPhase\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc \"sed -n '817,905p' PharmaPy/Phases.py && sed -n '1,240p' tests/test_phases_vapor_enthalpy.py && sed -n '1,230p' tests/test_phases_vapor_latent_heat_shape.py\"",
+    "/bin/bash -lc \"sed -n '180,240p' PharmaPy/ThermoModule.py && sed -n '905,960p' tests/test_phases_vapor_latent_heat_shape.py && rg -n \\\"cp_vapor|cp_liq\\\" PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '240,285p' PharmaPy/ThermoModule.py && sed -n '200,300p' tests/test_phases_vapor_latent_heat_shape.py\"",
+    "/bin/bash -lc \"sed -n '285,325p' PharmaPy/ThermoModule.py && sed -n '1,80p' .gitignore\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy_supercritical.py tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy_supercritical.py && git status --short'",
+    "/bin/bash -lc \"perl -pi -e 's/[ \\\\t]+(?=\\\\r?\"'$)//'\"' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py && git status --short'",
+    "/bin/bash -lc 'git diff --stat && git diff --numstat && git diff -- PharmaPy/Phases.py | head -80'",
+    "/bin/bash -lc 'git show HEAD:PharmaPy/Phases.py > /tmp/Phases.py.orig'",
+    "/bin/bash -lc \"./.python -c 'from pathlib import Path; p=Path(\\\"/tmp/Phases.py.orig\\\"); s=p.read_bytes(); old=b\\\"hSens = np.concatenate((sensSuper, sensSub))[ind_sort]\\\"; new=b\\\"hSens = np.concatenate((sensSuper, sensSub), axis=1)[:, ind_sort]\\\"; assert s.count(old)==1; Path(\\\"PharmaPy/Phases.py\\\").write_bytes(s.replace(old,new))'\"",
+    "/bin/bash -lc 'git diff --check; git diff --stat; git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy_supercritical.py tests/test_phases_vapor_enthalpy.py tests/test_phases_vapor_latent_heat_shape.py -q'"
+  ],
+  "summary": "`VaporPhase.getEnthalpy(total_h=False)` joined supercritical and subcritical sensible enthalpies along the temperature axis, mixing species values. It now joins and reorders along the species axis in [Phases.py](/tmp/patch-i177_p2-zreai2jr/PharmaPy/PharmaPy/Phases.py:875).\n\nAdded regression coverage for equal and unequal subset sizes, both enthalpy bases, and the weighted total in [test_phases_vapor_enthalpy_supercritical.py](/tmp/patch-i177_p2-zreai2jr/PharmaPy/tests/test_phases_vapor_enthalpy_supercritical.py).\n\nVerification: 12 targeted tests passed."
+}

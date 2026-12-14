@@ -1,0 +1,67 @@
+{
+  "issue": 47,
+  "patch": "i47_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "6a9f01c34f",
+  "error": null,
+  "usage": {
+    "input_tokens": 4866416,
+    "cached_input_tokens": 4737408,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 17162,
+    "reasoning_output_tokens": 7823
+  },
+  "duration_s": 29426.0,
+  "files": [
+    "PharmaPy/Crystallizers.py",
+    "tests/test_crystallizer_nucleation_jacobians.py",
+    "tests/test_msmpr_steady_state_closure.py"
+  ],
+  "src_files": [
+    "PharmaPy/Crystallizers.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_nucleation_jacobians.py",
+    "tests/test_msmpr_steady_state_closure.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"basis|rho_liq|mass_frac|mass_conc\" PharmaPy tests'",
+    "/bin/bash -lc 'rg -n \"def (unit_model|method_of_moments|fvm_method)|rho_liq|mass_frac\" PharmaPy/Crystallizers.py tests/test_crystallizer_moment_basis.py tests/test_msmpr_steady_state_closure.py'",
+    "/bin/bash -lc \"sed -n '2120,2170p' PharmaPy/Crystallizers.py && sed -n '3014,3038p' PharmaPy/Crystallizers.py && sed -n '3490,3522p' PharmaPy/Crystallizers.py && sed -n '640,720p' PharmaPy/Crystallizers.py && sed -n '730,820p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"basis.*mass_frac|scale = DENSITY|/ DENSITY|density.*basis|dcomp_dt|derivative.*basis|composition.*rate\" tests/test_msmpr_steady_state_closure.py tests/test_crystallizer_moment_basis.py tests'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_moment_basis.py tests/test_msmpr_steady_state_closure.py tests/test_msmpr_concentration_transfer_density.py -q'",
+    "/bin/bash -lc \"sed -n '230,320p' tests/test_msmpr_steady_state_closure.py && sed -n '620,710p' tests/test_msmpr_steady_state_closure.py && sed -n '1,230p' tests/test_crystallizer_moment_basis.py\"",
+    "/bin/bash -lc \"sed -n '88,160p' tests/test_msmpr_steady_state_closure.py && sed -n '285,315p' tests/test_msmpr_steady_state_closure.py && sed -n '380,405p' tests/test_msmpr_steady_state_closure.py\"",
+    "/bin/bash -lc 'rg -n \"jac|finite.diff|states_di|nomenclature|unit_model\" tests/test_crystallizer_parameter_evaluations.py tests/test_crystallizer* tests/test_semibatch* 2>/dev/null'",
+    "/bin/bash -lc \"sed -n '1,210p' tests/test_crystallizer_nucleation_jacobians.py && rg -n \\\"def nomenclature|mass_conc.*units|composition.*units\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '370,460p' PharmaPy/Crystallizers.py && sed -n '850,920p' PharmaPy/Crystallizers.py && rg -n \\\"jac_type\\\" PharmaPy/Crystallizers.py | head\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py tests/test_msmpr_steady_state_closure.py tests/test_msmpr_concentration_transfer_density.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py::test_mass_fraction_kinetics_preserve_concentration_state_and_jacobians -q'",
+    "/bin/bash -lc 'rg -n \"assimulo|pytest -m|core lane|test lane|markers\" pyproject.toml pytest.ini setup.cfg Makefile .github tests/conftest.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py tests/test_msmpr_steady_state_closure.py tests/test_msmpr_concentration_transfer_density.py -q'",
+    "/bin/bash -lc \"sed -n '334,345p' tests/test_msmpr_steady_state_closure.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py tests/test_msmpr_steady_state_closure.py tests/test_msmpr_concentration_transfer_density.py -q'",
+    "/bin/bash -lc \"rg -n \\\"def jac_states|def jac_params|jacobian|jac_type\\\" PharmaPy/Crystallizers.py | head -30 && sed -n '1080,1170p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1850,2050p' PharmaPy/Crystallizers.py && sed -n '2050,2135p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py::test_mass_fraction_kinetics_preserve_concentration_state_and_jacobians -q'",
+    "/bin/bash -lc \"rg -n \\\"jac_states\\\\s*=|jac_states_vals|num_distr\\\\s*=\\\" PharmaPy/Crystallizers.py | head -40\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py::test_mass_fraction_kinetics_preserve_concentration_state_and_jacobians -q -s'",
+    "/bin/bash -lc 'rg -n -C 2 \"mass-concentration inputs|if conc_tg\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py::test_mass_fraction_kinetics_preserve_concentration_state_and_jacobians -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py::test_mass_fraction_kinetics_preserve_concentration_state_and_jacobians -q'",
+    "/bin/bash -lc \"./.python -m pytest tests/ -m 'not assimulo' -q\"",
+    "/bin/bash -lc 'git diff --check && git diff --stat && git status --short'",
+    "/bin/bash -lc 'git diff --stat && git status --short'",
+    "/bin/bash -lc \"./.python -m pytest tests/ -m 'not assimulo' -q\"",
+    "/bin/bash -lc './.python -m pytest tests/ -m assimulo -q'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Crystallizers.py tests/test_crystallizer_nucleation_jacobians.py tests/test_msmpr_steady_state_closure.py && git status --short'",
+    "/bin/bash -lc \"git diff --check && git diff --stat && rg -n \\\"dcomp_dt \\\\*= 1 / rho_liq|mass_frac.*rescal|basis == 'mass_frac'\\\" PharmaPy/Crystallizers.py | tail -20\"",
+    "/bin/bash -lc 'file PharmaPy/Crystallizers.py && file tests/test_crystallizer_nucleation_jacobians.py && git show HEAD:PharmaPy/Crystallizers.py | file -'",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_nucleation_jacobians.py tests/test_batch_cryst_concentration_jacobian.py -q'"
+  ],
+  "summary": "Removed the post-balance density scaling from Batch, Semibatch, and MSMPR composition residuals, keeping them on the `[kg/m**3/s]` state basis. The kinetics input conversions remain in place. I also extended the analytical Batch Jacobians to handle `basis='mass_frac'`.\n\nAdded regression coverage for state metadata, phase handoff, kinetics input, and Jacobians. The core lane passed (1,666 tests), the Assimulo lane passed (147 tests), and the focused crystallizer Jacobian tests passed (44 tests)."
+}

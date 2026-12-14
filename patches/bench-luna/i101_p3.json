@@ -1,0 +1,41 @@
+{
+  "issue": 101,
+  "patch": "i101_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "281aefc91d",
+  "error": null,
+  "usage": {
+    "input_tokens": 331380,
+    "cached_input_tokens": 311808,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2640,
+    "reasoning_output_tokens": 1268
+  },
+  "duration_s": 81.8,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"getHeatVaporization|getEnthalpy|VaporPhase\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc \"sed -n '620,810p' PharmaPy/Phases.py && sed -n '1,180p' tests/test_phases_vapor_enthalpy.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getEnthalpy\\\\(\\\" PharmaPy/Thermo*.py PharmaPy && sed -n '1,130p' tests/test_phases_vapor_enthalpy.py\"",
+    "/bin/bash -lc \"sed -n '195,285p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short'"
+  ],
+  "summary": "Fixed the mass-basis multi-temperature conversion to preserve the full component axis, leaving supercritical latent heat at zero. Added a regression test for the shape and enthalpy calculation.\n\n`./.python -m pytest tests/test_phases_vapor_enthalpy.py -q` passed: 2 tests."
+}

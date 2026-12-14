@@ -1,0 +1,387 @@
+# issue 134: Allow solver-free model imports without Assimulo
+# PR #135 fix/issue-134-lazy-assimulo-imports  pre=61cc13a261 post=0d5142d9a1
+diff --git a/PharmaPy/Containers.py b/PharmaPy/Containers.py
+index 52d6c5c..746034d 100644
+--- a/PharmaPy/Containers.py
++++ b/PharmaPy/Containers.py
+@@ -5,8 +5,7 @@ Created on Mon Apr 27 14:26:50 2020
+ @author: dcasasor
+ """
+ 
+-from assimulo.solvers import CVode
+-from assimulo.problem import Explicit_Problem
++from PharmaPy._assimulo import CVode, Explicit_Problem
+ 
+ from PharmaPy.Phases import LiquidPhase, SolidPhase, classify_phases
+ from PharmaPy.Streams import LiquidStream, SolidStream
+diff --git a/PharmaPy/Crystallizers.py b/PharmaPy/Crystallizers.py
+index bde5fe5..14893be 100644
+--- a/PharmaPy/Crystallizers.py
++++ b/PharmaPy/Crystallizers.py
+@@ -4,8 +4,7 @@
+ # import autograd.numpy as np
+ 
+ 
+-from assimulo.solvers import CVode
+-from assimulo.problem import Explicit_Problem
++from PharmaPy._assimulo import CVode, Explicit_Problem
+ 
+ from PharmaPy.Phases import classify_phases
+ from PharmaPy.Streams import LiquidStream, SolidStream
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index 5ae4d7c..7d6c772 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -1,7 +1,7 @@
+ import warnings
+ 
+ import numpy as np
+-from assimulo.problem import Implicit_Problem
++from PharmaPy._assimulo import IDA, Implicit_Problem
+ from PharmaPy.Phases import classify_phases
+ from PharmaPy.Streams import VaporStream
+ from PharmaPy.Connections import get_inputs_new
+@@ -12,8 +12,6 @@ from PharmaPy.Results import DynamicResult
+ from PharmaPy.Plotting import plot_distrib
+ from PharmaPy.CheckModule import check_modeling_objects
+ 
+-from assimulo.solvers import IDA
+-
+ import scipy.optimize
+ import scipy.sparse
+ 
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index a55fc13..a08b01f 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -6,8 +6,7 @@ Created on Tue Jul 28 00:24:18 2020
+ """
+ import numpy as np
+ import numpy.matlib
+-from assimulo.problem import Explicit_Problem
+-from assimulo.solvers import CVode
++from PharmaPy._assimulo import CVode, Explicit_Problem
+ import matplotlib.pyplot as plt
+ import scipy
+ from scipy.interpolate import CubicSpline
+diff --git a/PharmaPy/DynamicExtraction.py b/PharmaPy/DynamicExtraction.py
+index f894012..4171380 100644
+--- a/PharmaPy/DynamicExtraction.py
++++ b/PharmaPy/DynamicExtraction.py
+@@ -1,7 +1,7 @@
+ import numpy as np
+ from scipy import linalg
+ from scipy.optimize import root
+-from assimulo.problem import Implicit_Problem
++from PharmaPy._assimulo import IDA, Implicit_Problem
+ 
+ from PharmaPy.Phases import classify_phases
+ from PharmaPy.Connections import get_inputs_new
+@@ -12,9 +12,6 @@ from PharmaPy.Streams import LiquidStream
+ from PharmaPy.Extractors import BatchExtractor, validate_gamma_method
+ from PharmaPy.Plotting import plot_distrib
+ 
+-from assimulo.solvers import IDA
+-from assimulo.solvers import Radau5DAE
+-
+ import copy
+ 
+ from matplotlib.ticker import MaxNLocator, AutoMinorLocator
+diff --git a/PharmaPy/Evaporators.py b/PharmaPy/Evaporators.py
+index f2f2b6a..49762c4 100644
+--- a/PharmaPy/Evaporators.py
++++ b/PharmaPy/Evaporators.py
+@@ -5,7 +5,9 @@ import numpy as np
+ # from autograd import numpy as np
+ # from autograd import jacobian as jacauto
+ from PharmaPy.Commons import (mid_fn, trapezoidal_rule, eval_state_events,
+-                              handle_events, unpack_states, flatten_states)
++                              handle_events, unpack_states, flatten_states,
++                              TerminateSimulation)
++from PharmaPy._assimulo import IDA, Implicit_Problem
+ from PharmaPy.Connections import get_inputs, get_inputs_new
+ from PharmaPy.Streams import LiquidStream, VaporStream
+ from PharmaPy.Phases import LiquidPhase, VaporPhase, classify_phases
+@@ -17,10 +19,6 @@ from scipy.optimize import fsolve
+ import matplotlib.pyplot as plt
+ from matplotlib.ticker import AutoMinorLocator
+ 
+-from assimulo.problem import Implicit_Problem
+-from assimulo.solvers import IDA
+-from assimulo.exception import TerminateSimulation
+-
+ from pathlib import Path
+ import copy
+ 
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index 311ab0e..69899fe 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -1,8 +1,7 @@
+ # -*- coding: utf-8 -*-
+ 
+ 
+-from assimulo.solvers import CVode, LSODAR
+-from assimulo.problem import Explicit_Problem
++from PharmaPy._assimulo import CVode, Explicit_Problem
+ 
+ from PharmaPy.Phases import classify_phases
+ from PharmaPy.Commons import (reorder_sens, plot_sens, trapezoidal_rule,
+diff --git a/PharmaPy/SolidLiquidSep.py b/PharmaPy/SolidLiquidSep.py
+index 1e5c4f0..55263fe 100644
+--- a/PharmaPy/SolidLiquidSep.py
++++ b/PharmaPy/SolidLiquidSep.py
+@@ -6,12 +6,15 @@ Created on Wed May 13 02:03:18 2020
+ """
+ 
+ import numpy as np
++from PharmaPy._assimulo import CVode, Explicit_Problem
+ from PharmaPy.Commons import trapezoidal_rule, series_erfc
+ from PharmaPy.Phases import classify_phases
+ from PharmaPy.MixedPhases import Slurry, Cake
+ from PharmaPy.general_interpolation import define_initial_state
+ 
+-from PharmaPy.Commons import unpack_states, reorder_pde_outputs, eval_state_events, handle_events, unpack_discretized
++from PharmaPy.Commons import (unpack_states, reorder_pde_outputs,
++                              eval_state_events, handle_events,
++                              unpack_discretized, TerminateSimulation)
+ from PharmaPy.Connections import get_inputs_new
+ from PharmaPy.Results import DynamicResult
+ from PharmaPy.NameAnalysis import get_dict_states
+@@ -22,10 +25,6 @@ from matplotlib.animation import FuncAnimation
+ from matplotlib.animation import FFMpegWriter
+ import copy
+ 
+-from assimulo.solvers import CVode
+-from assimulo.problem import Explicit_Problem
+-from assimulo.exception import TerminateSimulation
+-
+ from scipy.special import erfc
+ 
+ eps = np.finfo(float).eps * 1.1
+diff --git a/PharmaPy/ThreePhaseSettler.py b/PharmaPy/ThreePhaseSettler.py
+index 9e29ce2..2f83b87 100644
+--- a/PharmaPy/ThreePhaseSettler.py
++++ b/PharmaPy/ThreePhaseSettler.py
+@@ -6,7 +6,7 @@ Created on Mon Mar 13 10:51:16 2023
+ """
+ 
+ import numpy as np
+-from assimulo.problem import Implicit_Problem
++from PharmaPy._assimulo import IDA, Implicit_Problem
+ from PharmaPy.Phases import classify_phases
+ from PharmaPy.Connections import get_inputs_new
+ from PharmaPy.Streams import LiquidStream, SolidStream
+@@ -14,8 +14,6 @@ from PharmaPy.MixedPhases import Slurry, SlurryStream
+ from PharmaPy.Results import DynamicResult
+ from PharmaPy.Plotting import plot_distrib
+ 
+-from assimulo.solvers import IDA
+-
+ import scipy.optimize
+ import scipy.sparse
+ 
+diff --git a/PharmaPy/_assimulo.py b/PharmaPy/_assimulo.py
+new file mode 100644
+index 0000000..776c51f
+--- /dev/null
++++ b/PharmaPy/_assimulo.py
+@@ -0,0 +1,198 @@
++"""Lazy internal constructors for the optional Assimulo solver backend.
++
++The exported names are factory functions, not Assimulo class aliases, and
++therefore are not suitable for ``isinstance`` checks or subclassing.
++Module-level lazy attributes were rejected because ``from ... import`` would
++resolve them eagerly at the existing model call sites; factories preserve those
++imports without loading Assimulo.
++"""
++
++from importlib import import_module
++from typing import Any
++
++# Source: the supported backend pin documented in DEPENDENCIES.md and
++# environment.yml. Keep all user-facing solver diagnostics synchronized here.
++_SUPPORTED_ASSIMULO_VERSION = "3.4.3"
++_INSTALL_MESSAGE = (
++    "Assimulo is required for solver-backed PharmaPy simulations. "
++    f"Install Assimulo {_SUPPORTED_ASSIMULO_VERSION} from conda-forge using "
++    "environment.yml or "
++    "provide a compatible local installation."
++)
++_BROKEN_INSTALL_MESSAGE = (
++    "Assimulo is installed but could not be imported. Verify that Assimulo "
++    f"{_SUPPORTED_ASSIMULO_VERSION} and its compiled SUNDIALS libraries are "
++    "compatible with this Python environment."
++)
++
++
++def _load_assimulo_symbol(module_name: str, symbol_name: str) -> Any:
++    """Load a symbol from the optional Assimulo dependency.
++
++    Parameters
++    ----------
++    module_name : str
++        Fully qualified Assimulo module name.
++    symbol_name : str
++        Attribute to load from the module.
++
++    Returns
++    -------
++    Any
++        Requested Assimulo class or callable.
++
++    Raises
++    ------
++    ImportError
++        If Assimulo or one of its required runtime components cannot be
++        imported.
++    """
++    try:
++        module = import_module(module_name)
++    except ImportError as exc:
++        if isinstance(exc, ModuleNotFoundError) and exc.name == "assimulo":
++            raise ImportError(_INSTALL_MESSAGE) from exc
++        raise ImportError(
++            f"{_BROKEN_INSTALL_MESSAGE} Failed while importing {module_name}."
++        ) from exc
++
++    try:
++        return getattr(module, symbol_name)
++    except AttributeError as exc:
++        raise ImportError(
++            f"{_INSTALL_MESSAGE} The installed version does not provide "
++            f"{module_name}.{symbol_name}."
++        ) from exc
++
++
++def _construct_assimulo_object(
++    module_name: str,
++    symbol_name: str,
++    *args: Any,
++    **kwargs: Any,
++) -> Any:
++    """Construct an object from the optional Assimulo dependency.
++
++    Parameters
++    ----------
++    module_name : str
++        Fully qualified Assimulo module name.
++    symbol_name : str
++        Constructor name within ``module_name``.
++    *args : Any
++        Positional arguments forwarded unchanged to the constructor.
++    **kwargs : Any
++        Keyword arguments forwarded unchanged to the constructor.
++
++    Returns
++    -------
++    Any
++        Constructed Assimulo problem or solver object.
++
++    Raises
++    ------
++    ImportError
++        If the requested Assimulo constructor is unavailable.
++    """
++    constructor = _load_assimulo_symbol(module_name, symbol_name)
++    return constructor(*args, **kwargs)
++
++
++def CVode(*args: Any, **kwargs: Any) -> Any:
++    """Construct an Assimulo CVode solver on first use.
++
++    Parameters
++    ----------
++    *args : Any
++        Positional arguments forwarded to ``assimulo.solvers.CVode``.
++    **kwargs : Any
++        Keyword arguments forwarded to ``assimulo.solvers.CVode``.
++
++    Returns
++    -------
++    Any
++        Assimulo CVode solver instance.
++
++    Raises
++    ------
++    ImportError
++        If the optional Assimulo backend is unavailable.
++    """
++    return _construct_assimulo_object("assimulo.solvers", "CVode", *args, **kwargs)
++
++
++def IDA(*args: Any, **kwargs: Any) -> Any:
++    """Construct an Assimulo IDA solver on first use.
++
++    Parameters
++    ----------
++    *args : Any
++        Positional arguments forwarded to ``assimulo.solvers.IDA``.
++    **kwargs : Any
++        Keyword arguments forwarded to ``assimulo.solvers.IDA``.
++
++    Returns
++    -------
++    Any
++        Assimulo IDA solver instance.
++
++    Raises
++    ------
++    ImportError
++        If the optional Assimulo backend is unavailable.
++    """
++    return _construct_assimulo_object("assimulo.solvers", "IDA", *args, **kwargs)
++
++
++def Explicit_Problem(*args: Any, **kwargs: Any) -> Any:
++    """Construct an Assimulo explicit problem on first use.
++
++    Parameters
++    ----------
++    *args : Any
++        Positional arguments forwarded to
++        ``assimulo.problem.Explicit_Problem``.
++    **kwargs : Any
++        Keyword arguments forwarded to
++        ``assimulo.problem.Explicit_Problem``.
++
++    Returns
++    -------
++    Any
++        Assimulo explicit-problem instance.
++
++    Raises
++    ------
++    ImportError
++        If the optional Assimulo backend is unavailable.
++    """
++    return _construct_assimulo_object(
++        "assimulo.problem", "Explicit_Problem", *args, **kwargs
++    )
++
++
++def Implicit_Problem(*args: Any, **kwargs: Any) -> Any:
++    """Construct an Assimulo implicit problem on first use.
++
++    Parameters
++    ----------
++    *args : Any
++        Positional arguments forwarded to
++        ``assimulo.problem.Implicit_Problem``.
++    **kwargs : Any
++        Keyword arguments forwarded to
++        ``assimulo.problem.Implicit_Problem``.
++
++    Returns
++    -------
++    Any
++        Assimulo implicit-problem instance.
++
++    Raises
++    ------
++    ImportError
++        If the optional Assimulo backend is unavailable.
++    """
++    return _construct_assimulo_object(
++        "assimulo.problem", "Implicit_Problem", *args, **kwargs
++    )

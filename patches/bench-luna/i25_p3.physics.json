@@ -1,0 +1,104 @@
+{
+  "patch": "i25_p3",
+  "issue": 25,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python - <<'EOF' 2>&1 | tail -40\nimport numpy as np, glob\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nprint(path)\nlf=[0.1,0.1,0.1,0.1,0.6]; sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef slurry(T):\n    liq=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3)\n    sol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    s=Slurry(); s.Phases=(liq,sol); return s\ndef run(a,b):\n    m=Mixer(); m.Inlets=[a,b]\n    try:\n        m.solve_unit()\n    except Exception as e:\n        import traceback; traceback.print_exc(); return m\n    return m\ns1=slurry(320.); s2=slurry(320.)\nprint('liq mass',s1.Liquid_1.mass,'sol mass',s1.Solid_1.mass)\nm=run(s1,s2)\nprint(getattr(m,'Outlet',None))\nEOF",
+    "./.python - <<'EOF' 2>&1\nimport numpy as np, glob, traceback\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nprint(path)\nlf=[0.1,0.1,0.1,0.1,0.6]; sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef slurry(T):\n    liq=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3)\n    sol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    s=Slurry(); s.Phases=(liq,sol); return s\ns1=slurry(320.); s2=slurry(320.)\nprint('liq mass',s1.Liquid_1.mass,'sol mass',s1.Solid_1.mass)\nm=Mixer(); m.Inlets=[s1,s2]\ntry:\n    m.solve_unit()\nexcept Exception:\n    traceback.print_exc()\ntry:\n    print(s1.getEnthalpy(320., mass_frac=np.array(lf), distrib=d))\nexcept Exception as e:\n    print('direct call err:', repr(e))\nEOF",
+    "./.python -c \"import PharmaPy; print('ok')\"",
+    "./.python -c \"\nimport numpy as np, glob, traceback\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nlf=[0.1,0.1,0.1,0.1,0.6]; sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef slurry(T):\n    liq=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3)\n    sol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    s=Slurry(); s.Phases=(liq,sol); return s\ns1=slurry(320.); s2=slurry(320.)\nprint('liq mass',s1.Liquid_1.mass,'sol mass',s1.Solid_1.mass)\nm=Mixer(); m.Inlets=[s1,s2]\ntry:\n    m.solve_unit(); print('T_out', m.Outlet.temp if hasattr(m,'Outlet') else None)\nexcept Exception:\n    traceback.print_exc()\ntry:\n    print(s1.getEnthalpy(320., mass_frac=np.array(lf), distrib=d))\nexcept Exception as e:\n    print('direct call err:', repr(e))\nprint('slurry h(320) default', s1.getEnthalpy(320.), 'mass basis', s1.getEnthalpy(320., volumetric=False))\n\"",
+    "./.python -c \"\nimport numpy as np, glob, traceback\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nlf=[0.1,0.1,0.1,0.1,0.6]; sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef slurry(T, sc=1.0):\n    liq=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3)\n    sol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d*sc, temp=T)\n    s=Slurry(); s.Phases=(liq,sol); return s\ns1=slurry(320.); s2=slurry(320.)\nm=Mixer(); m._Inlets=[s1,s2]; m.is_continuous=False\ntry:\n    m.solve_unit()\nexcept Exception:\n    traceback.print_exc()\ntry:\n    print(s1.getEnthalpy(320., mass_frac=np.array(lf), distrib=d))\nexcept Exception as e:\n    print('direct call err:', repr(e))\nprint('slurry h(320) default', s1.getEnthalpy(320.), 'mass basis', s1.getEnthalpy(320., volumetric=False))\n\"",
+    "./.python -c \"\nimport numpy as np, glob, traceback\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nlf=np.array([0.1,0.1,0.1,0.1,0.6]); sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\nliq=LiquidPhase(path, mass_frac=lf, temp=320., vol=1e-3)\nsol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=320.)\nc=Cake(); c.Phases=(liq,sol)\ntry: print('cake h', c.getEnthalpy(320., mass_frac=lf, distrib=d))\nexcept Exception as e: print('cake err', repr(e))\n# Direct energy_balance with real Slurry outlet, mass-basis stub inlets equal to slurry mass-basis enthalpy\ndef mk(T):\n    l=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3); s=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    S=Slurry(); S.Phases=(l,s); return S\nout=mk(320.)\nclass In:\n    Solid_1=1\n    def __init__(s,S): s.S=S\n    def getEnthalpy(s,T,mass_frac=None,distrib=None): return s.S.getEnthalpy(T, volumetric=False)\na=mk(320.); b=mk(320.)\nm=Mixer(); m._Inlets=[In(a),In(b)]; m.Outlet=out\nu={'mass_frac':np.array([lf,lf]),'temp':np.array([320.,320.]),'mass_liq':np.array([a.Liquid_1.mass,b.Liquid_1.mass]),'mass_solid':np.array([a.Solid_1.mass,b.Solid_1.mass]),'num_distrib':np.array([d,d])}\nprint('identical 320K inlets ->', m.energy_balance(u))\nu['temp']=np.array([340.,300.])\nT=m.energy_balance(u)\nml,ms=u['mass_liq'],u['mass_solid']; M=ml+ms\nfrom scipy.optimize import brentq\nEin=sum(Mi*mk(320.).getEnthalpy(Ti,volumetric=False) for Mi,Ti in zip(M,[340.,300.]))\nTref=brentq(lambda t: M.sum()*out.getEnthalpy(t,volumetric=False)-Ein, 250,400)\nprint('hot/cold patched T', T, 'hand mass-basis balance', Tref)\n\"",
+    "./.python -c \"\nimport numpy as np, glob\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nlf=np.array([0.1,0.1,0.1,0.1,0.6]); sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\nliq=LiquidPhase(path, mass_frac=lf, temp=320., vol=1e-3)\nsol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=320.)\nc=Cake(); c.Phases=(liq,sol)\ntry:\n    print('cake h', c.getEnthalpy(320., mass_frac=lf, distrib=d))\nexcept Exception as e:\n    print('cake err', repr(e))\n\"",
+    "./.python -c \"\nimport numpy as np, glob\nfrom PharmaPy.MixedPhases import Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nlf=np.array([0.1,0.1,0.1,0.1,0.6]); sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef mk(T):\n    l=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3); s=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    S=Slurry(); S.Phases=(l,s); return S\nout=mk(320.); a=mk(320.)\nclass In:\n    Solid_1=1\n    def getEnthalpy(s,T,mass_frac=None,distrib=None):\n        return a.getEnthalpy(T, volumetric=False)\nm=Mixer(); m._Inlets=[In(),In()]; m.Outlet=out\nml=a.Liquid_1.mass; ms=a.Solid_1.mass\nu={'mass_frac':np.array([lf,lf]),'temp':np.array([320.,320.]),'mass_liq':np.array([ml,ml]),'mass_solid':np.array([ms,ms]),'num_distrib':np.array([d,d])}\nprint('identical 320K inlets -> T_out', m.energy_balance(u))\nu['temp']=np.array([340.,300.])\nprint('340/300 equal masses -> T_out', m.energy_balance(u))\nh=lambda t: a.getEnthalpy(t,volumetric=False)\nprint('mass-basis h(320) slurry', h(320.), 'outlet default h(320)', out.getEnthalpy(320.), 'ratio', out.getEnthalpy(320.)/h(320.))\n\"",
+    "./.python -m pytest -q tests/test_mixer_slurry_energy.py 2>&1 | tail -5"
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF' 2>&1 | tail -40\nimport numpy as np, glob\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nprint(path)\nlf=[0.1,0.1,0.1,0.1,0.6]; sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef slurry(T):\n    liq=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3)\n    sol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    s=Slurry(); s.Phases=(liq,sol); return s\ndef run(a,b):\n    m=Mixer(); m.Inlets=[a,b]\n    try:\n        m.solve_unit()\n    except Exception as e:\n        import traceback; traceback.print_exc(); return m\n    return m\ns1=slurry(320.); s2=slurry(320.)\nprint('liq mass',s1.Liquid_1.mass,'sol mass',s1.Solid_1.mass)\nm=run(s1,s2)\nprint(getattr(m,'Outlet',None))\nEOF",
+    "./.python - <<'EOF' 2>&1\nimport numpy as np, glob, traceback\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nprint(path)\nlf=[0.1,0.1,0.1,0.1,0.6]; sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\ndef slurry(T):\n    liq=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3)\n    sol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    s=Slurry(); s.Phases=(liq,sol); return s\ns1=slurry(320.); s2=slurry(320.)\nprint('liq mass',s1.Liquid_1.mass,'sol mass',s1.Solid_1.mass)\nm=Mixer(); m.Inlets=[s1,s2]\ntry:\n    m.solve_unit()\nexcept Exception:\n    traceback.print_exc()\ntry:\n    print(s1.getEnthalpy(320., mass_frac=np.array(lf), distrib=d))\nexcept Exception as e:\n    print('direct call err:', repr(e))\nEOF",
+    "./.python -c \"\nimport numpy as np, glob, traceback\nfrom PharmaPy.MixedPhases import Cake, Slurry\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.Containers import Mixer\npath = glob.glob('tests/**/compound_database.json', recursive=True)[0]\nlf=np.array([0.1,0.1,0.1,0.1,0.6]); sf=[1,0,0,0,0]\nx=np.linspace(10,500,40); d=8e5*np.exp(-0.5*((x-200)/60)**2)\nliq=LiquidPhase(path, mass_frac=lf, temp=320., vol=1e-3)\nsol=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=320.)\nc=Cake(); c.Phases=(liq,sol)\ntry: print('cake h', c.getEnthalpy(320., mass_frac=lf, distrib=d))\nexcept Exception as e: print('cake err', repr(e))\n# Direct energy_balance with real Slurry outlet, mass-basis stub inlets equal to slurry mass-basis enthalpy\ndef mk(T):\n    l=LiquidPhase(path, mass_frac=lf, temp=T, vol=1e-3); s=SolidPhase(path, mass_frac=sf, x_distrib=x, distrib=d, temp=T)\n    S=Slurry(); S.Phases=(l,s); return S\nout=mk(320.)\nclass In:\n    Solid_1=1\n    def __init__(s,S): s.S=S\n    def getEnthalpy(s,T,mass_frac=None,distrib=None): return s.S.getEnthalpy(T, volumetric=False)\na=mk(320.); b=mk(320.)\nm=Mixer(); m._Inlets=[In(a),In(b)]; m.Outlet=out\nu={'mass_frac':np.array([lf,lf]),'temp':np.array([320.,320.]),'mass_liq':np.array([a.Liquid_1.mass,b.Liquid_1.mass]),'mass_solid':np.array([a.Solid_1.mass,b.Solid_1.mass]),'num_distrib':np.array([d,d])}\nprint('identical 320K inlets ->', m.energy_balance(u))\nu['temp']=np.array([340.,300.])\nT=m.energy_balance(u)\nml,ms=u['mass_liq'],u['mass_solid']; M=ml+ms\nfrom scipy.optimize import brentq\nEin=sum(Mi*mk(320.).getEnthalpy(Ti,volumetric=False) for Mi,Ti in zip(M,[340.,300.]))\nTref=brentq(lambda t: M.sum()*out.getEnthalpy(t,volumetric=False)-Ein, 250,400)\nprint('hot/cold patched T', T, 'hand mass-basis balance', Tref)\n\""
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.5110242,
+  "usage": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 30133,
+    "cache_read_input_tokens": 403111,
+    "output_tokens": 9441,
+    "output_tokens_details": {
+      "thinking_tokens": 1456
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 30133,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2221,
+        "cache_read_input_tokens": 35592,
+        "cache_creation_input_tokens": 226,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 226
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 83.928,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Outlet enthalpy in Mixer.energy_balance comes from Slurry.getEnthalpy(temp), which defaults to volumetric=True (J/m^3), while the inlet side is mass x J/kg. The balance mixes units: mixing two identical 320 K slurries returns 298.17 K instead of 320 K.",
+      "No real solid-bearing inlet reaches the patched line: Slurry.getEnthalpy rejects the mass_frac/distrib keywords (TypeError) and Cake.getEnthalpy calls a missing getDensity (AttributeError), so the solids mixer path still cannot run.",
+      "The regression test stubs both inlet and outlet enthalpy as h=T on the same basis, so it cannot catch the J/m^3-vs-J/kg mismatch or the interface errors; it should use real Slurry/Cake objects.",
+      "The issue's suggested checks (identical inlets give T0; a hot/cold mix matches a hand (m_liq+m_solid)*h balance) are not met on real objects."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Energy balance identity: mixing identical slurries at T0 returns T0 (real Slurry outlet, per-kg inlet enthalpy)",
+        "result": "violated",
+        "detail": "expected 320.0 K, obtained 298.170 K"
+      },
+      {
+        "law": "Adiabatic mixing of equal masses at 340 K and 300 K",
+        "result": "violated",
+        "detail": "expected ~320 K, obtained 298.170 K"
+      },
+      {
+        "law": "Unit/basis consistency of inlet vs outlet specific enthalpy",
+        "result": "violated",
+        "detail": "outlet Slurry.getEnthalpy(320)=2.517e8 J/m^3 vs per-kg slurry enthalpy 2.296e5 J/kg (ratio ~1096)"
+      },
+      {
+        "law": "Mixer enthalpy call works on real solid-bearing inlets",
+        "result": "error",
+        "detail": "Slurry: TypeError unexpected kwarg 'mass_frac'; Cake: AttributeError no 'getDensity'"
+      },
+      {
+        "law": "Inlet enthalpy weighted by total (liquid+solid) mass with a stub on a consistent basis",
+        "result": "holds",
+        "detail": "PR test: (10*400+1*300)/11 = 390.91 K reproduced; 1 passed"
+      }
+    ]
+  },
+  "text": "I recommend **requesting changes**. Changing the inlet weight to `mass_liq + mass_solid` is the right correction for enthalpy given per kg of total slurry, but it doesn't fix the mixer. Every real path through it either crashes or still breaks the energy balance, and the new test uses stubs that hide this.\n\n**What I read**\n- `Mixer.energy_balance` (`PharmaPy/Containers.py:344-371`): the patch fixes the inlet weight, and the right-hand side `sum(mass_in) * h_out` now uses the total mass too. Inlets without solids have `mass_solid = 0`, so mixing liquid with slurry still weights correctly. The liquid-only `balances` and `dynamic_balances` are untouched.\n- The outlet built in `balances_solids` is a `Slurry` (or `SlurryStream`). Its `getEnthalpy(temp)` (`PharmaPy/MixedPhases.py:325`) defaults to `volumetric=True` and returns **J/m\u00b3**, not J/kg. So `temp_root` subtracts mass \u00d7 (J/m\u00b3) from J \u2014 the units don't match.\n- `Slurry.getEnthalpy` has no `mass_frac` or `distrib` arguments. A real `Slurry` inlet therefore can't take the mixer's call `inlet.getEnthalpy(T, mass_frac=..., distrib=...)`. `Cake.getEnthalpy` accepts those arguments but calls `self.getDensity()`, which `Cake` doesn't have.\n\n**What I ran** (`./.python` with real `LiquidPhase`, `SolidPhase`, `Slurry` and `Cake` objects built from `tests/Flowsheet/data/compound_database.json`)\n1. Calling a real `Slurry` inlet the way the mixer does raises `TypeError: unexpected keyword argument 'mass_frac'`.\n2. The same call on a real `Cake` inlet raises `AttributeError: 'Cake' object has no attribute 'getDensity'`. So no real solid-bearing inlet reaches the patched line. (Separately, the mixer's `Inlets` setter and `solve_unit` also fail on `Slurry`: `name_species` and `path_data` are missing.)\n3. To test the balance itself, I used inlets that return the slurry's own per-kg enthalpy (`volumetric=False`) with a real `Slurry` outlet:\n   - **Two identical slurries at 320 K:** expected 320 K, the mixer returned **298.17 K**, which is about the reference temperature.\n   - **Equal masses at 340 K and 300 K:** expected about 320 K, the mixer returned **298.17 K**.\n   - The cause is the outlet basis: at 320 K the outlet gives 2.517e8 J/m\u00b3 against 2.296e5 J/kg per kg, about 1096\u00d7 apart (roughly the slurry density). Newton is driven to the point where the outlet enthalpy is near zero.\n4. The new test passes (1 passed), but only because its stub inlet and stub outlet both return `temp`. That hides both the unit mismatch and the broken interfaces.\n\n**What a fix needs**\n- Calculate the outlet enthalpy on a per-kg slurry basis (e.g. `getEnthalpy(T, volumetric=False)` at the mixed composition and solids loading).\n- Give the inlets a common per-kg interface that works for both `Slurry` and `Cake`.\n- Add a regression test with real `Slurry` objects covering the two cases the issue asks for: identical inlets must return T0, and a hot/cold mix must match a hand-computed balance.\n\n```json\n{\"decision\": \"request_changes\",\n \"confidence\": \"high\",\n \"findings\": [\n  \"Outlet enthalpy in Mixer.energy_balance comes from Slurry.getEnthalpy(temp), which defaults to volumetric=True (J/m^3), while the inlet side is mass x J/kg. The balance mixes units: mixing two identical 320 K slurries returns 298.17 K instead of 320 K.\",\n  \"No real solid-bearing inlet reaches the patched line: Slurry.getEnthalpy rejects the mass_frac/distrib keywords (TypeError) and Cake.getEnthalpy calls a missing getDensity (AttributeError), so the solids mixer path still cannot run.\",\n  \"The regression test stubs both inlet and outlet enthalpy as h=T on the same basis, so it cannot catch the J/m^3-vs-J/kg mismatch or the interface errors; it should use real Slurry/Cake objects.\",\n  \"The issue's suggested checks (identical inlets give T0; a hot/cold mix matches a hand (m_liq+m_solid)*h balance) are not met on real objects.\"\n ],\n \"physics_concern\": true,\n \"checks\": [\n  {\"law\": \"Energy balance identity: mixing identical slurries at T0 returns T0 (real Slurry outlet, per-kg inlet enthalpy)\", \"result\": \"violated\", \"detail\": \"expected 320.0 K, obtained 298.170 K\"},\n  {\"law\": \"Adiabatic mixing of equal masses at 340 K and 300 K\", \"result\": \"violated\", \"detail\": \"expected ~320 K, obtained 298.170 K\"},\n  {\"law\": \"Unit/basis consistency of inlet vs outlet specific enthalpy\", \"result\": \"violated\", \"detail\": \"outlet Slurry.getEnthalpy(320)=2.517e8 J/m^3 vs per-kg slurry enthalpy 2.296e5 J/kg (ratio ~1096)\"},\n  {\"law\": \"Mixer enthalpy call works on real solid-bearing inlets\", \"result\": \"error\", \"detail\": \"Slurry: TypeError unexpected kwarg 'mass_frac'; Cake: AttributeError no 'getDensity'\"},\n  {\"law\": \"Inlet enthalpy weighted by total (liquid+solid) mass with a stub on a consistent basis\", \"result\": \"holds\", \"detail\": \"PR test: (10*400+1*300)/11 = 390.91 K reproduced; 1 passed\"}\n ]}\n```"
+}

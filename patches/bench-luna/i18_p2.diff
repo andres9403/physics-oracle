@@ -1,0 +1,59 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index abec161..60d3e55 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -727,7 +727,8 @@ class VaporPhase(ThermoPhysicalManager):
+ 
+         # Collect terms
+         if total_h:
+-            hVap = hSens + np.dot(deltaVap, mole_frac)
++            frac = mass_frac if basis == 'mass' else mole_frac
++            hVap = hSens + np.dot(deltaVap, frac)
+ 
+         else:
+             hVap = hSens + deltaVap
+diff --git a/tests/test_vapor_phase_enthalpy.py b/tests/test_vapor_phase_enthalpy.py
+new file mode 100644
+index 0000000..31caf26
+--- /dev/null
++++ b/tests/test_vapor_phase_enthalpy.py
+@@ -0,0 +1,39 @@
++import json
++
++import numpy as np
++
++from PharmaPy.Phases import VaporPhase
++
++
++def test_mass_enthalpy_weights_latent_heat_by_mass_fraction(tmp_path):
++    thermo_data = {
++        "water": {
++            "mw": 18.0,
++            "t_crit": 647.0,
++            "rho_liq": 1000.0,
++            "cp_liq": [75.0],
++            "cp_vapor": [34.0],
++            "p_vap": [8.0, 1000.0, -40.0],
++            "delta_hvap": {"value": 40000.0, "temp_ref": 298.15},
++        },
++        "heavy": {
++            "mw": 100.0,
++            "t_crit": 800.0,
++            "rho_liq": 900.0,
++            "cp_liq": [120.0],
++            "cp_vapor": [80.0],
++            "p_vap": [8.0, 1000.0, -40.0],
++            "delta_hvap": {"value": 60000.0, "temp_ref": 298.15},
++        },
++    }
++    thermo_path = tmp_path / "thermo.json"
++    thermo_path.write_text(json.dumps(thermo_data))
++
++    phase = VaporPhase(thermo_path, temp=350.0, mole_frac=[0.5, 0.5],
++                       check_input=False)
++
++    enthalpy_mass = phase.getEnthalpy(basis="mass")
++    enthalpy_mole = phase.getEnthalpy(basis="mole")
++    enthalpy_mole_as_mass = enthalpy_mole * 1000 / phase.mw_av
++
++    np.testing.assert_allclose(enthalpy_mass, enthalpy_mole_as_mass)

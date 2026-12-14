@@ -1,0 +1,46 @@
+{
+  "issue": 21,
+  "patch": "i21_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "0f89b71999",
+  "error": null,
+  "usage": {
+    "input_tokens": 394493,
+    "cached_input_tokens": 370816,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4222,
+    "reasoning_output_tokens": 1590
+  },
+  "duration_s": 95.8,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"transfer_gas|dry_rate|ygas_dt|y_gas_init\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '1,240p' tests/test_drying_model.py\"",
+    "/bin/bash -lc \"sed -n '280,345p' PharmaPy/Drying_Model.py && sed -n '430,490p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc 'rg -n \"get_drying_rates|gas.*balance|mass_frac|return_terms\" tests'",
+    "/bin/bash -lc \"sed -n '1,230p' PharmaPy/Drying_Model.py && sed -n '245,285p' PharmaPy/Drying_Model.py && rg -n \\\"idx_volatiles|supercrit_names|mw =|molecular\\\" PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short --branch'",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); print('CRLF', b.count(b'\\\\\\\\r\\\\\\\\n'), 'LF', b.count(b'\\\\\\\\n')); print([(i+1, repr(line)) for i,line in enumerate(b.splitlines(keepends=True)) if b'mass-fraction balances' in line or b'mw_gas =' in line or b'transfer_gas =' in line])\\\" \"",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); lines=[b'        # Convert molar drying rates to mass rates for mass-fraction balances.', b'        mw_gas = self.Vapor_1.mw / 1000  # [kg/mol]', b'        transfer_gas = (dry_rate * mw_gas).T / epsilon_gas / dens_gas / (1 - satur)']; [None for _ in ()];\\\\nfor line in lines: b=b.replace(line+b'\\\\\\\\r\\\\\\\\n', line+b'\\\\\\\\n'); p.write_bytes(b)\\\" \"",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); b=b.replace(b'        # Convert molar drying rates to mass rates for mass-fraction balances.\\\\\\\\r\\\\\\\\n', b'        # Convert molar drying rates to mass rates for mass-fraction balances.\\\\\\\\n').replace(b'        mw_gas = self.Vapor_1.mw / 1000  # [kg/mol]\\\\\\\\r\\\\\\\\n', b'        mw_gas = self.Vapor_1.mw / 1000  # [kg/mol]\\\\\\\\n').replace(b'        transfer_gas = (dry_rate * mw_gas).T / epsilon_gas / dens_gas / (1 - satur)\\\\\\\\r\\\\\\\\n', b'        transfer_gas = (dry_rate * mw_gas).T / epsilon_gas / dens_gas / (1 - satur)\\\\\\\\n'); p.write_bytes(b)\\\" && git diff --check\"",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; [print(p, i, len(line.rstrip('\\\\\\\\r\\\\\\\\n')), line.rstrip()) for p in ['PharmaPy/Drying_Model.py','tests/test_drying_model.py'] for i,line in enumerate(Path(p).read_text().splitlines(),1) if (i in (302,325,326) or (p.endswith('test_drying_model.py') and i >= 54))]\\\" && git diff --stat && git diff --check\"",
+    "/bin/bash -lc 'git diff --check && git diff --stat && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'"
+  ],
+  "summary": "The gas balance added molar drying rates to mass-fraction states without converting them to mass rates. I multiplied each species rate by its gas-phase molecular weight before computing the transfer term, and extended the drying balance regression test to check the gas derivative.\n\n`./.python -m pytest tests/test_drying_model.py -q` passed (1 test)."
+}

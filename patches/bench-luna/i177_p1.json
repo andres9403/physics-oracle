@@ -1,0 +1,40 @@
+{
+  "issue": 177,
+  "patch": "i177_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "71ef40544b",
+  "error": null,
+  "usage": {
+    "input_tokens": 353424,
+    "cached_input_tokens": 318208,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3384,
+    "reasoning_output_tokens": 1022
+  },
+  "duration_s": 81.2,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def getEnthalpy|sensSuper|total_h=False|VaporPhase\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc \"sed -n '790,900p' PharmaPy/Phases.py && sed -n '1,240p' tests/test_phases_vapor_enthalpy.py && sed -n '1,230p' tests/test_phases_vapor_latent_heat_shape.py\"",
+    "/bin/bash -lc \"sed -n '180,235p' PharmaPy/ThermoModule.py && sed -n '230,430p' tests/test_phases_vapor_latent_heat_shape.py && git status --short\"",
+    "/bin/bash -lc \"sed -n '235,290p' PharmaPy/ThermoModule.py && \"",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py && git status --short'",
+    "/bin/bash -lc \"python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Phases.py\\\"); b=p.read_bytes(); print(b.count(bytes([13,10])), b.count(bytes([10])), repr(next(x for x in b.splitlines(keepends=True) if b\\\"np.concatenate((sensSuper\\\" in x)))' && git diff --check\"",
+    "/bin/bash -lc \"python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Phases.py\\\"); b=p.read_bytes(); old=b\\\"                    hSens = np.concatenate((sensSuper, sensSub), axis=1)[:, ind_sort]\\\\r\\\\n\\\"; new=old[:-2]+b\\\"\\\\n\\\"; assert old in b; p.write_bytes(b.replace(old,new,1))' && git diff --check && git diff --stat && git status --short\""
+  ],
+  "summary": "Fixed `VaporPhase.getEnthalpy(total_h=False)` to join and reorder species columns, preserving each species\u2019 sensible and latent contributions. Added independently calculated regression cases for unequal and equal supercritical splits, on both mass and mole bases, with checks for per-species values and the `total_h=True` result.\n\nVerified: `./.python -m pytest tests/test_phases_vapor_enthalpy.py -q` \u2014 5 passed; `git diff --check` passed."
+}

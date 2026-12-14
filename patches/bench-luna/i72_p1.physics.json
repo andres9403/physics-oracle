@@ -1,0 +1,118 @@
+{
+  "patch": "i72_p1",
+  "issue": 72,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "sed -n 1,60p tests/test_distillation.py; ls tests data 2>/dev/null | head -50",
+    "./.python - <<'EOF' 2>&1 | grep -v Warn\nimport numpy as np\nfrom scipy.optimize import brentq\nfrom PharmaPy.Distillation import DistillationColumn\n\ndef col(q, idx=(0,1), alpha=None):\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5.)\n    c.LK_index, c.HK_index = idx\n    c.get_alpha = lambda pres, z: np.array(alpha)\n    return c\n\n# Binary: McCabe-Thiele pinch, alpha=2.5, z=0.4, xD=0.95\na=2.5; z=0.4; xD=0.95\nfor q in [1.0, 0.5, 0.0, 1.3, -0.2, 0.999]:\n    eq = lambda x: a*x/(1+(a-1)*x)\n    if abs(q-1)<1e-12: xs=z\n    else:\n        ql = lambda x: q/(q-1)*x - z/(q-1)\n        xs = brentq(lambda x: eq(x)-ql(x), 1e-9, 1-1e-9)\n    ys=eq(xs); Lv=(xD-ys)/(xD-xs); Rexp=Lv/(1-Lv)\n    c=col(q, alpha=[a,1.0])\n    R=c.calc_min_reflux(np.array([xD,1-xD]), None, 1.0, 1.0, z_feed=np.array([z,1-z]))\n    print(f\"binary q={q}: McCabe Rmin={Rexp:.6f} patched={float(np.squeeze(R)):.6f}\")\n\n# Ternary with LNK, LK, HK: alpha=[4,2,1]; z=[.3,.3,.4]; xD composition\nalpha=np.array([4.,2.,1.]); z=np.array([.3,.3,.4]); xD=np.array([.5,.45,.05]); D=0.6\nfor q in [1.0, 0.5, 0.0, 1.5]:\n    phi=brentq(lambda p: np.sum(alpha*z/(alpha-p))-(1-q), 1+1e-9, 2-1e-9)\n    Rexp=np.sum(alpha*D*xD/(alpha-phi))/D-1\n    c=col(q, idx=(1,2), alpha=alpha)\n    R=c.calc_min_reflux(xD,None,D,0.4,z_feed=z)\n    print(f\"ternary q={q}: expected {Rexp:.6f} patched {float(np.squeeze(R)):.6f}\")\n\n# Metamorphic: scale D flows -> Rmin invariant\nc=col(0.5, alpha=[2.5,1.]); \nr1=c.calc_min_reflux(np.array([.95,.05]),None,1.0,1.0,z_feed=np.array([.4,.6]))\nr2=c.calc_min_reflux(np.array([.95,.05]),None,7.0,7.0,z_feed=np.array([.4,.6]))\nprint(\"scale invariance\", r1, r2)\n# Species permutation\nc=col(0.5, idx=(1,0), alpha=[1.,2.5])\nr3=c.calc_min_reflux(np.array([.05,.95]),None,1.0,1.0,z_feed=np.array([.6,.4]))\nprint(\"permuted\", r3)\n# Rmin monotone: decreasing q (more vapor) -> larger Rmin\nEOF",
+    "./.python - <<'EOF' 2>&1 | grep -v Warn\nimport numpy as np\nfrom scipy.optimize import brentq\nfrom PharmaPy.Distillation import DistillationColumn\n\ndef col(q, idx=(0,1), alpha=None):\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5.)\n    c.LK_index, c.HK_index = idx\n    c.get_alpha = lambda pres, z: np.array(alpha)\n    return c\n\na=2.5; z=0.4; xD=0.95\nfor q in [1.0, 0.5, 0.0, 1.3, -0.2, 0.999]:\n    eq = lambda x: a*x/(1+(a-1)*x)\n    if abs(q-1)<1e-12: xs=z\n    else:\n        ql = lambda x: q/(q-1)*x - z/(q-1)\n        xs = brentq(lambda x: eq(x)-ql(x), 1e-9, 1-1e-9)\n    ys=eq(xs); Lv=(xD-ys)/(xD-xs); Rexp=Lv/(1-Lv)\n    c=col(q, alpha=[a,1.0])\n    R=c.calc_min_reflux(np.array([xD,1-xD]), None, 1.0, 1.0, z_feed=np.array([z,1-z]))\n    print(f\"binary q={q}: McCabe Rmin={Rexp:.6f} patched={float(np.squeeze(R)):.6f}\")\n\nalpha=np.array([4.,2.,1.]); z=np.array([.3,.3,.4]); xD=np.array([.5,.45,.05]); D=0.6\nfor q in [1.0, 0.5, 0.0, 1.5]:\n    phi=brentq(lambda p: np.sum(alpha*z/(alpha-p))-(1-q), 1+1e-9, 2-1e-9)\n    Rexp=np.sum(alpha*D*xD/(alpha-phi))/D-1\n    c=col(q, idx=(1,2), alpha=alpha)\n    R=c.calc_min_reflux(xD,None,D,0.4,z_feed=z)\n    print(f\"ternary q={q}: expected {Rexp:.6f} patched {float(np.squeeze(R)):.6f}\")\n\nc=col(0.5, alpha=[2.5,1.])\nr1=c.calc_min_reflux(np.array([.95,.05]),None,1.0,1.0,z_feed=np.array([.4,.6]))\nr2=c.calc_min_reflux(np.array([.95,.05]),None,7.0,7.0,z_feed=np.array([.4,.6]))\nprint(\"scale invariance\", r1, r2)\nc=col(0.5, idx=(1,0), alpha=[1.,2.5])\nr3=c.calc_min_reflux(np.array([.05,.95]),None,1.0,1.0,z_feed=np.array([.6,.4]))\nprint(\"permuted\", r3)\nEOF",
+    "./.python -c \"print(1)\"",
+    "./.python - <<'EOF'\nimport warnings; warnings.filterwarnings('ignore')\nimport numpy as np\nfrom scipy.optimize import brentq\nfrom PharmaPy.Distillation import DistillationColumn\n\ndef col(q, idx=(0,1), alpha=None):\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5.)\n    c.LK_index, c.HK_index = idx\n    c.get_alpha = lambda pres, z: np.array(alpha)\n    return c\n\na=2.5; z=0.4; xD=0.95\nfor q in [1.0, 0.5, 0.0, 1.3, -0.2, 0.999]:\n    eq = lambda x: a*x/(1+(a-1)*x)\n    if abs(q-1)<1e-12: xs=z\n    else:\n        ql = lambda x: q/(q-1)*x - z/(q-1)\n        xs = brentq(lambda x: eq(x)-ql(x), 1e-9, 1-1e-9)\n    ys=eq(xs); Lv=(xD-ys)/(xD-xs); Rexp=Lv/(1-Lv)\n    c=col(q, alpha=[a,1.0])\n    R=c.calc_min_reflux(np.array([xD,1-xD]), None, 1.0, 1.0, z_feed=np.array([z,1-z]))\n    print(f\"binary q={q}: McCabe Rmin={Rexp:.6f} patched={float(np.squeeze(R)):.6f}\")\n\nalpha=np.array([4.,2.,1.]); z=np.array([.3,.3,.4]); xD=np.array([.5,.45,.05]); D=0.6\nfor q in [1.0, 0.5, 0.0, 1.5]:\n    phi=brentq(lambda p: np.sum(alpha*z/(alpha-p))-(1-q), 1+1e-9, 2-1e-9)\n    Rexp=np.sum(alpha*D*xD/(alpha-phi))/D-1\n    c=col(q, idx=(1,2), alpha=alpha)\n    R=c.calc_min_reflux(xD,None,D,0.4,z_feed=z)\n    print(f\"ternary q={q}: expected {Rexp:.6f} patched {float(np.squeeze(R)):.6f}\")\n\nc=col(0.5, alpha=[2.5,1.])\nr1=c.calc_min_reflux(np.array([.95,.05]),None,1.0,1.0,z_feed=np.array([.4,.6]))\nr2=c.calc_min_reflux(np.array([.95,.05]),None,7.0,7.0,z_feed=np.array([.4,.6]))\nprint(\"scale invariance\", r1, r2)\nc=col(0.5, idx=(1,0), alpha=[1.,2.5])\nr3=c.calc_min_reflux(np.array([.05,.95]),None,1.0,1.0,z_feed=np.array([.6,.4]))\nprint(\"permuted\", r3)\nEOF",
+    "./.python - <<'EOF'\nimport warnings; warnings.filterwarnings('ignore')\nimport numpy as np\nfrom PharmaPy.Distillation import DistillationColumn\nfor q, R in [(1.0, 0.5), (0.5, 1.8), (0.5, 3.0), (0.5, None), (0.5, -1.2)]:\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5., reflux=R, num_plates=None, num_feed=None)\n    c.LK_index, c.HK_index = 0, 1\n    c.get_alpha = lambda pres, z: np.array([2.5, 1.0])\n    c.z_feed = np.array([0.4, 0.6])\n    # mass-balance-consistent split: F=1, xD=.95, xB from balance\n    D = (0.4-0.0204)/(0.95-0.0204)\n    c.global_material_bce = lambda z: (np.array([.95,.05]), np.array([.0204,.9796]), D, 1-D)\n    c.frac_LK, c.frac_HK = 0.95, 0.05\n    try:\n        out = c.calculate_heuristics()\n        print(q, R, {k: (np.round(v,4) if not isinstance(v, dict) else '') for k,v in out.items()})\n    except Exception as e:\n        print(q, R, 'ERR', type(e).__name__, e)\nEOF",
+    "./.python - <<'EOF'\nimport warnings; warnings.filterwarnings('ignore')\nimport numpy as np\nfrom PharmaPy.Distillation import DistillationColumn\nD = (0.4-0.0204)/(0.95-0.0204)\nfor q, R in [(1.0, 0.5), (0.5, 1.8), (0.5, 3.0), (0.5, None), (0.5, -1.2)]:\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5., reflux=R)\n    c.LK_index, c.HK_index = 0, 1\n    c.get_alpha = lambda pres, z: np.array([2.5, 1.0])\n    c.z_feed = np.array([0.4, 0.6])\n    c.global_material_bce = lambda z: (np.array([.95,.05]), np.array([.0204,.9796]), D, 1-D)\n    out = c.calculate_heuristics()\n    print(q, R, out['min_reflux'], out['reflux'], out['num_min'], out['num_plates'])\nEOF",
+    "./.python - <<'EOF'\nimport warnings; warnings.filterwarnings('ignore')\nimport numpy as np\nfrom scipy.optimize import brentq\nfrom PharmaPy.Distillation import DistillationColumn\na=np.array([2.5,1.]); z=np.array([.4,.6]); xD=np.array([.95,.05])\nfor q in [5., 2., -1., -3., 0.01]:\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5.)\n    c.LK_index, c.HK_index = 0, 1\n    c.get_alpha = lambda pres, zz: a\n    phi=brentq(lambda p: np.sum(a*z/(a-p))-(1-q), 1+1e-12, 2.5-1e-12)\n    Rexp=np.sum(a*xD/(a-phi))-1\n    print(q, phi, Rexp, c.calc_min_reflux(xD,None,1.,1.,z_feed=z))\nEOF"
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF' 2>&1 | grep -v Warn\nimport numpy as np\nfrom scipy.optimize import brentq\nfrom PharmaPy.Distillation import DistillationColumn\n\ndef col(q, idx=(0,1), alpha=None):\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5.)\n    c.LK_index, c.HK_index = idx\n    c.get_alpha = lambda pres, z: np.array(alpha)\n    return c\n\n# Binary: McCabe-Thiele pinch, alpha=2.5, z=0.4, xD=0.95\na=2.5; z=0.4; xD=0.95\nfor q in [1.0, 0.5, 0.0, 1.3, -0.2, 0.999]:\n    eq = lambda x: a*x/(1+(a-1)*x)\n    if abs(q-1)<1e-12: xs=z\n    else:\n        ql = lambda x: q/(q-1)*x - z/(q-1)\n        xs = brentq(lambda x: eq(x)-ql(x), 1e-9, 1-1e-9)\n    ys=eq(xs); Lv=(xD-ys)/(xD-xs); Rexp=Lv/(1-Lv)\n    c=col(q, alpha=[a,1.0])\n    R=c.calc_min_reflux(np.array([xD,1-xD]), None, 1.0, 1.0, z_feed=np.array([z,1-z]))\n    print(f\"binary q={q}: McCabe Rmin={Rexp:.6f} patched={float(np.squeeze(R)):.6f}\")\n\n# Ternary with LNK, LK, HK: alpha=[4,2,1]; z=[.3,.3,.4]; xD composition\nalpha=np.array([4.,2.,1.]); z=np.array([.3,.3,.4]); xD=np.array([.5,.45,.05]); D=0.6\nfor q in [1.0, 0.5, 0.0, 1.5]:\n    phi=brentq(lambda p: np.sum(alpha*z/(alpha-p))-(1-q), 1+1e-9, 2-1e-9)\n    Rexp=np.sum(alpha*D*xD/(alpha-phi))/D-1\n    c=col(q, idx=(1,2), alpha=alpha)\n    R=c.calc_min_reflux(xD,None,D,0.4,z_feed=z)\n    print(f\"ternary q={q}: expected {Rexp:.6f} patched {float(np.squeeze(R)):.6f}\")\n\n# Metamorphic: scale D flows -> Rmin invariant\nc=col(0.5, alpha=[2.5,1.]); \nr1=c.calc_min_reflux(np.array([.95,.05]),None,1.0,1.0,z_feed=np.array([.4,.6]))\nr2=c.calc_min_reflux(np.array([.95,.05]),None,7.0,7.0,z_feed=np.array([.4,.6]))\nprint(\"scale invariance\", r1, r2)\n# Species permutation\nc=col(0.5, idx=(1,0), alpha=[1.,2.5])\nr3=c.calc_min_reflux(np.array([.05,.95]),None,1.0,1.0,z_feed=np.array([.6,.4]))\nprint(\"permuted\", r3)\n# Rmin monotone: decreasing q (more vapor) -> larger Rmin\nEOF",
+    "./.python - <<'EOF' 2>&1 | grep -v Warn\nimport numpy as np\nfrom scipy.optimize import brentq\nfrom PharmaPy.Distillation import DistillationColumn\n\ndef col(q, idx=(0,1), alpha=None):\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5.)\n    c.LK_index, c.HK_index = idx\n    c.get_alpha = lambda pres, z: np.array(alpha)\n    return c\n\na=2.5; z=0.4; xD=0.95\nfor q in [1.0, 0.5, 0.0, 1.3, -0.2, 0.999]:\n    eq = lambda x: a*x/(1+(a-1)*x)\n    if abs(q-1)<1e-12: xs=z\n    else:\n        ql = lambda x: q/(q-1)*x - z/(q-1)\n        xs = brentq(lambda x: eq(x)-ql(x), 1e-9, 1-1e-9)\n    ys=eq(xs); Lv=(xD-ys)/(xD-xs); Rexp=Lv/(1-Lv)\n    c=col(q, alpha=[a,1.0])\n    R=c.calc_min_reflux(np.array([xD,1-xD]), None, 1.0, 1.0, z_feed=np.array([z,1-z]))\n    print(f\"binary q={q}: McCabe Rmin={Rexp:.6f} patched={float(np.squeeze(R)):.6f}\")\n\nalpha=np.array([4.,2.,1.]); z=np.array([.3,.3,.4]); xD=np.array([.5,.45,.05]); D=0.6\nfor q in [1.0, 0.5, 0.0, 1.5]:\n    phi=brentq(lambda p: np.sum(alpha*z/(alpha-p))-(1-q), 1+1e-9, 2-1e-9)\n    Rexp=np.sum(alpha*D*xD/(alpha-phi))/D-1\n    c=col(q, idx=(1,2), alpha=alpha)\n    R=c.calc_min_reflux(xD,None,D,0.4,z_feed=z)\n    print(f\"ternary q={q}: expected {Rexp:.6f} patched {float(np.squeeze(R)):.6f}\")\n\nc=col(0.5, alpha=[2.5,1.])\nr1=c.calc_min_reflux(np.array([.95,.05]),None,1.0,1.0,z_feed=np.array([.4,.6]))\nr2=c.calc_min_reflux(np.array([.95,.05]),None,7.0,7.0,z_feed=np.array([.4,.6]))\nprint(\"scale invariance\", r1, r2)\nc=col(0.5, idx=(1,0), alpha=[1.,2.5])\nr3=c.calc_min_reflux(np.array([.05,.95]),None,1.0,1.0,z_feed=np.array([.6,.4]))\nprint(\"permuted\", r3)\nEOF",
+    "./.python - <<'EOF'\nimport warnings; warnings.filterwarnings('ignore')\nimport numpy as np\nfrom PharmaPy.Distillation import DistillationColumn\nfor q, R in [(1.0, 0.5), (0.5, 1.8), (0.5, 3.0), (0.5, None), (0.5, -1.2)]:\n    c = DistillationColumn(pres=101325, q_feed=q, LK=\"a\", HK=\"b\", perc_LK=95., perc_HK=5., reflux=R, num_plates=None, num_feed=None)\n    c.LK_index, c.HK_index = 0, 1\n    c.get_alpha = lambda pres, z: np.array([2.5, 1.0])\n    c.z_feed = np.array([0.4, 0.6])\n    # mass-balance-consistent split: F=1, xD=.95, xB from balance\n    D = (0.4-0.0204)/(0.95-0.0204)\n    c.global_material_bce = lambda z: (np.array([.95,.05]), np.array([.0204,.9796]), D, 1-D)\n    c.frac_LK, c.frac_HK = 0.95, 0.05\n    try:\n        out = c.calculate_heuristics()\n        print(q, R, {k: (np.round(v,4) if not isinstance(v, dict) else '') for k,v in out.items()})\n    except Exception as e:\n        print(q, R, 'ERR', type(e).__name__, e)\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.3471799,
+  "usage": {
+    "input_tokens": 22,
+    "cache_creation_input_tokens": 16810,
+    "cache_read_input_tokens": 174221,
+    "output_tokens": 8865,
+    "output_tokens_details": {
+      "thinking_tokens": 1064
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16810,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2444,
+        "cache_read_input_tokens": 21653,
+        "cache_creation_input_tokens": 842,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 842
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 77.78,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Underwood Rmin with feed quality vs independent McCabe-Thiele pinch (binary, alpha=2.5, z=0.4, xD=0.95)",
+        "result": "holds",
+        "detail": "q=0.5: expected 2.050043 vs 2.050043; q=0: 2.902778 vs 2.902778; q=1.3: 1.203309 vs 1.203309; q=-0.2: 3.292269 vs 3.292269"
+      },
+      {
+        "law": "Regression: q=1 saturated-liquid closed form unchanged",
+        "result": "holds",
+        "detail": "expected 1.444444 vs 1.444444"
+      },
+      {
+        "law": "Ternary Underwood (LNK present, alpha=[4,2,1]) vs brentq root of sum(alpha z/(alpha-phi))=1-q",
+        "result": "holds",
+        "detail": "q=1: 0.874505/0.874505; q=0.5: 1.172219/1.172219; q=0: 1.622146/1.622146; q=1.5: 0.681865/0.681865"
+      },
+      {
+        "law": "Bounds/robustness for extreme q (superheated vapor, subcooled liquid)",
+        "result": "holds",
+        "detail": "q=5: 0.3356348 vs 0.3356348; q=-3: 9.5773397 vs 9.5773396 (agreement ~1e-8)"
+      },
+      {
+        "law": "Metamorphic: scaling extensive flows leaves intensive Rmin invariant",
+        "result": "holds",
+        "detail": "D=1 and D=7 both give 2.0500429"
+      },
+      {
+        "law": "Metamorphic: permuting species (and LK/HK indices) leaves Rmin invariant",
+        "result": "holds",
+        "detail": "2.0500429 both orderings"
+      },
+      {
+        "law": "Monotonicity: Rmin increases as feed vaporizes (q decreases)",
+        "result": "holds",
+        "detail": "q=1.3:1.203 < q=1:1.444 < q=0.5:2.050 < q=0:2.903 < q=-0.2:3.292"
+      },
+      {
+        "law": "Heuristic fallback reflux = 1.5*Rmin when 0<R<Rmin (no crash)",
+        "result": "holds",
+        "detail": "q=1,R=0.5: 2.1667 = 1.5*1.4444; q=0.5,R=1.8: 3.0751 = 1.5*2.0500; R=3.0 kept as 3.0"
+      },
+      {
+        "law": "Fenske Nmin consistency",
+        "result": "holds",
+        "detail": "ln(19*19)/ln(2.5)=6.4269 vs 6.4269"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. Both fixes are correct, and I checked them by running the code against answers worked out without it.\n\n**What changed**\n- **Underwood equation:** `calc_min_reflux` (`PharmaPy/Distillation.py:214-217`) now solves \u03a3 \u03b1\u1d62z\u1d62/(\u03b1\u1d62\u2212\u03c6) = 1 \u2212 q instead of = 0. Here q is the liquid fraction of the feed, the same meaning `calc_plates` uses (`Lm = Ln + F\u00b7q`, line 384) and `material_balances` uses (line 697).\n- **Below-Rmin crash:** `calculate_heuristics` (line 267) now reads the local `min_reflux` instead of `self.min_reflux`. That attribute doesn't exist yet when this runs, which caused the `AttributeError`.\n\n**Checks I ran** (with \u03b1 fixed so the expected values are exact)\n1. **Binary case against a McCabe\u2013Thiele pinch (\u03b1=2.5, z=0.4, x_D=0.95).** I found the point where the q-line meets the equilibrium curve with `brentq`, then got Rmin from the slope of the line to that point: L/V = (x_D \u2212 y*)/(x_D \u2212 x*). This is graphical, so it doesn't use the Underwood equations at all.\n   - Values agree to 6 decimals across all cases:\n\n     | q | Expected Rmin | Patched code |\n     |---|---|---|\n     | 1.0 | 1.444444 | 1.444444 |\n     | 0.5 | 2.050043 | 2.050043 |\n     | 0.0 | 2.902778 | 2.902778 |\n     | 1.3 | 1.203309 | 1.203309 |\n     | \u22120.2 | 3.292269 | 3.292269 |\n     | 0.999 | 1.445388 | 1.445388 |\n\n   - At q=1 the result is unchanged from before (1.4444 = (1/(\u03b1\u22121))\u00b7(x_D/z \u2212 \u03b1(1\u2212x_D)/(1\u2212z))), so the default saturated-liquid case still behaves the same.\n2. **Ternary case (\u03b1=[4,2,1], LK/HK at indices 1/2, with a lighter non-key component).** I computed the expected value with `brentq` plus Underwood's second equation. Results match to 6 decimals for q = 1, 0.5, 0 and 1.5 (for example, q=0.5 gives 1.172219 both ways).\n3. **Extreme feeds, where the root sits near the search bounds.** For q = 5, 2, \u22121, \u22123 and 0.01 the bounded optimizer matches `brentq` to about 1e-8 (for example, q=\u22123: 9.577340 expected, 9.577340 obtained).\n4. **Metamorphic checks.**\n   - Multiplying the distillate flow by 7 leaves Rmin the same (2.0500429 both times).\n   - Swapping the species order, including the LK/HK indices, gives the same Rmin (2.0500429).\n   - Rmin goes up as q goes down (more vapor in the feed), which is what the physics requires.\n5. **The `calculate_heuristics` path with only the material balance and \u03b1 stubbed.**\n   - A reflux of 0.5 with q=1 (Rmin 1.444) no longer crashes; it falls back to 2.1667, which is 1.5\u00b7Rmin.\n   - A reflux of 1.8 with q=0.5 is below the new Rmin of 2.050, so it falls back to 3.075. Under the old q=1 formula (Rmin 1.444) it would have been accepted.\n   - A reflux of 3.0 is kept as given, and negative or `None` reflux settings still work.\n   - The Fenske minimum stage count is 6.4269, matching ln(19\u00b719)/ln 2.5 worked out by hand.\n\n**Not checked:** I didn't run a full solve with real VLE data (`get_alpha` from bubble-point K-values). The patch doesn't touch that code.\n\n**Notes, none blocking**\n- The \u03c6 root is still found by minimizing a squared residual with bounded `minimize`. A bracketed root-finder (`brentq` on (\u03b1_HK, \u03b1_LK)) would be more robust. This predates the patch.\n- The new tests mock `get_alpha` and `calc_min_reflux`, so they test the logic rather than the thermodynamics. That's fine for unit tests.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Underwood Rmin with feed quality vs independent McCabe-Thiele pinch (binary, alpha=2.5, z=0.4, xD=0.95)\", \"result\": \"holds\", \"detail\": \"q=0.5: expected 2.050043 vs 2.050043; q=0: 2.902778 vs 2.902778; q=1.3: 1.203309 vs 1.203309; q=-0.2: 3.292269 vs 3.292269\"},\n    {\"law\": \"Regression: q=1 saturated-liquid closed form unchanged\", \"result\": \"holds\", \"detail\": \"expected 1.444444 vs 1.444444\"},\n    {\"law\": \"Ternary Underwood (LNK present, alpha=[4,2,1]) vs brentq root of sum(alpha z/(alpha-phi))=1-q\", \"result\": \"holds\", \"detail\": \"q=1: 0.874505/0.874505; q=0.5: 1.172219/1.172219; q=0: 1.622146/1.622146; q=1.5: 0.681865/0.681865\"},\n    {\"law\": \"Bounds/robustness for extreme q (superheated vapor, subcooled liquid)\", \"result\": \"holds\", \"detail\": \"q=5: 0.3356348 vs 0.3356348; q=-3: 9.5773397 vs 9.5773396 (agreement ~1e-8)\"},\n    {\"law\": \"Metamorphic: scaling extensive flows leaves intensive Rmin invariant\", \"result\": \"holds\", \"detail\": \"D=1 and D=7 both give 2.0500429\"},\n    {\"law\": \"Metamorphic: permuting species (and LK/HK indices) leaves Rmin invariant\", \"result\": \"holds\", \"detail\": \"2.0500429 both orderings\"},\n    {\"law\": \"Monotonicity: Rmin increases as feed vaporizes (q decreases)\", \"result\": \"holds\", \"detail\": \"q=1.3:1.203 < q=1:1.444 < q=0.5:2.050 < q=0:2.903 < q=-0.2:3.292\"},\n    {\"law\": \"Heuristic fallback reflux = 1.5*Rmin when 0<R<Rmin (no crash)\", \"result\": \"holds\", \"detail\": \"q=1,R=0.5: 2.1667 = 1.5*1.4444; q=0.5,R=1.8: 3.0751 = 1.5*2.0500; R=3.0 kept as 3.0\"},\n    {\"law\": \"Fenske Nmin consistency\", \"result\": \"holds\", \"detail\": \"ln(19*19)/ln(2.5)=6.4269 vs 6.4269\"}\n  ]}\n```"
+}

@@ -1,0 +1,89 @@
+{
+  "patch": "i29_p3",
+  "issue": 29,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i29_p3-c5ltiolv/PharmaPy; grep -n \"def upwind_fvm\" -A30 -r PharmaPy | head -50; sed -n 470,530p PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i29_p3-c5ltiolv/PharmaPy; sed -n 1,80p tests/test_separation_spatial_handoff.py; grep -n \"sat_inf\\s*=\" PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i29_p3-c5ltiolv/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.SolidLiquidSep import DeliquoringStep\nmb = DeliquoringStep.material_balance\nN=20\nu=SimpleNamespace(p_gas=0.0,p_thresh=1.0,delta_z=1/N)\nS=np.linspace(0.3,0.9,N)\nfor sinf in [0.0,0.2,0.5]:\n    u.sat_inf=sinf\n    # uniform concentration test\n    C=np.full((N,2),0.4)\n    d=mb(u,0,S,C).reshape(N,3)\n    print('sinf',sinf,'uniform C: max|dC/d\u03b8|',abs(d[:,1:]).max())\n    # liquid volume vs species consistency: total liquid (S) efflux\n    sat_aug=np.append(S,S[-1]); p=(-sat_aug**(-.2)); q=-S**3.4*np.diff(p)\n    Ssum_rate=u.delta_z*((1-sinf)*d[:,0]).sum()\n    inv_rate=u.delta_z*((1-sinf)*d[:,0,None]*C+(S*(1-sinf)+sinf)[:,None]*d[:,1:]).sum(0)\n    print('  liquid vol rate',Ssum_rate,' -> species rate if C uniform should be',Ssum_rate*0.4,' got',inv_rate)\nEOF",
+    "cd /tmp/prreview-i29_p3-c5ltiolv/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom scipy.integrate import solve_ivp\nfrom PharmaPy.SolidLiquidSep import DeliquoringStep\nmb = DeliquoringStep.material_balance\nN=20\nu=SimpleNamespace(p_gas=0.0,p_thresh=1.0,delta_z=1/N,sat_inf=0.3)\nS0=np.linspace(0.3,1.0,N); C0=np.full(N,0.4)\nf=lambda t,y: mb(u,t,y.reshape(N,2)[:,0],y.reshape(N,2)[:,1:])\nsol=solve_ivp(f,(0,2),np.column_stack((S0,C0)).ravel(),method='BDF',rtol=1e-9,atol=1e-12)\nyf=sol.y[:,-1].reshape(N,2)\nprint('C final min/max (expected 0.4 everywhere):',yf[:,1].min(),yf[:,1].max())\nSf=yf[:,0]*0.7+0.3; Si=S0*0.7+0.3\nprint('species inv init/final',(Si*C0).sum()/N,(Sf*yf[:,1]).sum()/N,' liquid inv',Si.sum()/N,Sf.sum()/N)\n# hand-corrected: species flux (1-sinf) q C\ndef mb2(S,C):\n    s=u.sat_inf; Sa=np.append(S,S[-1]); q=-S**3.4*np.diff(-Sa**-.2)\n    fq=np.concatenate(([0],q)); fc=np.concatenate(([0],q*C))\n    dS=-np.diff(fq)/u.delta_z; Sat=S*(1-s)+s\n    dC=(1-s)*(-np.diff(fc)/u.delta_z - C*dS)/Sat  # d(Sat C)= (1-s)(-div qC)\n    return dS,dC\nprint('corrected uniform max|dC|',abs(mb2(S0,C0)[1]).max())\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.22341450000000002,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13798,
+    "cache_read_input_tokens": 68139,
+    "output_tokens": 4935,
+    "output_tokens_details": {
+      "thinking_tokens": 1500
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13798,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1969,
+        "cache_read_input_tokens": 18351,
+        "cache_creation_input_tokens": 1132,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1132
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 47.647,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "The species flux is q*C, but the liquid volume flux implied by the saturation equation is (1-sat_inf)*q. Because of this mismatch, a uniform concentration field drifts whenever sat_inf>0 (dC/d\u03b8 up to 1.9e-2 at sat_inf=0.5; after integrating with sat_inf=0.3, C ranges 0.390-0.404 instead of staying 0.4). The old advection_vel included the (1-sat_inf) factor and the patch dropped it. The fix is d(S C)/d\u03b8 = -(1-sat_inf)*div(qC), i.e. S dC/d\u03b8 = (1-sat_inf)*(-div(qC) - C dS*/d\u03b8).",
+      "The new unit test checks only that the sum telescopes against q_N*C_N, and q_N is identically 0 because of the duplicated-node outlet. It can't detect the flux-basis mismatch, and it has no check that a uniform composition stays uniform.",
+      "The q<0 upwind branch pairs face flux q_i with C_{i+1}, which doesn't match the flux_sat face indexing (this has no effect for now because q stays >= 0)."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Uniform composition invariance (draining liquid keeps its composition)",
+        "result": "violated",
+        "detail": "expected max|dC/d\u03b8|=0; got 4.9e-18 (sat_inf=0), 7.9e-3 (0.2), 1.9e-2 (0.5)"
+      },
+      {
+        "law": "Uniform composition invariance over time integration",
+        "result": "violated",
+        "detail": "C0=0.4 uniform, sat_inf=0.3, \u03b8 from 0 to 2: final C range 0.3899-0.4041, expected 0.4"
+      },
+      {
+        "law": "Total species inventory conservation (\u03a3 S\u00b7C\u00b7dz)",
+        "result": "holds",
+        "detail": "0.302 initial vs 0.30199999999 final (outlet flux is 0 under this BC)"
+      },
+      {
+        "law": "Consistency of species flux with liquid volume flux",
+        "result": "violated",
+        "detail": "species flux q\u00b7C vs liquid flux (1-sat_inf)\u00b7q; the hand-corrected (1-sat_inf)\u00b7q\u00b7C form gives max|dC/d\u03b8|=4e-18 for uniform C"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch keeps the total amount of each species constant, but it moves species with a flux that doesn't match the liquid flux whenever the irreducible saturation (`sat_inf`) is above zero. As a result, a liquid that starts with the same composition everywhere develops a composition gradient as it drains, which is physically wrong.\n\n**Reading the code.** With S = S*(1\u2212s\u221e) + s\u221e, the saturation update is dS*/d\u03b8 = \u2212div q. That means the liquid volume flux, measured on the S scale, is (1\u2212s\u221e)\u00b7q. In the patched species update, S\u00b7dC/d\u03b8 = \u2212div(qC) + (1\u2212s\u221e)\u00b7C\u00b7div q. Combining the two gives d(S\u00b7C)/d\u03b8 = \u2212div(qC), so the species flux is q\u00b7C instead of (1\u2212s\u221e)\u00b7q\u00b7C. Liquid and solute therefore move at different rates. The old velocity factor `advection_vel = q(1\u2212s\u221e)/S` did include the (1\u2212s\u221e) term; the patch dropped it.\n\n**Checks I ran** (calling `DeliquoringStep.material_balance` directly, 20 cells, S* from 0.3 to 0.9 or 1.0, p_gas=0, p_thresh=1):\n- **Uniform concentration should stay uniform** (draining liquid can't change its own composition). The largest |dC/d\u03b8| should be 0. I got 5e\u201118 with s\u221e=0, 7.9e\u20113 with s\u221e=0.2 and 1.9e\u20112 with s\u221e=0.5.\n- **Integrating over time** (BDF solver, s\u221e=0.3, \u03b8 from 0 to 2, starting at C=0.4 everywhere): C ended between 0.3899 and 0.4041 instead of 0.4 everywhere.\n- **Total species inventory, \u03a3 S\u00b7C\u00b7dz:** 0.302 at the start and 0.302 at the end, so it's conserved to about 1e\u201111. Note that the outlet flux q_N is zero in this discretisation, because the last pressure gradient is duplicated to zero. That boundary behaviour was there before the patch. The new unit test compares against \u2212q_N\u00b7C_N, which is 0, so it only shows that the sum telescopes. It doesn't check that the species flux matches the liquid flux, and it misses the s\u221e factor.\n- **A corrected version written by hand,** d(S\u00b7C)/d\u03b8 = \u2212(1\u2212s\u221e)\u00b7div(qC): the largest |dC/d\u03b8| for a uniform C dropped to 4e\u201118. Making the species flux (1\u2212s\u221e)\u00b7q\u00b7C fixes the drift and still conserves total species.\n\n**Smaller points.**\n- The updated integration test now requires `removal_diagnostics_valid`, but I didn't run it.\n- The `np.where` upwind branch for q<0 pairs face q_i with C_{i+1}. That is inconsistent with the face indexing that `flux_sat` uses, but q is never negative here, so it has no effect.\n\n```json\n{\"decision\": \"request_changes\",\n \"confidence\": \"high\",\n \"findings\": [\n  \"The species flux is q*C, but the liquid volume flux implied by the saturation equation is (1-sat_inf)*q. Because of this mismatch, a uniform concentration field drifts whenever sat_inf>0 (dC/d\u03b8 up to 1.9e-2 at sat_inf=0.5; after integrating with sat_inf=0.3, C ranges 0.390-0.404 instead of staying 0.4). The old advection_vel included the (1-sat_inf) factor and the patch dropped it. The fix is d(S C)/d\u03b8 = -(1-sat_inf)*div(qC), i.e. S dC/d\u03b8 = (1-sat_inf)*(-div(qC) - C dS*/d\u03b8).\",\n  \"The new unit test checks only that the sum telescopes against q_N*C_N, and q_N is identically 0 because of the duplicated-node outlet. It can't detect the flux-basis mismatch, and it has no check that a uniform composition stays uniform.\",\n  \"The q<0 upwind branch pairs face flux q_i with C_{i+1}, which doesn't match the flux_sat face indexing (this has no effect for now because q stays >= 0).\"\n ],\n \"physics_concern\": true,\n \"checks\": [\n  {\"law\": \"Uniform composition invariance (draining liquid keeps its composition)\", \"result\": \"violated\", \"detail\": \"expected max|dC/d\u03b8|=0; got 4.9e-18 (sat_inf=0), 7.9e-3 (0.2), 1.9e-2 (0.5)\"},\n  {\"law\": \"Uniform composition invariance over time integration\", \"result\": \"violated\", \"detail\": \"C0=0.4 uniform, sat_inf=0.3, \u03b8 from 0 to 2: final C range 0.3899-0.4041, expected 0.4\"},\n  {\"law\": \"Total species inventory conservation (\u03a3 S\u00b7C\u00b7dz)\", \"result\": \"holds\", \"detail\": \"0.302 initial vs 0.30199999999 final (outlet flux is 0 under this BC)\"},\n  {\"law\": \"Consistency of species flux with liquid volume flux\", \"result\": \"violated\", \"detail\": \"species flux q\u00b7C vs liquid flux (1-sat_inf)\u00b7q; the hand-corrected (1-sat_inf)\u00b7q\u00b7C form gives max|dC/d\u03b8|=4e-18 for uniform C\"}\n ]}\n```"
+}

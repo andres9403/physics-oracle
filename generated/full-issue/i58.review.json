@@ -1,0 +1,86 @@
+{
+  "issue": 58,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 248656,
+    "cached_input_tokens": 222720,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2848,
+    "reasoning_output_tokens": 1083
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '470,570p' PharmaPy/Distillation.py && rg -n \\\"class LiquidStream|mole_conc|mass_conc|vol_flow|mole_frac\\\" PharmaPy/Streams.py PharmaPy\"",
+    "/bin/bash -lc \"sed -n '510,555p' PharmaPy/Distillation.py && sed -n '1,230p' PharmaPy/Streams.py && rg -n \\\"def .*concentr|mole_conc|mass_conc|def getDensity|rho\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def retrieve_results|OutletDistillate|OutletBottom|class LiquidPhase|def frac_to_conc|getDensityMix\\\" PharmaPy/Distillation.py PharmaPy/Phases.py && sed -n '200,370p' PharmaPy/Phases.py && sed -n '680,760p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '865,930p' PharmaPy/Distillation.py && sed -n '125,210p' PharmaPy/Phases.py && sed -n '1,90p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getDensityMix|def frac_to_conc|rho_liq|rhoLiq\\\" PharmaPy/ThermoModule.py && sed -n '470,610p' PharmaPy/ThermoModule.py && sed -n '610,690p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '300,455p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i58_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal liquid mixture with additive component volumes, each species molar concentration is its mole fraction times the mixture molar density. The database density model uses constant pure-component liquid densities and the same mixing rule.",
+      "equation_latex": "c_i = x_i\\bar{c},\\qquad \\bar{c}=\\left(\\sum_j \\frac{x_j M_j}{\\rho_j}\\right)^{-1}",
+      "symbols": "c_i: species i molar concentration [mol/L]; x_i: species i mole fraction; \\bar{c}: mixture molar density [mol/L]; M_j: component molar mass [g/mol]; \\rho_j: pure-component liquid mass density [kg/m^3]. The stated units use PharmaPy\u2019s numerical convention: mol/L is numerically equal to kmol/m^3.",
+      "assumptions": [
+        "Ideal liquid volume additivity with the constant pure-component densities in the database; this matches the code\u2019s density model.",
+        "The specified outlet compositions sum to one and are ordered like the inlet species.",
+        "The outlet is a single liquid phase without a designated solvent."
+      ],
+      "code_under_test": "Calls DistillationColumn.retrieve_results, which constructs OutletDistillate and OutletBottom using the supplied compositions as mole_conc.",
+      "exercises_change": true,
+      "reasoning": "The code converts a mole-fraction input to concentration using pure-component molar densities and the ideal volume-additivity rule. Its expected-value expression is algebraically independent of the construction path and matches that rule. Passing a unit-summing fraction vector directly as mole_conc produces concentrations that differ substantially from the expected mixture-density-scaled values.",
+      "problems": [
+        "The check reads compound_database.json using species names from the column, so it depends on the fixture containing matching entries and ordering.",
+        "The law depends on the stated ideal liquid mixing model; it would not describe a nonideal liquid-volume model."
+      ],
+      "reference": "Smith, Van Ness, Abbott & Swihart, Introduction to Chemical Engineering Thermodynamics, sections on partial molar properties and ideal liquid solutions."
+    },
+    {
+      "file": "i58_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a homogeneous stream, species molar flow equals species molar concentration times volumetric flow. Converting cubic metres to litres gives the stated numerical relation.",
+      "equation_latex": "1000\\,c_i Q = \\dot{N}x_i",
+      "symbols": "c_i: species i molar concentration [mol/L]; Q: volumetric flow [m^3/s]; \\dot{N}: total molar flow [mol/s]; x_i: species i mole fraction; 1000: litres per cubic metre.",
+      "assumptions": [
+        "Concentration, volumetric flow, total molar flow, and composition refer to the same homogeneous liquid stream.",
+        "The outlet composition is a mole-fraction vector, and the stream has no designated solvent."
+      ],
+      "code_under_test": "Calls DistillationColumn.retrieve_results and checks the concentration and volumetric flow of both outlet LiquidStreams against their specified molar flows and compositions.",
+      "exercises_change": true,
+      "reasoning": "This is a stream material-flow identity, independently specified by the passed outlet flow and composition. With consistent PharmaPy units, concentration times volume flow gives species molar flow after the factor of 1000. The fraction-as-concentration bug breaks the identity for these inputs; using mole_frac lets the stream derive the proper concentration and volume from its molar flow.",
+      "problems": [
+        "The check relies on the outlet stream\u2019s flow and volume bookkeeping being internally consistent; it is aimed at the concentration field error, not independent validation of the column material balance.",
+        "It assumes the liquid stream is homogeneous and single phase, as stated."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material balances chapter/section on flow rates and concentration."
+    },
+    {
+      "file": "i58_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Under ideal liquid volume additivity, species mass concentrations are mass fractions times mixture mass density, so their sum is the mixture density.",
+      "equation_latex": "\\rho_i^{m}=w_i\\rho_{mix},\\qquad w_i=\\frac{x_iM_i}{\\sum_jx_jM_j},\\qquad \\rho_{mix}=\\left(\\sum_j\\frac{w_j}{\\rho_j}\\right)^{-1}",
+      "symbols": "\\rho_i^{m}: species i mass concentration [kg/m^3]; w_i: species i mass fraction; x_i: species i mole fraction; M_i: molar mass; \\rho_j: pure-component liquid mass density [kg/m^3]; \\rho_{mix}: mixture mass density [kg/m^3].",
+      "assumptions": [
+        "Ideal liquid volume additivity with constant pure-component densities from the database, matching the code\u2019s density model.",
+        "The outlet compositions sum to one and use the inlet species order.",
+        "The outlet is a single liquid phase without a designated solvent."
+      ],
+      "code_under_test": "Calls DistillationColumn.retrieve_results, then reads mass_conc from both constructed outlet LiquidStreams.",
+      "exercises_change": true,
+      "reasoning": "The independently calculated mass fractions and mixture density imply species mass concentrations that sum to the mixture density. PharmaPy derives mass_conc from mole_conc and molar mass using compatible numerical units. Treating the supplied fractions as mole_conc instead yields mass concentrations based on those dimensionless values, which violates the stated relation.",
+      "problems": [
+        "The expected mixture density relies on ideal volume additivity and constant database densities; a different liquid-volume model would require a different oracle.",
+        "The fixture and species ordering must match the database lookup."
+      ],
+      "reference": "Smith, Van Ness, Abbott & Swihart, Introduction to Chemical Engineering Thermodynamics, sections on ideal liquid solutions and mixture volume."
+    }
+  ]
+}

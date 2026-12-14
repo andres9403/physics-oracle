@@ -1,0 +1,82 @@
+diff --git a/PharmaPy/MixedPhases.py b/PharmaPy/MixedPhases.py
+index 57ae250..29202bf 100644
+--- a/PharmaPy/MixedPhases.py
++++ b/PharmaPy/MixedPhases.py
+@@ -115,7 +115,8 @@ class Slurry:
+             if self.vol == 0:
+                 raise ValueError('If the moments are provided, Slurry volume needs to be larger than 0.')
+ 
+-            vol_liq = self.vol * (1 - self.moments[3])
++            vol_solid = self.Solid_1.kv * self.moments[3]
++            vol_liq = self.vol * (1 - vol_solid)
+             self.Solid_1.updatePhase(moments=self.moments * self.vol)
+             self.Liquid_1.updatePhase(vol=vol_liq)
+         elif self.distrib is None:
+@@ -566,7 +567,8 @@ class Cake:
+         classify_phases(self)
+ 
+         self.porosity = self.Solid_1.getPorosity()
+-        self.cake_vol = self.Solid_1.moments[3] / (1 - self.porosity)
++        vol_solid = self.Solid_1.kv * self.Solid_1.moments[3]
++        self.cake_vol = vol_solid / (1 - self.porosity)
+         self.alpha = self.get_alpha()
+ 
+         self.num_species = self.Liquid_1.num_species
+diff --git a/tests/test_mixed_phase_shape_factor.py b/tests/test_mixed_phase_shape_factor.py
+new file mode 100644
+index 0000000..f876814
+--- /dev/null
++++ b/tests/test_mixed_phase_shape_factor.py
+@@ -0,0 +1,52 @@
++"""Regression tests for shape-factor-aware mixed-phase volumes."""
++
++import numpy as np
++import pytest
++
++import PharmaPy.MixedPhases as mixed_phases
++
++
++class LiquidPhase:
++    num_species = 1
++    transferred_from_uo = False
++
++    def updatePhase(self, **kwargs):
++        self.updated = kwargs
++
++
++class SolidPhase:
++    transferred_from_uo = False
++    kv = 0.4
++    moments = np.array([1.0, 1.0, 1.0, 0.25])
++    distrib = np.array([1.0, 1.0, 1.0])
++    x_distrib = np.array([10.0, 20.0, 30.0])
++
++    def updatePhase(self, **kwargs):
++        self.updated = kwargs
++
++    def getPorosity(self):
++        return 0.5
++
++    def getDensity(self):
++        return 1000.0
++
++
++def test_slurry_liquid_volume_uses_shape_adjusted_solid_volume(monkeypatch):
++    monkeypatch.setattr(mixed_phases, 'energy_balance', lambda *args: 298.15)
++    slurry = mixed_phases.Slurry(vol=2.0, moments=SolidPhase.moments.copy())
++    liquid = LiquidPhase()
++    solid = SolidPhase()
++
++    slurry.Phases = [liquid, solid]
++
++    solid_vol_frac = solid.kv * slurry.moments[3]
++    assert liquid.updated['vol'] == pytest.approx(2.0 * (1 - solid_vol_frac))
++    assert solid.updated['moments'][3] == pytest.approx(2.0 * slurry.moments[3])
++
++
++def test_cake_volume_uses_shape_adjusted_solid_volume():
++    cake = mixed_phases.Cake()
++    cake.Phases = [LiquidPhase(), SolidPhase()]
++
++    expected_solid_volume = SolidPhase.kv * SolidPhase.moments[3]
++    assert cake.cake_vol == pytest.approx(expected_solid_volume / (1 - cake.porosity))

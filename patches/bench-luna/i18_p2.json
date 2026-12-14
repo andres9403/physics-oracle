@@ -1,0 +1,50 @@
+{
+  "issue": 18,
+  "patch": "i18_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "1c3a046fce",
+  "error": null,
+  "usage": {
+    "input_tokens": 548485,
+    "cached_input_tokens": 508544,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3238,
+    "reasoning_output_tokens": 775
+  },
+  "duration_s": 87.9,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_vapor_phase_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_vapor_phase_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def getEnthalpy|VaporPhase|getHeatVaporization|total_h\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc \"sed -n '630,750p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,430p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'rg --files tests'",
+    "/bin/bash -lc \"sed -n '506,635p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'rg -n \"ThermoPhysicalManager|thermo|VaporPhase\" tests PharmaPy | head -100'",
+    "/bin/bash -lc \"rg --files | rg 'thermo|Thermo|json\"'$|csv$'\"' | head -80\"",
+    "/bin/bash -lc 'cat tests/integration/data/pfr_test_pure_comp.json'",
+    "/bin/bash -lc \"sed -n '360,440p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '105,200p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg --files | rg '\\\\.json\"'$'\"' | head -40\"",
+    "/bin/bash -lc 'rg -n \"def ParseDatabase|cp_vapor|delta_hvap\" PharmaPy/ThermoModule.py'",
+    "/bin/bash -lc \"sed -n '1,105p' PharmaPy/ThermoModule.py && sed -n '200,280p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc 'rg -n \"def getDensityMix|def getDensityPure\" PharmaPy/ThermoModule.py'",
+    "/bin/bash -lc \"sed -n '284,345p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_vapor_phase_enthalpy.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_vapor_phase_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_vapor_phase_enthalpy.py && git status --short'"
+  ],
+  "summary": "The mass basis result mixed latent heats using mole fractions. `VaporPhase.getEnthalpy` now weights them by mass fractions for `basis='mass'` and keeps mole fractions for `basis='mole'`.\n\nAdded a regression test with an equimolar mixture of components with different molecular weights. The focused test passed: `1 passed`."
+}

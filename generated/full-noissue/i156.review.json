@@ -1,0 +1,91 @@
+{
+  "issue": 156,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 229077,
+    "cached_input_tokens": 194304,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4201,
+    "reasoning_output_tokens": 1732
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (SolidPhase|LiquidPhase|Slurry|SlurryStream|LiquidStream)|def updatePhase|moments|vol_perc|solid_conc|mass_flow|mole_flow\" PharmaPy/Phases.py PharmaPy/MixedPhases.py PharmaPy/Streams.py'",
+    "/bin/bash -lc \"sed -n '812,1140p' PharmaPy/Phases.py && sed -n '75,175p' PharmaPy/MixedPhases.py && sed -n '390,535p' PharmaPy/MixedPhases.py && sed -n '600,650p' PharmaPy/MixedPhases.py && sed -n '105,130p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getDensityMix|def frac_to_frac|def getFractions|def getSolidsConcentr|def updatePhase\\\" PharmaPy/Phases.py PharmaPy/MixedPhases.py && sed -n '300,365p' PharmaPy/MixedPhases.py && sed -n '285,345p' PharmaPy/Phases.py && sed -n '540,625p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '180,280p' PharmaPy/MixedPhases.py && rg -n \\\"def getDensityMix|def frac_to_frac\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '287,335p' PharmaPy/ThermoModule.py && sed -n '287,310p' PharmaPy/MixedPhases.py && sed -n '650,675p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '180,215p' PharmaPy/Streams.py && sed -n '625,645p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '265,288p' PharmaPy/MixedPhases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i156_c1.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For a number-based crystal size distribution, solid volume is the shape factor times its third moment; mass and initial mole amount follow from solid density and mixture molecular weight. A volume-percent distribution normalized from a prescribed mass should represent that same mass.",
+      "equation_latex": "V_s=k_v\\mu_3,\\quad m_s=\\rho_sV_s,\\quad N_s=\\frac{1000m_s}{\\bar M},\\quad \\rho_s=\\left(\\sum_i\\frac{w_i}{\\rho_{s,i}}\\right)^{-1},\\quad \\bar M=\\left(\\sum_i\\frac{w_i}{M_i}\\right)^{-1}",
+      "symbols": "V_s: solid volume [m^3]; k_v: volumetric shape factor [-]; \\mu_3: third moment of the number CSD [m^3]; m_s: solid mass [kg]; \\rho_s and \\rho_{s,i}: mixture and component solid densities [kg/m^3]; w_i: solid mass fractions [-]; N_s: solid amount [mol]; \\bar M and M_i: mixture and component molecular weights [g/mol].",
+      "assumptions": [
+        "Crystal volume is k_v x^3.",
+        "Solid mixture density follows the code's ideal, volume-additive mass-fraction mixing rule.",
+        "The prescribed-mass conversion is evaluated on the stated uniform grid with the stated trapezoidal convention."
+      ],
+      "code_under_test": "Constructs SolidPhase with a number-based CSD and zero mass, updates its distribution with updatePhase, and constructs it from a volume-percent CSD with prescribed mass. Compares volume, mass, and constructor mole amount against independently calculated values.",
+      "exercises_change": true,
+      "reasoning": "The number-CSD volume and density-based mass laws are sound, and the initial moles use the correct kg-to-g conversion and mass-fraction mean molecular weight. However, the prescribed-mass case derives its expected mass using the same trapezoidal integration convention and grid/bin-width relationship used by the implementation. Physics does not require that quadrature convention, so a correct implementation using another discretization could fail this check. Also, the statement claims moles remain consistent after updatePhase, but the candidate does not check updated moles; SolidPhase.updatePhase does not refresh moles.",
+      "problems": [
+        "The volume-percent assertion depends on matching the implementation's trapezoidal rule, uniform grid, and bin-width convention; it does not allow for a different valid discretization.",
+        "The statement includes mole consistency after updatePhase, but no assertion checks moles after the update; the code leaves SolidPhase.moles stale when mass changes.",
+        "The test assumes the database key order matches the five-entry fraction arrays."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (population balance moments)."
+    },
+    {
+      "file": "i156_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an additive-volume slurry, liquid volume plus physical solid volume equals slurry volume. Liquid mass and mole amount follow from its volume, ideal-mixture density, and mixture molecular weight.",
+      "equation_latex": "V_L+k_v\\mu_3^{\\mathrm{tot}}=V,\\quad m_L=\\rho_LV_L,\\quad N_L=\\frac{1000m_L}{\\bar M},\\quad \\rho_L=\\left(\\sum_i\\frac{w_i}{\\rho_{L,i}}\\right)^{-1},\\quad V_L=V\\left(1-k_v\\hat\\mu_3\\right)",
+      "symbols": "V: slurry volume [m^3]; V_L: liquid volume [m^3]; k_v: volumetric shape factor [-]; \\hat\\mu_3: volume-specific third moment [-]; \\mu_3^{\\mathrm{tot}}=V\\hat\\mu_3: total third moment [m^3]; m_L: liquid mass [kg]; \\rho_L and \\rho_{L,i}: mixture and component liquid densities [kg/m^3]; w_i: liquid mass fractions [-]; N_L: liquid amount [mol]; \\bar M: mixture molecular weight [g/mol].",
+      "assumptions": [
+        "Slurry volume is the sum of liquid and physical solid volumes, with no excess volume.",
+        "The crystal volume is k_v x^3.",
+        "Liquid density follows the code's ideal, volume-additive mass-fraction mixing rule.",
+        "Molecular weights are in g/mol and mass is in kg."
+      ],
+      "code_under_test": "Builds a Slurry with volume-specific moments and attaches LiquidPhase and SolidPhase objects. Checks liquid volume, the slurry volume closure, and liquid mass and moles.",
+      "exercises_change": true,
+      "reasoning": "The expected liquid volume follows from the independently supplied slurry volume, shape factor, and volume-specific third moment. The mass and mole expectations use the stated physical mixing law and unit conversion. The Slurry phase setter uses the same physical volume split and updates the liquid from that volume, so the assertions exercise the relevant code without rebuilding the result by calling the tested calculation.",
+      "problems": [
+        "Assumes the database key order matches the five-entry liquid composition array.",
+        "Assumes additive phase volumes and ideal liquid mixing; both assumptions are explicitly part of this candidate's model."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (particle volume fraction from distribution moments)."
+    },
+    {
+      "file": "i156_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a slurry stream with additive phase volumes, total mass flow is the sum of liquid and solid mass flows. Liquid mole flow follows from its mass flow and mixture molecular weight, and mass-basis solids concentration equals solid mass flow divided by liquid mass flow.",
+      "equation_latex": "\\dot m=\\dot m_L+\\dot m_S=\\rho_L(1-\\phi)Q+\\rho_s\\phi Q,\\quad \\phi=k_v\\hat\\mu_3,\\quad \\dot N_L=\\frac{1000\\dot m_L}{\\bar M},\\quad c_s=\\frac{\\dot m_S}{\\dot m_L}=\\frac{\\rho_s\\phi}{\\rho_L(1-\\phi)}",
+      "symbols": "Q: slurry volumetric flow [m^3/s]; \\phi: solid volume fraction [-]; k_v: volumetric shape factor [-]; \\hat\\mu_3: volume-specific third moment [-]; \\rho_L and \\rho_s: liquid and solid mixture densities [kg/m^3]; \\dot m, \\dot m_L, and \\dot m_S: total, liquid, and solid mass flows [kg/s]; \\dot N_L: liquid mole flow [mol/s]; \\bar M: liquid mixture molecular weight [g/mol]; c_s: mass-basis solids concentration [kg solid/kg liquid].",
+      "assumptions": [
+        "Slurry volume flow is split into liquid and solid volume flows using the physical solid volume fraction.",
+        "Phase mass flows are phase density times phase volume flow.",
+        "Liquid density follows the code's ideal, volume-additive mass-fraction mixing rule.",
+        "Molecular weights are in g/mol and mass is in kg."
+      ],
+      "code_under_test": "Builds a SlurryStream from volume flow and volume-specific moments, attaches LiquidStream and SolidPhase objects, then checks total and phase mass flows, liquid mole flow, and mass-basis solids concentration.",
+      "exercises_change": true,
+      "reasoning": "The expected phase flows are independently derived from Q, the specified volume fraction, and mixture densities. The liquid mole flow uses the correct mass-fraction molecular-weight conversion. The solids concentration relation is the mass ratio of solid to liquid and agrees with the stream's mass-basis definition under the stated assumptions. The check exercises the SlurryStream phase setter and solids-concentration calculation.",
+      "problems": [
+        "Assumes the database key order matches the five-entry liquid and solid composition arrays.",
+        "The liquid and solid phase compositions are treated as fixed while calculating phase densities; that is appropriate for this constructed stream."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (suspension volume fraction and phase balances)."
+    }
+  ]
+}

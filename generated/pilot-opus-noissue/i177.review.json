@@ -1,0 +1,96 @@
+{
+  "issue": 177,
+  "run": "pilot-opus-noissue",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 179156,
+    "cached_input_tokens": 136832,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3697,
+    "reasoning_output_tokens": 1152
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g 'AGENTS.md' -g 'Phases.py' -g '*Thermo*' -g 'compound_database.json' -g '*Distribution*' -g '*Commons*'\"",
+    "/bin/bash -lc \"rg -n 'def |Watson|watson|hvap|density|rho|mole_conc' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg -n 'class |def updatePhase|def getHeatVaporization|def getEnthalpy|def getDensity|def getMoments|moments|name_solv|mole_conc|mw_av' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'cat tests/Flowsheet/data/compound_database.json'",
+    "/bin/bash -lc \"sed -n '1,425p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '560,880p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '968,1308p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,186p' PharmaPy/ThermoModule.py; sed -n '213,302p' PharmaPy/ThermoModule.py; sed -n '328,370p' PharmaPy/ThermoModule.py; sed -n '423,565p' PharmaPy/ThermoModule.py; rg -n 'def trapezoidal_rule' PharmaPy/Commons.py\"",
+    "/bin/bash -lc \"sed -n '735,885p' PharmaPy/Phases.py; sed -n '968,1201p' PharmaPy/Phases.py; sed -n '673,693p' PharmaPy/Commons.py\"",
+    "/bin/bash -lc \"sed -n '880,922p' PharmaPy/Phases.py; rg -n 'Watson|population balance|Population Balance|Randolph|Larson|Properties of Gases|Poling|Smith|Van Ness|enthalpy|volume additivity' README* docs PharmaPy tests -g '*.md' -g '*.rst' -g '*.py'\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i177_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Additive liquid volumes and consistent composition and inventory bases.",
+      "equation_latex": "\\sum_i c_i\\frac{M_i}{\\rho_i}=1,\\qquad x_i=\\frac{c_i}{\\sum_j c_j},\\qquad w_i=\\frac{c_iM_i}{\\sum_j c_jM_j},\\qquad \\rho^{-1}=\\sum_i\\frac{w_i}{\\rho_i},\\qquad m=V\\rho,\\qquad n=10^3V\\sum_i c_i",
+      "symbols": "c_i: concentration [mol/L]; M_i: molar mass [g/mol]; rho_i: pure liquid density [kg/m\u00b3]; M_i/rho_i: molar volume [L/mol]; x_i and w_i: mole and mass fractions; rho: mixture density [kg/m\u00b3]; V: volume [m\u00b3]; m: mass [kg]; n: amount [mol].",
+      "assumptions": [
+        "Zero excess mixing volume and constant pure-component densities, as implemented.",
+        "Species A is explicitly designated as solvent at index zero.",
+        "The supplied solute concentrations leave a positive solvent volume."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: LiquidPhase.__init__, LiquidPhase.updatePhase, LiquidPhase.__set_amounts; PharmaPy/ThermoModule.py: conc_to_frac, getDensityMix.",
+      "exercises_change": true,
+      "reasoning": "The database matches the independently supplied molecular weights, densities, and species order. The concentration converter implements additive volumes and explicitly recognizes solvent index zero. updatePhase uses the supplied positive volume to reconcile mass and moles. The expected values follow from physical volume closure and composition definitions without calling the implementation's property converters. Units and tolerance are appropriate.",
+      "problems": [
+        "Volume additivity is a model assumption, not a universal liquid-mixture law; it is appropriate for this implementation.",
+        "Hard-coded properties and species positions must remain synchronized with the database.",
+        "Only the solvent entry of the stored concentration array is checked directly; inconsistent stored solute entries could escape detection if the fractions remain correct."
+      ],
+      "reference": "Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics, treatment of ideal solutions and mixture properties."
+    },
+    {
+      "file": "i177_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Solid volume from the third number-distribution moment, with consistent mass and mole inventories.",
+      "equation_latex": "\\mu_k=10^{-6k}\\int L^k f(L)\\,dL,\\qquad V=k_v\\mu_3,\\qquad \\rho^{-1}=\\sum_i\\frac{w_i}{\\rho_i},\\qquad m=\\rho V,\\qquad \\overline M=\\left(\\sum_i\\frac{w_i}{M_i}\\right)^{-1},\\qquad n=\\frac{10^3m}{\\overline M}",
+      "symbols": "L: numerical crystal size in micrometres; f(L): total-population number density [#/\u00b5m]; mu_k: size moment [m^k], with mu_0 a count; k_v: dimensionless volume shape factor; V: solid volume [m\u00b3]; rho and rho_i: mixture and component solid densities [kg/m\u00b3]; w_i: mass fraction; M_i and Mbar: molar masses [g/mol]; m: mass [kg]; n: amount [mol].",
+      "assumptions": [
+        "The distribution describes total particle numbers, not numbers per suspension volume.",
+        "Particles share a constant volume shape factor.",
+        "Solid component volumes are additive, as implemented."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase.__init__, SolidPhase.updatePhase, SolidPhase.getMoments, SolidPhase.getDensity, SolidPhase._reconcile_moles_from_mass; PharmaPy/Commons.py: trapezoidal_rule.",
+      "exercises_change": true,
+      "reasoning": "The physical inventory relations and unit conversions are valid, and updatePhase directly accepts this total-population number distribution. However, the oracle defines the expected moments by reproducing the implementation's trapezoidal quadrature on the same grid. Physics specifies the moment integral, not this quadrature. Requiring agreement to 1e-6 with that numerical convention can reject a legitimate alternative integration scheme. This meets the rubric's explicit criterion for wrong.",
+      "problems": [
+        "Expected volume, mass, moles, and moments inherit the implementation's particular trapezoidal convention.",
+        "The tight comparison measures agreement with that convention rather than allowing independently assessed integration error.",
+        "Exactly four stored moments is a configuration/API property, not a physical law.",
+        "The valid mass-to-moles check does not remove the quadrature-dependent assertions from the combined residual."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, treatment of particle-size-distribution moments."
+    },
+    {
+      "file": "i177_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Mass\u2013mole enthalpy conversion, Watson reference normalization, and consistency of independent temperature evaluations.",
+      "equation_latex": "\\Delta h_{\\mathrm{vap},i}=\\frac{10^3\\Delta H_{\\mathrm{vap},i}}{M_i},\\qquad \\overline M=\\sum_i x_iM_i,\\qquad H=\\frac{h\\overline M}{10^3},\\qquad \\Delta H_{\\mathrm{vap},i}(T)=\\Delta H_{\\mathrm{vap},i}(T_{r,i})\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{r,i}}\\right)^{0.38},\\qquad \\Delta H_{\\mathrm{vap},i}(T_{r,i})=\\Delta H_{r,i}",
+      "symbols": "Delta h_vap,i: specific latent heat [J/kg]; Delta H_vap,i: molar latent heat [J/mol]; M_i and Mbar: component and mixture molar masses [g/mol]; x_i: mole fraction; h: mixture specific enthalpy [J/kg]; H: mixture molar enthalpy [J/mol]; T: temperature; T_c,i: critical temperature; T_r,i: reference temperature [K]; Delta H_r,i: tabulated reference latent heat [J/mol].",
+      "assumptions": [
+        "Both enthalpy bases describe the same composition and reference state.",
+        "Watson is the selected latent-heat correlation.",
+        "All evaluated temperatures and reference temperatures are below the corresponding critical temperatures."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.__init__, VaporPhase.getHeatVaporization, VaporPhase.getEnthalpy; inherited composition and sensible-enthalpy calculations in PharmaPy/ThermoModule.py.",
+      "exercises_change": true,
+      "reasoning": "The basis factors follow independently from molecular mass and units. The database independently supplies A's 40600 J/mol reference value at 378 K, which Watson must reproduce. Scalar and vector calls exercise different temperature-shape branches. Although those calls share the correlation, the complete check is nonvacuous: it can detect basis conversion, mixture weighting, reference normalization, and broadcasting errors. These algebraic comparisons do not involve solver or quadrature error.",
+      "problems": [
+        "Scalar/vector agreement alone cannot validate the shared temperature correlation.",
+        "Shared errors in both enthalpy bases can preserve the conversion identity; absolute latent heat is anchored only for species A at its reference temperature.",
+        "All temperatures are subcritical, so supercritical species handling is untested.",
+        "Hard-coded molecular weights, species count, and reference data depend on the current database."
+      ],
+      "reference": "Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids, treatment of enthalpies of vaporization and the Watson correlation."
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "patch": "i24_p3",
+  "issue": 24,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.140504,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 12217,
+    "cache_read_input_tokens": 25500,
+    "output_tokens": 1864,
+    "output_tokens_details": {
+      "thinking_tokens": 475
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12217,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1359,
+        "cache_read_input_tokens": 13664,
+        "cache_creation_input_tokens": 2839,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2839
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 17.472,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "The patch fixes the cause and I'd merge it.\n\n**The fix**\n- `energy_balance` in `PharmaPy/Drying_Model.py:567-569` now computes `drying_terms = \u03a3 dry_rate_i \u00b7 \u0394Hvap_i`, with no `* 2`.\n- `latent_heat` comes from `Vapor_1.getHeatVaporization(temp_sol, basis='mass')` in J/kg. `dry_rate` is a mass rate per unit bed volume in kg/m\u00b3/s (it is converted from molar in `unit_model`). Their product is a power per unit bed volume in J/m\u00b3/s. That matches the other terms in the balance: `heat_transf` and `heat_loss_cond` are also J/m\u00b3/s, and `denom_cond` is J/m\u00b3/K.\n- Physically, each kg evaporated from the condensed phase takes exactly one latent heat with it. The old factor of 2 had no basis and broke the enthalpy closure between the phases, as the issue says.\n- This is the only place the factor appeared. I searched the drying model and found no other copy and nothing that compensates for it.\n\n**Behaviour it keeps**\n- The gas-phase balance is unchanged.\n- The `return_terms` diagnostic (`self.drying = drying_terms / denom_gas`) is unchanged. It now reports the corrected latent power, still divided by the old gas-phase denominator. The docstring openly keeps that denominator as is, so it is not in scope here.\n- The docstring edits only remove the out-of-date \"PR #124 owns this\" notes. They are accurate.\n\n**Test**\n- The updated expectations in `tests/test_drying_energy_rate_basis.py` check out by hand.\n  - Node 0: 2 mol/m\u00b3/s \u00d7 18 g/mol \u2192 0.036 kg/m\u00b3/s \u00d7 2e6 J/kg = 72,000; plus 4 \u00d7 46 g/mol \u2192 0.184 \u00d7 1e6 = 184,000. Total 256,000 J/m\u00b3/s.\n  - Nodes 1 and 2 give 338,000 and 128,000.\n  - Condensed heat capacity: 1000 \u00d7 0.5 \u00d7 1000 + 0.5 \u00d7 0.5 \u00d7 2000 \u00d7 800 = 900,000 J/m\u00b3/K.\n- The old expected values (twice these) would fail under the new code, so this is a real regression test.\n- `h_T_j = 0` switches off heat transfer, so the assertion isolates the latent-heat sink. That is the right-hand-side equivalent of the isolated check the issue proposes. A time-integrated enthalpy test would add little beyond this.\n\n**Minor, not blocking**\n- The gas-phase balance still uses a hard-coded wet-bulb reference temperature in `sensible_heat`. The diagnostic denominator also still needs fixing. Both are tracked elsewhere (e.g. #37) and are outside this issue.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

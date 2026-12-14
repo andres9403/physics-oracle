@@ -1,0 +1,50 @@
+{
+  "issue": 22,
+  "patch": "i22_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "032f8d4f27",
+  "error": null,
+  "usage": {
+    "input_tokens": 943577,
+    "cached_input_tokens": 848000,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 8253,
+    "reasoning_output_tokens": 3816
+  },
+  "duration_s": 184.1,
+  "files": [
+    "PharmaPy/Kinetics.py",
+    "PharmaPy/Reactors.py",
+    "tests/test_reactors_energy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Kinetics.py",
+    "PharmaPy/Reactors.py"
+  ],
+  "test_files": [
+    "tests/test_reactors_energy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"normalized_stoich|stoich_matrix|getHeatOfRxn|deltah_rxn|source_term\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '430,495p' PharmaPy/Reactors.py && sed -n '660,755p' PharmaPy/Reactors.py && sed -n '1010,1115p' PharmaPy/Reactors.py && sed -n '1550,1660p' PharmaPy/Reactors.py && sed -n '1750,1860p' PharmaPy/Reactors.py && sed -n '250,290p' PharmaPy/ThermoModule.py && sed -n '1,180p' tests/test_reactors_energy.py\"",
+    "/bin/bash -lc \"sed -n '580,620p' PharmaPy/Kinetics.py && sed -n '790,830p' PharmaPy/Kinetics.py && sed -n '1,170p' tests/test_reactor_modes.py && rg -n \\\"def energy_balances|overall_rates=False\\\" PharmaPy/Reactors.py\"",
+    "/bin/bash -lc \"sed -n '270,290p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('PharmaPy/Kinetics.py')\ns = p.read_text()\nold = \\\"\\\"\\\"        for ind in range(self.num_rxns):\n            ref_stoich[ind] = stoich_matrix[ind, first_negative[ind]]\n\n        self.normalized_stoich = stoich_matrix.T / abs(ref_stoich)\n\\\"\\\"\\\"\nnew = \\\"\\\"\\\"        for ind in range(self.num_rxns):\n            ref_stoich[ind] = stoich_matrix[ind, first_negative[ind]]\n\n        self.ref_stoich = abs(ref_stoich)\n        self.normalized_stoich = stoich_matrix.T / abs(ref_stoich)\n\\\"\\\"\\\"\nassert old in s\np.write_text(s.replace(old, new, 1))\nPY\"",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('PharmaPy/Reactors.py')\ns = p.read_text()\nold1 = \\\"\\\"\\\"        rates = self.Kinetics.get_rxn_rates(mole_conc, temp,\n                                            overall_rates=False,\n                                            delta_hrxn=deltah_rxn)\n\n        # Balance terms (W)\n\\\"\\\"\\\"\nnew1 = \\\"\\\"\\\"        rates = self.Kinetics.get_rxn_rates(mole_conc, temp,\n                                            overall_rates=False,\n                                            delta_hrxn=deltah_rxn)\n        rates = rates / self.Kinetics.ref_stoich\n\n        # Balance terms (W)\n\\\"\\\"\\\"\nassert old1 in s\ns = s.replace(old1, new1, 1)\nold2 = \\\"\\\"\\\"        rates = self.Kinetics.get_rxn_rates(mole_conc.T[self.mask_species].T,\n                                            temp, overall_rates=False,\n                                            delta_hrxn=deltah_rxn)\n\n        # Inlet stream\n\\\"\\\"\\\"\nnew2 = \\\"\\\"\\\"        rates = self.Kinetics.get_rxn_rates(mole_conc.T[self.mask_species].T,\n                                            temp, overall_rates=False,\n                                            delta_hrxn=deltah_rxn)\n        rates = rates / self.Kinetics.ref_stoich\n\n        # Inlet stream\n\\\"\\\"\\\"\nassert old2 in s\ns = s.replace(old2, new2, 1)\nold3 = \\\"\\\"\\\"        rates = self.Kinetics.get_rxn_rates(conc, temp, overall_rates=False,\n                                            delta_hrxn=deltah_rxn)\n\n        # ---------- Balance terms [W/m**3]\n\\\"\\\"\\\"\nnew3 = \\\"\\\"\\\"        rates = self.Kinetics.get_rxn_rates(conc, temp, overall_rates=False,\n                                            delta_hrxn=deltah_rxn)\n        rates = rates / self.Kinetics.ref_stoich\n\n        # ---------- Balance terms [W/m**3]\n\\\"\\\"\\\"\nassert old3 in s\ns = s.replace(old3, new3, 1)\nold4 = \\\"\\\"\\\"        source_term = -(deltah_rxn * rate_i * 1000).sum(axis=1)  # W/m**3\n\\\"\\\"\\\"\nnew4 = \\\"\\\"\\\"        source_term = -(deltah_rxn * rate_i / self.Kinetics.ref_stoich\n                        * 1000).sum(axis=1)  # W/m**3\n\\\"\\\"\\\"\nassert old4 in s\ns = s.replace(old4, new4, 1)\np.write_text(s)\nPY\"",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('tests/test_reactors_energy.py')\ns = p.read_text()\ns = s.replace(\\\"\\\"\\\"    def getHeatOfRxn(self, stoich, temp, mask, dh_ref, tref):\n        return np.zeros((1, 1))\n\n\nclass _StubKinetics:\n    delta_hrxn = np.zeros(1)\n    stoich_matrix = np.zeros((1, 2))\n    tref_hrxn = 298.15\n\\\"\\\"\\\", \\\"\\\"\\\"    def getHeatOfRxn(self, stoich, temp, mask, dh_ref, tref):\n        return np.asarray(dh_ref)\n\n\nclass _StubKinetics:\n    delta_hrxn = np.zeros(1)\n    stoich_matrix = np.zeros((1, 2))\n    ref_stoich = np.ones(1)\n    tref_hrxn = 298.15\n\\\"\\\"\\\")\ns += \\\"\\\"\\\"\n\nclass _ScaledReactionKinetics:\n    def __init__(self, stoich_matrix, ref_stoich, delta_hrxn):\n        self.stoich_matrix = np.asarray(stoich_matrix, dtype=float)\n        self.ref_stoich = np.asarray(ref_stoich, dtype=float)\n        self.delta_hrxn = np.asarray(delta_hrxn, dtype=float)\n        self.tref_hrxn = 298.15\n\n    def get_rxn_rates(self, conc, temp, overall_rates=False,\n                      delta_hrxn=None):\n        return np.array([0.1])\n\n\ndef test_pfr_heat_source_is_invariant_to_reaction_stoichiometric_scaling(\n        reactors):\n    dtemp_dv = []\n    for stoich, ref_stoich, delta_hrxn in (\n            ([[-2.0, 1.0]], [2.0], [-2000.0]),\n            ([[-1.0, 0.5]], [1.0], [-1000.0])):\n        reactor = reactors.PlugFlowReactor.__new__(\n            reactors.PlugFlowReactor)\n        reactor.Liquid_1 = _StubLiquid([100.0, 200.0])\n        reactor.Kinetics = _ScaledReactionKinetics(\n            stoich, ref_stoich, delta_hrxn)\n        reactor.mask_species = np.array([True, True])\n        reactor.c_inert = np.array([])\n        reactor.Inlet = type(\\\"Inlet\\\", (), {\\\"vol_flow\\\": 1.0})()\n        reactor.adiabatic = True\n\n        dtemp_dv.append(reactor.energy_steady(\n            np.array([1.0, 0.0]), 300.0))\n\n    assert dtemp_dv[0] == pytest.approx(dtemp_dv[1])\n    assert dtemp_dv[0] > 0\n\\\"\\\"\\\"\np.write_text(s)\nPY\n\"",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py && ./.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\nfor name in ('PharmaPy/Kinetics.py', 'PharmaPy/Reactors.py'):\n    p = Path(name)\n    data = p.read_bytes().replace(b'\\\\r\\\\n', b'\\\\n').replace(b'\\\\n', b'\\\\r\\\\n')\n    p.write_bytes(data)\nPY\ngit diff --stat && git diff --check && ./.python -m pytest tests/test_reactors_energy.py -q\"",
+    "/bin/bash -lc 'git diff -- PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py && ./.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('tests/test_reactors_energy.py')\ns = p.read_text()\ns = s.replace(\\\"\\\"\\\"        reactor.Kinetics = _ScaledReactionKinetics(\n            stoich, ref_stoich, delta_hrxn)\n\\\"\\\"\\\", \\\"\\\"\\\"        reactor._Kinetics = _ScaledReactionKinetics(\n            stoich, ref_stoich, delta_hrxn)\n\\\"\\\"\\\")\np.write_text(s)\nPY\n./.python -m pytest tests/test_reactors_energy.py -q\"",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('tests/test_reactors_energy.py')\ns = p.read_text().replace('        reactor.Inlet = type(\\\"Inlet\\\", (), {\\\"vol_flow\\\": 1.0})()\\\\n', '        reactor._Inlet = type(\\\"Inlet\\\", (), {\\\"vol_flow\\\": 1.0})()\\\\n')\np.write_text(s)\nPY\n./.python -m pytest tests/test_reactors_energy.py -q\"",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('tests/test_reactors_energy.py')\ns = p.read_text().replace('        reactor.Liquid_1 = _StubLiquid([100.0, 200.0])\\\\n        reactor._Kinetics', '        reactor.Liquid_1 = _StubLiquid([100.0, 200.0])\\\\n        reactor.Liquid_1.mole_conc = np.zeros(2)\\\\n        reactor._Kinetics')\np.write_text(s)\nPY\n./.python -m pytest tests/test_reactors_energy.py -q\"",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py tests/test_kinetics_custom_and_equilibrium.py tests/test_reversible_jacobian_reverse_term.py -q && git status --short && git diff --stat'",
+    "/bin/bash -lc \"python - <<'PY'\nfrom pathlib import Path\np = Path('PharmaPy/Kinetics.py')\ndata = p.read_bytes()\nold = b'        self.ref_stoich = abs(ref_stoich)\\\\r\\\\n'\nnew = (b'        # Convert normalized production rates to extents for raw stoichiometry.\\\\r\\\\n'\n       b'        self.ref_stoich = abs(ref_stoich)\\\\r\\\\n')\nassert old in data\np.write_bytes(data.replace(old, new, 1))\nPY\ngit diff --check --ignore-space-at-eol && git diff --stat && git status --short\"",
+    "/bin/bash -lc 'git status --short && git diff --stat && git diff -- PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py'"
+  ],
+  "summary": "The energy balances combined heat per reaction as written with rates based on normalized stoichiometry, overstating heat when the first reactant coefficient wasn\u2019t 1. I stored the normalization factor in `RxnKinetics` and use it to convert rates to raw reaction extents in reactor heat calculations. The regression test confirms equivalent stoichiometric scalings produce the same temperature derivative.\n\nValidation: 13 related tests passed."
+}

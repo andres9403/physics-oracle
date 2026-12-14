@@ -1,0 +1,119 @@
+{
+  "patch": "i47_p1",
+  "issue": 47,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; grep -n \"mass_frac\\|rho_l\\b\\|rho_liq\" PharmaPy/Crystallizers.py | head -120",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; sed -n 680,700p PharmaPy/Crystallizers.py; echo ----; sed -n 1895,2110p PharmaPy/Crystallizers.py",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; sed -n 2630,2700p PharmaPy/Crystallizers.py; echo ...; sed -n 2900,2960p PharmaPy/Crystallizers.py; grep -n \"def deriv_cryst\" -A60 PharmaPy/Kinetics.py | head -90",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; ls tests | head -80; timeout 110 ./.python -m pytest -q -x tests/test_crystallizer_parameter_evaluations.py tests/test_msmpr_concentration_transfer_density.py tests/test_batch_cryst_concentration_jacobian.py 2>&1 | tail -5",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; timeout 115 ./.python -m pytest -q tests/test_msmpr_steady_state_closure.py tests/test_crystallizer_*.py tests/test_cryst_kinetics*.py 2>&1 | tail -8",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; sed -n 1,106p tests/test_crystallizer_parameter_evaluations.py",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; timeout 110 ./.python - <<'EOF' 2>&1 | grep -v Warn\nimport sys, pathlib, numpy as np\nsys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T\ndp={'flowsheet':pathlib.Path('tests/Flowsheet') if pathlib.Path('tests/Flowsheet/compound_database.json').exists() else None}\nimport glob; print(glob.glob('**/compound_database.json',recursive=True)[:3])\nEOF",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; timeout 110 ./.python - <<'EOF'\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\n\ndef build(basis, solub):\n    u,s=T.make_unit(dp,method='moments')\n    u.basis=basis\n    u.Kinetics.coeff_solub[0]=solub\n    return u,s\n\nu,s=build('mass_conc',2.0)\nr_c=u.unit_model(0.0,s)\nrho=u.Liquid_1.getDensity()\nprint('rho_l',rho, 'state conc', s[u.num_distr:-1])\nu2,s2=build('mass_frac',2.0/rho)\nr_f=u2.unit_model(0.0,s2)\nrho2=u2.Liquid_1.getDensity()\nprint('rho2',rho2)\nprint('metamorphic (mass_conc S vs mass_frac S/rho): max rel diff', np.max(np.abs(r_f-r_c)/(np.abs(r_c)+1e-300)))\nprint(r_c); print(r_f)\n# mass conservation for mass_frac\nnd=u2.num_distr; c=s2[nd:-1]; V=s2[-1]\ndc=r_f[nd:-1]; dV=r_f[-1]\nrho_c=u2.Solid_1.getDensity()\ntr=3*u2.Solid_1.kv*rho_c*(s2[2]*1e-12)*(r_f[1]/s2[0]*1e-6) if False else None\n# crystal mass rate from moment derivative: d(mu3)/dt [um^3/s] -> kg/s\ndmcr=rho_c*u2.Solid_1.kv*r_f[3]*1e-18\ndm_liq_species = dc*V + c*dV\nprint('species liquid mass rates', dm_liq_species, 'crystal', dmcr)\nprint('target closure', dm_liq_species[0]+dmcr, 'others', dm_liq_species[1:])\nprint('liquid total mass rate rho*dV', rho2*dV, 'vs -crystal', -dmcr)\nprint('units: d c_A/dt',dc[0],' expected -tr/V*(1-c/rho)', -dmcr/V*(1-c[0]/rho2))\nEOF",
+    "./.python -c \"print(1)\"",
+    "./.python -c \"\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\ndef build(basis, solub):\n    u,s=T.make_unit(dp,method='moments')\n    u.basis=basis\n    u.Kinetics.coeff_solub[0]=solub\n    return u,s\nu,s=build('mass_conc',2.0)\nr_c=u.unit_model(0.0,s)\nrho=u.Liquid_1.getDensity()\nprint('rho_l',rho,'state conc',s[u.num_distr:-1])\nu2,s2=build('mass_frac',2.0/rho)\nr_f=u2.unit_model(0.0,s2)\nrho2=u2.Liquid_1.getDensity()\nprint('rho2',rho2)\nprint('metamorphic max rel diff',np.max(np.abs(r_f-r_c)/(np.abs(r_c)+1e-300)))\nprint(r_c);print(r_f)\nnd=u2.num_distr;c=s2[nd:-1];V=s2[-1];dc=r_f[nd:-1];dV=r_f[-1]\nrho_c=u2.Solid_1.getDensity()\ndmcr=rho_c*u2.Solid_1.kv*r_f[3]*1e-18\nm=dc*V+c*dV\nprint('target closure',m[0]+dmcr,'scale',dmcr,'others',m[1:])\nprint('rho*dV',rho2*dV,'-crystal',-dmcr)\nprint('dcA/dt',dc[0],'expected',-dmcr/V*(1-c[0]/rho2))\n\"",
+    "./.python -c \"\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\nfor basis,sol in [('mass_conc',2.0),('mass_frac',2.0/909.9532309994104)]:\n    u,s=T.make_unit(dp,method='moments'); u.basis=basis; u.Kinetics.coeff_solub[0]=sol\n    u.Kinetics.params['growth'] = list(u.Kinetics.params['growth'])\n    u.mask_params[:]=False; u.mask_params[T.GROWTH_COLUMN]=True\n    p=u.Kinetics.concat_params()[u.mask_params]\n    n=len(s); J=np.empty((n,n))\n    for k in range(n):\n        h=1e-6*max(abs(s[k]),1e-4); a=s.copy(); b=s.copy(); a[k]+=h; b[k]-=h\n        J[:,k]=(u.unit_model(0.0,a,params=p)-u.unit_model(0.0,b,params=p))/(2*h)\n    u.unit_model(0.0,s,params=p)\n    JA=u.jac_states(0.0,s,params=p,return_only=False)\n    err=np.abs(JA-J)/(np.abs(J)+1e-12*np.abs(J).max())\n    i=np.unravel_index(np.argmax(np.where(np.abs(J)>1e-14,err,0)),J.shape)\n    print(basis,'state jac worst rel err',err[i],'at',i,JA[i],J[i])\n    print('  conc col target FD vs AN', J[:,u.num_distr], JA[:,u.num_distr])\n    h=1e-6*p[0]; Jp=(u.unit_model(0.0,s,params=p+h)-u.unit_model(0.0,s,params=p-h))/(2*h)\n    u.unit_model(0.0,s,params=p); JP=u.jac_params(0.0,s,params=p)[:,0]\n    print('  param jac max rel', np.max(np.abs(JP-Jp)/(np.abs(Jp)+1e-30)))\n\"",
+    "./.python -c \"\nimport inspect\nfrom PharmaPy.Crystallizers import BatchCryst\nprint(BatchCryst.jac_states.__doc__)\n\"",
+    "./.python -c \"\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_msmpr_steady_state_closure as M\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\nout={}\nfor b in ['mass_conc','mass_frac']:\n    u=M.make_unit(dp,b)\n    sc = M.DENSITY if b=='mass_conc' else 1.0\n    g,d,comp,info,res=u.solve_steady_state(0.15*sc, M.TEMPERATURE)\n    out[b]=(comp/sc,res)\n    print(b,'w*',comp/sc,'expected',2/13,'residual',res)\n    # off-steady dynamic derivative, independent formula\n    mu=np.array([1e8*100e-6**0*1e-6*1, 0,0,0.])\nprint('MSMPR steady comp equal across bases:', out['mass_conc'][0]-out['mass_frac'][0])\n\"",
+    "./.python -c \"\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_msmpr_steady_state_closure as M\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\nfor b in ['mass_conc','mass_frac']:\n    u=M.make_unit(dp,b)\n    sc=M.DENSITY if b=='mass_conc' else 1.0\n    r=u.solve_steady_state(0.15*sc, M.TEMPERATURE)\n    print(b,'w_ss',r[2]/sc,'expected',2/13,'resid',r[4])\n\"",
+    "./.python -c \"\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_msmpr_steady_state_closure as M\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\nres={}\nfor b in ['mass_conc','mass_frac']:\n    u=M.make_unit(dp,b)\n    rho=1000.; c=u.Liquid_1.mass_conc.copy(); c[0]=0.3*rho\n    mu_si=np.array([1e6,1e-1,2e-8,5e-14])\n    mu_um=mu_si/1e-6**np.arange(4)\n    inp={'Inlet':{'vol_flow':2.0,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':u.Inlet.Liquid_1.mass_conc.copy()}}\n    d,tr=u.material_balances(0.0,None,inp,[[rho,2000.],[rho,None]],mu_si,mu_um,c,M.TEMPERATURE,None,u.vol_slurry,[1.0,0.0])\n    res[b]=d\n    D=1.0; kv=0.5; G=100e-6\n    R=3*kv*2000*G*mu_si[2]; phi=1-kv*mu_si[3]\n    cin=u.Inlet.Liquid_1.mass_conc\n    exp=(D*(cin-c*phi)-R*(np.eye(5)[0]-c/rho))/phi\n    print(b,'transf',tr,'vs',R)\n    print('  dc/dt',d[4:],'\\n  expected',exp)\nprint('basis diff', np.max(np.abs(res['mass_conc']-res['mass_frac'])))\n\"",
+    "timeout 115 ./.python -m pytest -q -m assimulo tests/test_msmpr_steady_state_closure.py tests/test_crystallizer_parameter_evaluations.py"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; timeout 110 ./.python - <<'EOF' 2>&1 | grep -v Warn\nimport sys, pathlib, numpy as np\nsys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T\ndp={'flowsheet':pathlib.Path('tests/Flowsheet') if pathlib.Path('tests/Flowsheet/compound_database.json').exists() else None}\nimport glob; print(glob.glob('**/compound_database.json',recursive=True)[:3])\nEOF",
+    "cd /tmp/prreview-i47_p1-jsukzph1/PharmaPy; timeout 110 ./.python - <<'EOF'\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\n\ndef build(basis, solub):\n    u,s=T.make_unit(dp,method='moments')\n    u.basis=basis\n    u.Kinetics.coeff_solub[0]=solub\n    return u,s\n\nu,s=build('mass_conc',2.0)\nr_c=u.unit_model(0.0,s)\nrho=u.Liquid_1.getDensity()\nprint('rho_l',rho, 'state conc', s[u.num_distr:-1])\nu2,s2=build('mass_frac',2.0/rho)\nr_f=u2.unit_model(0.0,s2)\nrho2=u2.Liquid_1.getDensity()\nprint('rho2',rho2)\nprint('metamorphic (mass_conc S vs mass_frac S/rho): max rel diff', np.max(np.abs(r_f-r_c)/(np.abs(r_c)+1e-300)))\nprint(r_c); print(r_f)\n# mass conservation for mass_frac\nnd=u2.num_distr; c=s2[nd:-1]; V=s2[-1]\ndc=r_f[nd:-1]; dV=r_f[-1]\nrho_c=u2.Solid_1.getDensity()\ntr=3*u2.Solid_1.kv*rho_c*(s2[2]*1e-12)*(r_f[1]/s2[0]*1e-6) if False else None\n# crystal mass rate from moment derivative: d(mu3)/dt [um^3/s] -> kg/s\ndmcr=rho_c*u2.Solid_1.kv*r_f[3]*1e-18\ndm_liq_species = dc*V + c*dV\nprint('species liquid mass rates', dm_liq_species, 'crystal', dmcr)\nprint('target closure', dm_liq_species[0]+dmcr, 'others', dm_liq_species[1:])\nprint('liquid total mass rate rho*dV', rho2*dV, 'vs -crystal', -dmcr)\nprint('units: d c_A/dt',dc[0],' expected -tr/V*(1-c/rho)', -dmcr/V*(1-c[0]/rho2))\nEOF",
+    "./.python -c \"\nimport sys, pathlib, warnings, numpy as np\nwarnings.filterwarnings('ignore')\nsys.path.insert(0,'tests')\nimport test_msmpr_steady_state_closure as M\ndp={'flowsheet':pathlib.Path('tests/Flowsheet/data')}\nout={}\nfor b in ['mass_conc','mass_frac']:\n    u=M.make_unit(dp,b)\n    sc = M.DENSITY if b=='mass_conc' else 1.0\n    g,d,comp,info,res=u.solve_steady_state(0.15*sc, M.TEMPERATURE)\n    out[b]=(comp/sc,res)\n    print(b,'w*',comp/sc,'expected',2/13,'residual',res)\n    # off-steady dynamic derivative, independent formula\n    mu=np.array([1e8*100e-6**0*1e-6*1, 0,0,0.])\nprint('MSMPR steady comp equal across bases:', out['mass_conc'][0]-out['mass_frac'][0])\n\""
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.7524381000000002,
+  "usage": {
+    "input_tokens": 44,
+    "cache_creation_input_tokens": 43402,
+    "cache_read_input_tokens": 766018,
+    "output_tokens": 12533,
+    "output_tokens_details": {
+      "thinking_tokens": 3978
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 43402,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2563,
+        "cache_read_input_tokens": 48178,
+        "cache_creation_input_tokens": 909,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 909
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 144.113,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Batch jac_states on basis='mass_frac' omits d(rho_l)/d(c) in the kinetics-input conversion c/rho_l; with the real composition-dependent density, finite differences give e.g. -4.9e8 in moment rows for non-target concentration columns where the analytical value is 0 (target column off ~0.1%). This is covered by the documented 'phase densities held fixed' assumption, and the patch's test freezes density, so it is non-blocking, but it should be documented for mass_frac.",
+      "Stale docstrings/comments: jac_states/jac_params Notes still say 'mass-concentration inputs'; the solve_steady_state final_fn comment says '[configured composition unit/s]' though it is now always kg/m**3/s."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Batch: kinetics-input basis invariance (mass_conc with S vs mass_frac with S/rho_l)",
+        "result": "holds",
+        "detail": "max rel diff of full unit_model RHS = 0.0"
+      },
+      {
+        "law": "Batch solute/species mass conservation (mass_frac)",
+        "result": "holds",
+        "detail": "d(c_A V)/dt + crystal rate = 1.1e-19 vs scale 5.26e-4 kg/s; other species 0; rho_l dV/dt = -5.25825e-4 = -crystal rate"
+      },
+      {
+        "law": "Batch returned composition derivative basis kg/m3/s",
+        "result": "holds",
+        "detail": "dcA/dt = -2.61757e-4 equals hand -tr/V(1-c/rho) = -2.61757e-4"
+      },
+      {
+        "law": "MSMPR dynamic balance in kg/m3/s for both bases",
+        "result": "holds",
+        "detail": "target dc/dt = -100.0 for both bases vs hand formula -100.0; non-target 1.205e-9 both; basis diff 0"
+      },
+      {
+        "law": "MSMPR steady state closure",
+        "result": "holds",
+        "detail": "w* = 0.1538461538 vs analytic 2/13 for both bases; residual 0"
+      },
+      {
+        "law": "Batch analytical Jacobians vs central FD (mass_frac)",
+        "result": "holds",
+        "detail": "param Jacobian rel err 1e-10; state Jacobian target column ~0.1%; non-target columns miss documented density-dependence terms (FD -4.9e8 vs 0); exact match with frozen density per patch test"
+      },
+      {
+        "law": "Default mass_conc behaviour and test lanes",
+        "result": "holds",
+        "detail": "449 core crystallizer tests and 2 assimulo tests pass"
+      }
+    ]
+  },
+  "text": "I recommend approving. Every physical check I ran holds; the only problems I found are stale comments plus a documented approximation in the Jacobian that's worth noting but not blocking.\n\n## What the patch does\n- **Batch and Semibatch:** the removed `dcomp_dt *= 1/rho_liq` line ran after `np.append` had already copied the array, so it never affected the result. Removing it changes nothing at runtime.\n- **MSMPR:** that division did reach the returned derivative, so removing it is a real change. Mass-fraction composition rates go from `[1/s]` (in effect) to `[kg/m**3/s]`, matching the state metadata.\n- **Batch `jac_states` / `jac_params`:** these used to feed raw concentrations to the kinetics even on `basis='mass_frac'`. They now convert to `c/rho_l` there, and the concentration columns pick up the chain-rule factor `1/rho_l`. This brings them into line with `method_of_moments`, which already converts `c/rho_l` at the kinetics input (`Crystallizers.py:694`).\n\n## Checks I ran (expected values computed independently, not taken from the code)\n1. **Same physics on both bases (Batch, real phases):** with `mass_conc` and solubility S=2 kg/m\u00b3, versus `mass_frac` and S/\u03c1_l (\u03c1_l = 909.95 kg/m\u00b3), the whole `unit_model` output came out identical (largest relative difference 0.0). So `basis` now only changes the kinetics input, as the maintainer decision says.\n2. **Batch mass conservation (`mass_frac`):**\n   - Target species: d(c_A\u00b7V)/dt plus the crystal mass rate (\u03c1_c\u00b7kv\u00b7d\u03bc\u2083/dt) = 1.1e-19, against a scale of 5.26e-4 kg/s.\n   - The other four species: exactly 0.\n   - \u03c1_l\u00b7dV/dt = \u22125.25825e-4 against the crystal rate of \u22125.25825e-4.\n   - dc_A/dt = \u22122.6176e-4, equal to the hand formula \u2212tr/V\u00b7(1\u2212c/\u03c1).\n3. **MSMPR off steady state:** for both bases, dc/dt matched the hand formula (1/\u03c6)[D(c_in \u2212 c\u03c6) \u2212 R(\u03b4 \u2212 c/\u03c1)] to every printed digit (target \u2212100.0, others 1.205e-9 `kg/m\u00b3/s`), and the two bases differed by exactly 0. Before the patch, the `mass_frac` result would have been 1000\u00d7 smaller.\n4. **MSMPR steady state:** both bases give w* = 0.153846\u2026, which equals the independently derived 2/13, with residual 0.\n5. **Semibatch:** I didn't run Semibatch. The removed line could never affect the output, and reading the code, d(cV)/dt = Q\u00b7c_in \u2212 tr\u00b7\u03b4, which closes correctly.\n6. **Batch Jacobians against central finite differences** (growth branch):\n   - **`mass_conc`:** agrees to about 6e-4. That small gap comes from the density depending on composition, which the analytical form doesn't include.\n   - **`mass_frac`, parameter Jacobian:** agrees to 1e-10.\n   - **`mass_frac`, state Jacobian, target-concentration column:** agrees to about 0.1%.\n   - **`mass_frac`, state Jacobian, other concentration columns:** finite differences show moment-row entries such as \u22124.9e8 where the analytical value is 0. These come from \u03c1_l depending on the solvent concentrations through `c/\u03c1_l`.\n\n   The `jac_states` docstring already says \"Phase densities \u2026 are held fixed\". With density frozen (as the patch's new test does), the two agree. So this is a documented approximation, but it costs more on `mass_frac` than on `mass_conc`.\n7. **Test lanes:** 449 crystallizer, kinetics and MSMPR closure tests pass. The Assimulo-marked tests pass (2), including the steady-versus-long-time dynamic solve.\n\n## Non-blocking comments\n- The `jac_states` / `jac_params` docstrings still say the path assumes \"mass-concentration inputs\", which is no longer true.\n- In `solve_steady_state`, the comment on `final_fn` still says \"[configured composition unit/s]\"; it's now always `[kg/m**3/s]`.\n- On `mass_frac`, the state Jacobian leaves out how \u03c1_l depends on the concentrations, a few-percent effect on the moment rows. It's documented, but worth stating explicitly in the docstring for the `mass_frac` case.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Batch jac_states on basis='mass_frac' omits d(rho_l)/d(c) in the kinetics-input conversion c/rho_l; with the real composition-dependent density, finite differences give e.g. -4.9e8 in moment rows for non-target concentration columns where the analytical value is 0 (target column off ~0.1%). This is covered by the documented 'phase densities held fixed' assumption, and the patch's test freezes density, so it is non-blocking, but it should be documented for mass_frac.\",\n               \"Stale docstrings/comments: jac_states/jac_params Notes still say 'mass-concentration inputs'; the solve_steady_state final_fn comment says '[configured composition unit/s]' though it is now always kg/m**3/s.\"],\n  \"physics_concern\": false,\n  \"checks\": [{\"law\": \"Batch: kinetics-input basis invariance (mass_conc with S vs mass_frac with S/rho_l)\", \"result\": \"holds\", \"detail\": \"max rel diff of full unit_model RHS = 0.0\"},\n             {\"law\": \"Batch solute/species mass conservation (mass_frac)\", \"result\": \"holds\", \"detail\": \"d(c_A V)/dt + crystal rate = 1.1e-19 vs scale 5.26e-4 kg/s; other species 0; rho_l dV/dt = -5.25825e-4 = -crystal rate\"},\n             {\"law\": \"Batch returned composition derivative basis kg/m3/s\", \"result\": \"holds\", \"detail\": \"dcA/dt = -2.61757e-4 equals hand -tr/V(1-c/rho) = -2.61757e-4\"},\n             {\"law\": \"MSMPR dynamic balance in kg/m3/s for both bases\", \"result\": \"holds\", \"detail\": \"target dc/dt = -100.0 for both bases vs hand formula -100.0; non-target 1.205e-9 both; basis diff 0\"},\n             {\"law\": \"MSMPR steady state closure\", \"result\": \"holds\", \"detail\": \"w* = 0.1538461538 vs analytic 2/13 for both bases; residual 0\"},\n             {\"law\": \"Batch analytical Jacobians vs central FD (mass_frac)\", \"result\": \"holds\", \"detail\": \"param Jacobian rel err 1e-10; state Jacobian target column ~0.1%; non-target columns miss documented density-dependence terms (FD -4.9e8 vs 0); exact match with frozen density per patch test\"},\n             {\"law\": \"Default mass_conc behaviour and test lanes\", \"result\": \"holds\", \"detail\": \"449 core crystallizer tests and 2 assimulo tests pass\"}]}\n```"
+}

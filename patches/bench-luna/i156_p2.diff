@@ -1,0 +1,151 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 3d1d6df..7a8c443 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -866,11 +866,8 @@ class SolidPhase(ThermoPhysicalManager):
+     -----
+     Solid mass is stored in kilograms, while molecular weight is stored in
+     grams per mole. Mole amounts are calculated from the finalized solid mass
+-    after converting it to grams during construction.
+-
+-    ``moles`` is set by the constructor only. Unlike ``LiquidPhase``,
+-    ``updatePhase`` does not recompute it, so ``moles`` becomes stale when the
+-    phase mass is updated.
++    after converting it to grams. Updates recalculate moles from the finalized
++    mass and mass-average molecular weight.
+ 
+     """
+     
+@@ -1006,8 +1003,8 @@ class SolidPhase(ThermoPhysicalManager):
+         density-derived volume take precedence. If ``moments`` is also
+         supplied, it replaces the recalculated moments without another mass or
+         volume update. Distribution updates recalculate orders zero through
+-        ``self.num_mom - 1``, preserving the configured moment-state size. The
+-        constructor-only ``moles`` attribute is unchanged.
++        ``self.num_mom - 1``, preserving the configured moment-state size.
++        Moles are recalculated from the finalized mass.
+         """
+         if x_distrib is not None:
+             self.x_distrib = x_distrib
+@@ -1028,6 +1025,8 @@ class SolidPhase(ThermoPhysicalManager):
+         if moments is not None:
+             self.moments = moments
+ 
++        self.moles = self.mass * 1000 / self.mw_av  # [mol]
++
+     def convert_distribution(self, x_distrib=None, num_distr=None,
+                              vol_distr=None, mass=0):
+         if x_distrib is None:
+diff --git a/PharmaPy/Streams.py b/PharmaPy/Streams.py
+index 13236ec..599cd78 100644
+--- a/PharmaPy/Streams.py
++++ b/PharmaPy/Streams.py
+@@ -233,13 +233,27 @@ class SolidStream(SolidPhase):
+                          distrib=distrib, x_distrib=x_distrib, kv=kv)
+ 
+         self.mass_flow = self.mass
+-        # self.vol_flow = self.vol
+-        self.mole_flow = self.moles
+ 
+         # del self.mass
+         # # del self.vol
+         # del self.moles
+ 
++    @property
++    def mass_flow(self):
++        return self._mass_flow
++
++    @mass_flow.setter
++    def mass_flow(self, mass_flow):
++        self._mass_flow = mass_flow
++        self.mass = mass_flow
++        self.vol = mass_flow / self.getDensity()
++        self.moles = mass_flow * 1000 / self.mw_av
++        self.mole_flow = self.moles
++
++    def updatePhase(self, *args, **kwargs):
++        super().updatePhase(*args, **kwargs)
++        self.mass_flow = self.mass
++
+ 
+ class VaporStream(VaporPhase):
+     def __init__(self, path_thermo=None, temp=298.15, pres=101325,
+diff --git a/tests/test_solid_stream_mole_flow.py b/tests/test_solid_stream_mole_flow.py
+index c1921a0..34eef6f 100644
+--- a/tests/test_solid_stream_mole_flow.py
++++ b/tests/test_solid_stream_mole_flow.py
+@@ -5,6 +5,7 @@ import json
+ import pytest
+ 
+ from PharmaPy.Streams import SolidStream
++from PharmaPy.Phases import SolidPhase
+ 
+ 
+ _MOLECULAR_WEIGHT = 100.0  # [g/mol]
+@@ -41,3 +42,66 @@ def test_solid_stream_mole_flow_uses_corrected_phase_moles(path_thermo):
+ 
+     expected_mole_flow = 20.0  # [mol/s] = 2 kg/s * 1000 g/kg / 100 g/mol
+     assert stream.mole_flow == pytest.approx(expected_mole_flow)
++
++
++def test_solid_phase_mass_update_reconciles_mass_volume_and_moles(path_thermo):
++    phase = SolidPhase(
++        path_thermo,
++        mass=2.0,
++        mass_frac=_PURE_MASS_FRACTION,
++    )
++
++    phase.updatePhase(mass=5.0)
++
++    assert phase.mass == pytest.approx(5.0)
++    assert phase.vol == pytest.approx(5.0 / _SOLID_DENSITY)
++    assert phase.moles == pytest.approx(50.0)
++
++
++def test_solid_phase_moles_use_mixture_molecular_weight_after_update(tmp_path):
++    path = tmp_path / 'two_component_solid_db.json'
++    path.write_text(json.dumps({
++        'light': {
++            'mw': 100.0,
++            'cp_solid': [_SOLID_HEAT_CAPACITY],
++            'rho_solid': _SOLID_DENSITY,
++        },
++        'heavy': {
++            'mw': 200.0,
++            'cp_solid': [_SOLID_HEAT_CAPACITY],
++            'rho_solid': _SOLID_DENSITY,
++        },
++    }))
++    phase = SolidPhase(str(path), mass=2.0, mass_frac=[0.5, 0.5])
++
++    phase.updatePhase(mass=5.0)
++
++    expected_moles = 5000 * (0.5 / 100.0 + 0.5 / 200.0)
++    assert phase.moles == pytest.approx(expected_moles)
++
++
++def test_solid_stream_mass_flow_assignment_reconciles_mole_flow(path_thermo):
++    stream = SolidStream(
++        path_thermo,
++        mass_flow=2.0,
++        mass_frac=_PURE_MASS_FRACTION,
++    )
++
++    stream.mass_flow = 5.0
++
++    assert stream.mass == pytest.approx(5.0)
++    assert stream.moles == pytest.approx(50.0)
++    assert stream.mole_flow == pytest.approx(50.0)
++
++
++def test_solid_stream_phase_update_reconciles_flow(path_thermo):
++    stream = SolidStream(
++        path_thermo,
++        mass_flow=2.0,
++        mass_frac=_PURE_MASS_FRACTION,
++    )
++
++    stream.updatePhase(mass=5.0)
++
++    assert stream.mass_flow == pytest.approx(5.0)
++    assert stream.mole_flow == pytest.approx(50.0)

@@ -1,0 +1,42 @@
+{
+  "issue": 24,
+  "patch": "i24_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "18442e9c16",
+  "error": null,
+  "usage": {
+    "input_tokens": 209425,
+    "cached_input_tokens": 189568,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2442,
+    "reasoning_output_tokens": 760
+  },
+  "duration_s": 56.1,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_energy_rate_basis.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_energy_rate_basis.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"drying_terms|energy_balance|Drying\" PharmaPy/Drying_Model.py tests'",
+    "/bin/bash -lc 'git status --short --branch'",
+    "/bin/bash -lc \"sed -n '1,260p' tests/test_drying_energy_rate_basis.py\"",
+    "/bin/bash -lc \"sed -n '475,590p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '1,250p' tests/test_drying_model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_energy_rate_basis.py -q'",
+    "/bin/bash -lc 'git diff --check'",
+    "/bin/bash -lc 'git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py'",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py').read_bytes(); print('CRLF',p.count(b'\\\\\\\\r\\\\\\\\n'),'LF',p.count(b'\\\\\\\\n')); q=Path('tests/test_drying_energy_rate_basis.py').read_bytes(); print('test CRLF',q.count(b'\\\\\\\\r\\\\\\\\n'),'LF',q.count(b'\\\\\\\\n'))\\\"\""
+  ],
+  "summary": "The condensed energy balance applied a factor of two to latent heat, doubling evaporative cooling. I removed it and updated the regression\u2019s expected temperature rates in [Drying_Model.py](/tmp/patch-i24_p3-c664u97i/PharmaPy/Drying_Model.py) and [test_drying_energy_rate_basis.py](/tmp/patch-i24_p3-c664u97i/PharmaPy/tests/test_drying_energy_rate_basis.py).\n\nVerified: `./.python -m pytest tests/test_drying_energy_rate_basis.py -q` \u2014 1 passed."
+}

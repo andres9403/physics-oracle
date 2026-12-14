@@ -1,0 +1,86 @@
+{
+  "issue": 46,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 108029,
+    "cached_input_tokens": 76928,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3204,
+    "reasoning_output_tokens": 1558
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1750,1875p' PharmaPy/Crystallizers.py && sed -n '520,560p' PharmaPy/Crystallizers.py && sed -n '215,250p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def material_balances|rhos\\\\[0\\\\]|c_tank|mass_conc|transf\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1550,1645p' PharmaPy/Crystallizers.py && sed -n '1970,2072p' PharmaPy/Crystallizers.py && sed -n '1450,1490p' PharmaPy/Crystallizers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i46_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a closed liquid with constant density, if all liquid species are included and their concentrations sum to the liquid density, crystallization changes their individual concentrations but leaves their sum unchanged.",
+      "equation_latex": "\\sum_j \\frac{dc_j}{dt}=-\\frac{\\dot m_{cr}}{\\phi}\\left(1-\\frac{\\sum_j c_j}{\\rho_L}\\right)=0\\quad\\text{when }\\sum_j c_j=\\rho_L",
+      "symbols": "c_j is the liquid-phase mass concentration of species j; \\rho_L is liquid density; \\dot m_{cr} is crystallization mass rate per unit slurry volume; \\phi is the liquid volume fraction.",
+      "assumptions": [
+        "The concentration vector includes every liquid species, so its sum equals the liquid density.",
+        "Liquid density is constant, and liquid volume decreases by the crystallized mass divided by that density.",
+        "There is no inlet or outlet flow.",
+        "The transfer rate is fixed for the balance evaluation."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: MSMPR.material_balances; the candidate calls it directly and checks the sum of dmat[4:].",
+      "exercises_change": true,
+      "reasoning": "The independent mass and volume balances imply the stated closure when the total liquid concentration equals the constant liquid density. The candidate selects concentrations summing to rho_liq and checks that their derivative sum is zero. The implementation currently uses solid density in the liquid transfer correction, so changing rho_sol from rho_liq produces a nonzero residual and the check can detect the issue.",
+      "problems": [
+        "The closure requires that all liquid species are represented in mass_conc; omitted species would invalidate the sum-equals-density condition.",
+        "The fixed-rate stub isolates the liquid balance and does not test whether the crystallization kinetics compute the correct transfer rate."
+      ],
+      "reference": "Felder, Rousseau & Bullard, Elementary Principles of Chemical Processes, chapter on material balances."
+    },
+    {
+      "file": "i46_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A closed liquid phase loses target-species mass to crystallization while its volume contracts according to liquid density; differentiating concentration as mass divided by liquid volume gives the stated species-wise derivative.",
+      "equation_latex": "\\frac{d(c_j V_L)}{dt}=-\\dot m_{cr}V\\delta_{jt},\\qquad \\frac{dV_L}{dt}=-\\frac{\\dot m_{cr}V}{\\rho_L},\\qquad \\frac{dc_j}{dt}=-\\frac{\\dot m_{cr}}{\\phi}\\left(\\delta_{jt}-\\frac{c_j}{\\rho_L}\\right)",
+      "symbols": "c_j is liquid-phase mass concentration of species j; V_L is liquid volume; V is slurry volume; \\phi=V_L/V; \\dot m_{cr} is crystallization mass rate per unit slurry volume; \\delta_{jt} selects the crystallizing target species; \\rho_L is liquid density.",
+      "assumptions": [
+        "There is no inlet or outlet flow.",
+        "Liquid density is constant and the liquid volume contracts by crystallized mass divided by liquid density.",
+        "Only the target species crystallizes; other liquid species' masses are conserved.",
+        "The transfer rate is held fixed for this balance evaluation."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: MSMPR.material_balances; the candidate compares its returned concentration derivatives dmat[4:] with an independently derived species-wise balance.",
+      "exercises_change": true,
+      "reasoning": "The expected derivative follows from differentiating c_j=m_j/V_L and applying separate species-mass and liquid-volume balances. The candidate computes that expression from the input transfer rate, concentrations, liquid density, and liquid fraction, then compares it against the method output. The current solid-density denominator violates the independently derived expression.",
+      "problems": [
+        "The formula assumes concentrations are on a liquid-volume basis and that only the target species transfers to solids, consistent with this model's stated basis and target selection.",
+        "The fixed-rate stub isolates the liquid balance and does not test whether the crystallization kinetics compute the correct transfer rate."
+      ],
+      "reference": "Felder, Rousseau & Bullard, Elementary Principles of Chemical Processes, chapter on material balances."
+    },
+    {
+      "file": "i46_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed crystallization mass rate, liquid composition, liquid fraction, and flows, the liquid-phase concentration derivatives do not depend directly on crystal density.",
+      "equation_latex": "\\left.\\frac{\\partial}{\\partial \\rho_S}\\frac{dc_j}{dt}\\right|_{\\dot m_{cr},\\,c,\\,\\phi,\\,Q}=0",
+      "symbols": "c_j is liquid-phase mass concentration of species j; \\rho_S is crystal density; \\dot m_{cr} is crystallization mass rate per unit slurry volume; \\phi is liquid volume fraction; Q is inlet volumetric flow.",
+      "assumptions": [
+        "Crystallization rate is held fixed, so density cannot affect the result indirectly through kinetics.",
+        "Liquid fraction, liquid composition, inlet composition, and flow are held fixed.",
+        "Crystal density affects the solid phase but not the liquid mass or volume balance; liquid contraction uses liquid density."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: MSMPR.material_balances; the candidate calls it twice with different solid densities and compares dmat[4:].",
+      "exercises_change": true,
+      "reasoning": "The liquid balance uses liquid density to convert transferred mass into liquid-volume change; crystal density is not part of that conversion. Holding rate and liquid fraction fixed therefore requires identical liquid concentration derivatives for the two solid densities. The current denominator uses solid density, so this metamorphic comparison can detect the bug. The fixed-rate stub prevents a density dependence in kinetics from confounding the check.",
+      "problems": [
+        "The relation is conditional: if changing crystal density also changed the held-fixed transfer rate or liquid fraction, the two outputs need not match.",
+        "The fixed-rate stub isolates the balance and does not test whether the full kinetics introduce a density dependence."
+      ],
+      "reference": "Felder, Rousseau & Bullard, Elementary Principles of Chemical Processes, chapter on material balances."
+    }
+  ]
+}

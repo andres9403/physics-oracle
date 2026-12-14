@@ -1,0 +1,124 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 4a94dc4..00ffa25 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -746,7 +746,7 @@ class Drying:
+         self.pres_gas = np.linspace(p_top, p_top - deltaP,
+                                     num=self.num_nodes)  # [Pa]
+ 
+-        x_csd = self.Solid_1.x_distrib  # [m]
++        x_csd = self.Solid_1.x_distrib * 1e-6  # [um] -> [m]
+         csd = self.Solid_1.distrib  # [-]
+         mom_zero = self.Solid_1.moments[0]  # [-]
+ 
+diff --git a/PharmaPy/SolidLiquidSep.py b/PharmaPy/SolidLiquidSep.py
+index 55263fe..b65abba 100644
+--- a/PharmaPy/SolidLiquidSep.py
++++ b/PharmaPy/SolidLiquidSep.py
+@@ -291,7 +291,7 @@ class DeliquoringStep:
+ 
+         # Solid properties
+         csd = self.Solid_1.distrib #* 1e6
+-        diam_i = self.Solid_1.x_distrib# * 1e-6  # um
++        diam_i = self.Solid_1.x_distrib * 1e-6  # um -> m
+         mom_zero = self.Solid_1.moments[0]
+         alpha = self.CakePhase.alpha
+ 
+diff --git a/tests/test_deliquoring_size_units.py b/tests/test_deliquoring_size_units.py
+new file mode 100644
+index 0000000..748b168
+--- /dev/null
++++ b/tests/test_deliquoring_size_units.py
+@@ -0,0 +1,60 @@
++"""Regression tests for crystal-size units in solid/liquid separation."""
++
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++import PharmaPy.SolidLiquidSep as solid_liquid_sep
++
++
++def test_deliquoring_converts_crystal_sizes_to_meters(monkeypatch):
++    """Both irreducible saturation and threshold pressure use SI diameters."""
++    x_um = np.array([10.0, 100.0, 1000.0])
++    solid = SimpleNamespace(
++        x_distrib=x_um,
++        distrib=np.ones_like(x_um),
++        moments=np.array([1.0]),
++        getPorosity=lambda: 0.4,
++    )
++    liquid = SimpleNamespace(
++        getDensity=lambda: np.array([1000.0]),
++        getViscosity=lambda: np.array([1.0e-3]),
++        getSurfTension=lambda: np.array([0.072]),
++    )
++    step = solid_liquid_sep.DeliquoringStep(num_nodes=2)
++    step.Solid_1 = solid
++    step.Liquid_1 = liquid
++    step.CakePhase = SimpleNamespace(alpha=1.0)
++    step.cake_height = 0.1
++
++    captured = {}
++
++    def capture_sat_inf(diameters, *args):
++        captured["sat_inf_diameters"] = diameters.copy()
++        return 0.2
++
++    class ReachedThresholdPressure(Exception):
++        pass
++
++    def capture_trapezoidal_rule(diameters, integrand):
++        captured["pressure_diameters"] = diameters.copy()
++        captured["pressure_integrand"] = integrand.copy()
++        raise ReachedThresholdPressure
++
++    monkeypatch.setattr(solid_liquid_sep, "get_sat_inf", capture_sat_inf)
++    monkeypatch.setattr(
++        solid_liquid_sep, "trapezoidal_rule", capture_trapezoidal_rule
++    )
++
++    with pytest.raises(ReachedThresholdPressure):
++        step.solve_unit(deltaP=1.0e5, runtime=1.0)
++
++    expected_diameters = x_um * 1e-6
++    np.testing.assert_allclose(captured["sat_inf_diameters"], expected_diameters)
++    np.testing.assert_allclose(captured["pressure_diameters"], expected_diameters)
++
++    expected_integrand = (
++        4.6 * (1.0 - 0.4) * 0.072 / 0.4 / expected_diameters
++    )
++    np.testing.assert_allclose(captured["pressure_integrand"], expected_integrand)
+diff --git a/tests/test_drying_gas_balance.py b/tests/test_drying_gas_balance.py
+index 401616f..37d5e24 100644
+--- a/tests/test_drying_gas_balance.py
++++ b/tests/test_drying_gas_balance.py
+@@ -178,7 +178,7 @@ def test_solve_unit_single_node_initial_state_includes_condensed_temperature(
+     )
+     solid = SimpleNamespace(
+         temp=302.0,  # [K]
+-        x_distrib=np.array([1.0, 2.0]),  # [m]
++        x_distrib=np.array([100.0, 200.0]),  # [um]
+         distrib=np.array([1.0, 1.0]),  # [-]
+         # Synthetic distribution moments [m**0, m, m**2, m**3, m**4].
+         moments=np.array([1.0, 1.0, 2.0, 4.0, 0.0]),
+@@ -218,5 +218,18 @@ def test_solve_unit_single_node_initial_state_includes_condensed_temperature(
+         lambda *args, **kwargs: SimpleNamespace(),
+     )
+ 
++    original_get_sat_inf = drying_model.get_sat_inf
++    captured_diameters = {}
++
++    def capture_get_sat_inf(diameters, *args):
++        captured_diameters["value"] = diameters.copy()
++        return original_get_sat_inf(diameters, *args)
++
++    monkeypatch.setattr(drying_model, "get_sat_inf", capture_get_sat_inf)
++
+     with pytest.raises(CapturedInitialState):
+         dryer.solve_unit(deltaP=10.0)
++
++    np.testing.assert_allclose(
++        captured_diameters["value"], np.array([100.0, 200.0]) * 1e-6
++    )

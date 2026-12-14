@@ -1,0 +1,44 @@
+{
+  "issue": 101,
+  "patch": "i101_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "281aefc91d",
+  "error": null,
+  "usage": {
+    "input_tokens": 324967,
+    "cached_input_tokens": 306304,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3321,
+    "reasoning_output_tokens": 1172
+  },
+  "duration_s": 81.9,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg --files -g 'AGENTS.md' -g '*Phase*' -g '*phase*' -g 'test*' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc 'rg -n \"getHeatVaporization|getEnthalpy|VaporPhase\" tests'",
+    "/bin/bash -lc \"sed -n '600,770p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,260p' tests/test_phases_vapor_enthalpy.py && sed -n '1,220p' tests/test_phases_vapor_mole_conc_basis.py\"",
+    "/bin/bash -lc \"sed -n '770,880p' PharmaPy/Phases.py && rg -n \\\"def getEnthalpy\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc \"rg -n '\\\"cp_vapor\\\"' tests PharmaPy | head -20\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py'",
+    "/bin/bash -lc 'git status --short'",
+    "/bin/bash -lc 'file PharmaPy/Phases.py && git diff --numstat && git diff --ignore-space-at-eol --check'",
+    "/bin/bash -lc \"python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/Phases.py\\\"); b=p.read_bytes(); b=b.replace(b\\\"                deltahvap[:, idx] = (\\\\r\\\\n                    deltahvap[:, idx] / self.mw[idx] * 1000)  # J/kg\\\\r\\\\n\\\", b\\\"                deltahvap[:, idx] = (\\\\n                    deltahvap[:, idx] / self.mw[idx] * 1000)  # J/kg\\\\n\\\"); p.write_bytes(b)' && git diff --check && git diff --stat\""
+  ],
+  "summary": "Fixed `getHeatVaporization` so multi-temperature mass-basis conversion updates subcritical columns in place and preserves the full component shape, with zero latent heat for supercritical components.\n\nAdded a regression test that checks the latent-heat array and mixture enthalpy calculation. `./.python -m pytest tests/test_phases_vapor_enthalpy.py -q` passes (2 tests), and `git diff --check` is clean."
+}

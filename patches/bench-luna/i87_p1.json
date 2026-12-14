@@ -1,0 +1,44 @@
+{
+  "issue": 87,
+  "patch": "i87_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "3f2cc9d7d6",
+  "error": null,
+  "usage": {
+    "input_tokens": 479092,
+    "cached_input_tokens": 433152,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4785,
+    "reasoning_output_tokens": 2122
+  },
+  "duration_s": 114.8,
+  "files": [
+    "PharmaPy/Reactors.py",
+    "tests/test_semibatch_energy_balance.py"
+  ],
+  "src_files": [
+    "PharmaPy/Reactors.py"
+  ],
+  "test_files": [
+    "tests/test_semibatch_energy_balance.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'Reactors.py' -g '*reactor*' -g '*flowsheet*' tests | head -80 && git status --short --branch\"",
+    "/bin/bash -lc \"rg --files | rg '(\"'^|/)(Reactors'\"\\\\.py|AGENTS\\\\.md|reactor_tests\\\\.py|flowsheet_tests\\\\.py)\"'$'\"' && rg -n \\\"def energy_balances|class SemibatchReactor|flow_term|class CSTR\\\" PharmaPy tests\"",
+    "/bin/bash -lc \"sed -n '980,1085p' PharmaPy/Reactors.py && sed -n '1210,1310p' PharmaPy/Reactors.py && sed -n '1,230p' tests/integration/reactor_tests.py && sed -n '100,160p' tests/Flowsheet/flowsheet_tests.py\"",
+    "/bin/bash -lc \"sed -n '1013,1098p' PharmaPy/Reactors.py && rg -n \\\"energy_balances\\\\(\\\" tests | head -40 && rg -n \\\"SemibatchReactor|SB_\\\" tests\"",
+    "/bin/bash -lc './.python -m pytest tests/test_semibatch_energy_balance.py -q'",
+    "/bin/bash -lc \"sed -n '190,275p' PharmaPy/Reactors.py && rg -n \\\"def (Liquid_1|Inlet|Kinetics)|@.*setter\\\" PharmaPy/Reactors.py | head -40\"",
+    "/bin/bash -lc \"sed -n '960,995p' PharmaPy/Reactors.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_semibatch_energy_balance.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Reactors.py tests/test_semibatch_energy_balance.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Reactors.py tests/test_semibatch_energy_balance.py && git status --short && file PharmaPy/Reactors.py tests/test_semibatch_energy_balance.py'",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/Reactors.py'); b=p.read_bytes().replace(b'\\\\r\\\\n', b'\\\\n').replace(b'\\\\n', b'\\\\r\\\\n'); p.write_bytes(b)\\\" && git diff --check && git diff --stat && git status --short\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git diff --stat && git status --short'"
+  ],
+  "summary": "Semibatch reactors reuse the CSTR energy balance, which was subtracting enthalpy as if holdup were flowing out. I changed the balance to weight that term by inlet composition when the reactor has a `vol` state; CSTR behavior is unchanged.\n\nAdded a regression test covering both paths. `./.python -m pytest tests/test_semibatch_energy_balance.py -q` passed: **2 tests**."
+}

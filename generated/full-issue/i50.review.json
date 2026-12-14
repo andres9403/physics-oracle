@@ -1,0 +1,85 @@
+{
+  "issue": 50,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 116225,
+    "cached_input_tokens": 82304,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2859,
+    "reasoning_output_tokens": 976
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '180,255p' PharmaPy/Phases.py && sed -n '875,950p' PharmaPy/Phases.py && sed -n '195,255p' PharmaPy/Streams.py && rg -n \\\"def get_moments|moments|mass_frac|rho_solid|mw\\\" PharmaPy/Phases.py PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '850,940p' PharmaPy/Phases.py && sed -n '1025,1080p' PharmaPy/Phases.py && rg -n \\\"def getDensityMix|rho_solid|rho_s\\\" PharmaPy tests/Flowsheet/data/compound_database.json | head -80 && sed -n '1,70p' tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc \"sed -n '270,335p' PharmaPy/ThermoModule.py && sed -n '70,105p' PharmaPy/Streams.py && rg -n \\\"def __init__\\\\(self, path_thermo|class SolidPhase|def getDistribution\\\" PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i50_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a mixture with mass fractions w_i, molar masses M_i in g/mol, and total mass m in kg, total amount is the sum of each component\u2019s mass in grams divided by its molar mass.",
+      "equation_latex": "n_{\\mathrm{tot}} = 1000m\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "n_tot is total amount in mol; m is total mass in kg; w_i is species i mass fraction; M_i is species i molar mass in g/mol; 1000 converts kg to g.",
+      "assumptions": [
+        "The supplied mass fractions sum to one and are all positive.",
+        "The database molar masses are in g/mol and the constructor mass is in kg.",
+        "Moles are additive across species."
+      ],
+      "code_under_test": "SolidPhase(path, temp=298.15, mass=mass, mass_frac=w); reads solid.moles. The check constructs expected moles independently from mass fractions, molar masses, and the kg-to-g conversion.",
+      "exercises_change": true,
+      "reasoning": "The physical conversion gives 1000*m*sum(w_i/M_i). The candidate uses positive fractions and compares that independently calculated amount with SolidPhase.moles. The code computes moles from the original mass argument and omits the factor of 1000, so this check targets the reported defect.",
+      "problems": [
+        "The check assumes the database contains exactly five species in the order used by w; that matches the referenced test database, but a changed database could cause a shape mismatch or misassign fractions.",
+        "The candidate\u2019s description of mole additivity as an ideal-mixture assumption is unnecessary; total moles are additive for a mixture regardless of ideality."
+      ],
+      "reference": "Felder and Rousseau, Elementary Principles of Chemical Processes, sections on mass fractions and molecular weights."
+    },
+    {
+      "file": "i50_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "When mass is inferred from the third size-distribution moment, the total moles equal the inferred mass converted to grams and divided by each species\u2019 molar mass, weighted by mass fraction.",
+      "equation_latex": "n_{\\mathrm{tot}}=1000\\rho_s k_v\\mu_3\\sum_i\\frac{w_i}{M_i},\\qquad \\rho_s=\\left(\\sum_i\\frac{w_i}{\\rho_{s,i}}\\right)^{-1}",
+      "symbols": "n_tot is total amount in mol; rho_s and rho_{s,i} are mixture and pure-solid densities in kg/m^3; k_v is the volume shape factor; mu_3 is the third moment in m^3; w_i is species i mass fraction; M_i is molar mass in g/mol; 1000 converts kg to g.",
+      "assumptions": [
+        "The constructor receives mass=0 and a moments array, so it derives volume as k_v*mu_3 and mass as density times volume.",
+        "The mixture density uses the code\u2019s mass-fraction volume-additivity rule.",
+        "The supplied mass fractions are positive and sum to one; database molar masses are in g/mol."
+      ],
+      "code_under_test": "SolidPhase(path, temp=298.15, mass=0, mass_frac=w, moments=moments, kv=kv); reads solid.moles. The expected mass and amount are calculated from the supplied third moment, the mixture density, and the component molar masses.",
+      "exercises_change": true,
+      "reasoning": "The candidate\u2019s density expression matches getDensityMix for mass fractions, and its moment inputs are passed directly to SolidPhase, where volume is moments[3]*kv. The independent expected amount then applies the kg-to-g conversion. With these positive fractions, the code\u2019s stale constructor mass is zero, so the check detects the reported failure.",
+      "problems": [
+        "The density law is a mixture rule implemented by this code, not a universal law of solid mixtures; the candidate states that rule as an assumption.",
+        "The given moments are treated as m^3 without conversion by the constructor. This is consistent with these direct moment inputs and the candidate\u2019s stated assumption."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, sections on particle-size-distribution moments; Felder and Rousseau, Elementary Principles of Chemical Processes, sections on mass and molar quantities."
+    },
+    {
+      "file": "i50_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a distribution-based SolidStream, mole flow should be obtained from its mass flow by converting kg to g and applying the species mass fractions and molar masses. Distribution-derived mass uses the third moment with consistent length units.",
+      "equation_latex": "\\dot n=1000\\dot m\\sum_i\\frac{w_i}{M_i},\\qquad \\dot m=\\rho_s k_v\\int f(x)x^3\\,dx",
+      "symbols": "dot n is mole flow in mol per flow basis; dot m is mass flow in kg per flow basis; w_i is species i mass fraction; M_i is molar mass in g/mol; rho_s is mixture density in kg/m^3; k_v is the volume shape factor; f(x) is the number distribution; x must be expressed in meters for the integral to yield a volume moment in m^3.",
+      "assumptions": [
+        "The stream receives mass_flow=0 and derives mass from the distribution.",
+        "The mixture density follows the code\u2019s mass-fraction volume-additivity rule.",
+        "The database molar masses are in g/mol."
+      ],
+      "code_under_test": "SolidStream(path, temp=298.15, mass_flow=0, mass_frac=w, distrib=f, x_distrib=x, kv=kv); reads mass_flow and mole_flow. The candidate independently computes the distribution\u2019s third moment and expected mass and mole flow.",
+      "exercises_change": true,
+      "reasoning": "The supplied x grid is in micrometers, but the candidate integrates f*x^3 without converting the size moment to m^3. SolidPhase.getMoments multiplies the third moment by (1e-6)^3 before using it to derive volume and mass. Thus the candidate\u2019s expected mass and mole flow use inconsistent units and do not match the code even if its mole calculation is physically correct.",
+      "problems": [
+        "The candidate computes the third moment using x in micrometers but treats it as m^3; it omits the 1e-18 conversion applied by getMoments.",
+        "The equation requires a consistent definition and units for f(x) and x; the stated grid is in micrometers, whereas the expected mass uses density in kg/m^3.",
+        "The check would need to convert x to meters, or multiply the integrated third moment by 1e-18, before calculating expected mass."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, sections on particle-size-distribution moments; Felder and Rousseau, Elementary Principles of Chemical Processes, sections on mass and molar quantities."
+    }
+  ]
+}

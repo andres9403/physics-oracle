@@ -1,0 +1,87 @@
+{
+  "issue": 21,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 71454,
+    "cached_input_tokens": 64256,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3971,
+    "reasoning_output_tokens": 2458
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def material_balance|dry_rate|dy_gas|dx_liq|satur|mw\" PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc \"sed -n '285,340p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i21_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With the gas state, density, velocity, and other conditions fixed, a mass-fraction balance depends on each drying source through its mass rate r_i M_i. Changing molar rates and molar masses while preserving those products preserves the gas derivative. The saturation derivative also remains unchanged.",
+      "equation_latex": "r_i M_i=r'_i M'_i\\ \\forall i\\quad\\Longrightarrow\\quad \\dot y_i=\\dot y'_i,\\;\\dot S=\\dot S'",
+      "symbols": "y_i: gas mass fraction of species i; r_i: molar drying rate per bed volume; M_i: molar mass; S: liquid saturation; dots denote time derivatives.",
+      "assumptions": [
+        "Gas composition is represented by mass fractions.",
+        "Gas density, gas state, velocity, liquid density, porosity, saturation, and liquid composition are held fixed between cases.",
+        "The inert carrier has zero drying rate in both cases.",
+        "Molar masses affect the compared balances only through conversion of drying rates to mass rates; the supplied gas density is held fixed."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.material_balance; compares returned gas mass-fraction and saturation derivatives for two rate/molar-mass combinations with identical r_i M_i.",
+      "exercises_change": true,
+      "reasoning": "The candidate varies volatile molar masses and compensates the molar drying rates so each mass source is unchanged. The gas mass-fraction derivative and the liquid mass-loss-driven saturation derivative must therefore be invariant under the stated fixed-state assumptions. The check uses the returned derivatives and independently constructs the matched mass rates.",
+      "problems": [
+        "The stated gas equation omits the model's saturation-dependent gas-volume terms, but those terms are held fixed or have the same mass-rate dependence in the compared cases, so this does not invalidate the invariance.",
+        "The check also compares saturation derivatives, an additional valid invariant beyond the stated gas derivative.",
+        "The test supplies gas density independently of molar mass; this is appropriate to the stated fixed-density comparison, but would not represent changing molar masses at fixed gas pressure, temperature, and composition."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equations."
+    },
+    {
+      "file": "i21_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For two gas species with equal mass fractions and equal mass drying rates in the same node, their source contributions to the mass-fraction derivatives are equal. With no convection, the shared saturation correction is also equal for the two species.",
+      "equation_latex": "u=0,\\quad y_a=y_b,\\quad r_aM_a=r_bM_b\\quad\\Longrightarrow\\quad \\frac{dy_a}{dt}=\\frac{dy_b}{dt}",
+      "symbols": "u: gas velocity; y_a,y_b: gas mass fractions of species a and b; r_a,r_b: molar drying rates per bed volume; M_a,M_b: molar masses; t: time.",
+      "assumptions": [
+        "Gas composition is represented by mass fractions.",
+        "The two species occupy the same node and share the same state and transport conditions.",
+        "Gas velocity is zero, eliminating convection.",
+        "Any shared total-source or saturation correction acts equally when the two mass fractions are equal."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.material_balance; compares returned derivatives for volatile species 0 and 2, which have equal mass fractions and equal mass drying rates at each node.",
+      "exercises_change": true,
+      "reasoning": "The input sets equal mass fractions for the two volatiles and forms their molar rates by dividing the same per-node mass rate by each species' molar mass. With zero velocity, the species-specific source contributions and shared saturation correction must give equal derivatives. The comparison can detect a species source term that incorrectly uses molar rate directly.",
+      "problems": [
+        "The implementation exercises one volatile pair and one set of molar masses; it does not establish the relation for every possible pair, though it meaningfully tests the stated law.",
+        "The candidate's displayed balance omits saturation-dependent factors present in the implementation; under the supplied shared-state conditions those factors do not break the equality."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equations."
+    },
+    {
+      "file": "i21_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The liquid species inventory per bed volume is \u03b5\u03c1_l S x_i. Its time derivative equals minus the species mass drying rate; summing over the liquid species gives the saturation balance.",
+      "equation_latex": "\\varepsilon\\rho_l\\left(S\\frac{dx_i}{dt}+x_i\\frac{dS}{dt}\\right)=-r_iM_i,\\qquad \\varepsilon\\rho_l\\frac{dS}{dt}=-\\sum_i r_iM_i",
+      "symbols": "\u03b5: cake porosity; \u03c1_l: liquid density; S: liquid saturation; x_i: liquid mass fraction of volatile i; r_i: molar drying rate per bed volume; M_i: molar mass; t: time.",
+      "assumptions": [
+        "Liquid density and cake porosity are constant over the instant considered.",
+        "The liquid mass fractions over the modeled volatile species sum to one.",
+        "Volatiles leave the liquid only through drying, with no solid or cake-volume change.",
+        "Saturation is strictly between zero and one, avoiding the implementation's clipping."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.material_balance; checks the returned saturation and liquid-composition derivatives against independently calculated mass rates.",
+      "exercises_change": true,
+      "reasoning": "The implementation computes mass drying rates as molar rates times molar mass, then uses those rates in both saturation and composition derivatives. The candidate independently converts the supplied rates from mol/s to kg/s and checks the resulting liquid inventory balance and its summed saturation balance. The chosen saturations are interior, so clipping does not affect the identity.",
+      "problems": [
+        "The test models two volatile liquid species and a separate inert species; the unit-sum assumption applies to the modeled liquid composition x_liq.",
+        "The residual normalizes by nonzero mass rates, which are supplied for both volatiles at both nodes."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equations."
+    }
+  ]
+}

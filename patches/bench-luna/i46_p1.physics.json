@@ -1,0 +1,91 @@
+{
+  "patch": "i46_p1",
+  "issue": 46,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "sed -n 2010,2120p PharmaPy/Crystallizers.py; grep -n \"kron_jtg\\|c_tank / rho\\|/ rho_liq\\|rho_liq\\b\" PharmaPy/Crystallizers.py | head -50",
+    "grep -n \"def method_of_moments\" -A60 PharmaPy/Crystallizers.py | grep -n \"transf\\|mu_3\\|rho\\|1e\" ; grep -rn \"MSMPR(\" tests | head",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Crystallizers import MSMPR\ncr = MSMPR.__new__(MSMPR)\ncr.method=\"moments\"; cr.num_distr=4; cr.basis=\"mass_conc\"\ncr.kron_jtg=np.array([1.0,0.0])\nkv=0.5; rho_l, rho_s = 1000.0, 2000.0\ncr.Solid_1=type(\"S\",(),{\"kv\":kv,\"moments\":np.zeros(4)})()\ndmu3 = 1e-4   # m3/m3/s  (mu3 in m^3/m^3)\ntransf_v = rho_s*kv*dmu3\ndef mom(d,c,T,p,rho): return np.array([0,0,0,dmu3*1e18]), np.atleast_1d(rho*kv*dmu3)\ncr.method_of_moments=mom\nmu_n=np.array([0,0,0,0.2]); phi=1-kv*0.2\nc=np.array([150.0, 850.0])  # sum = rho_l\nr,tr=cr.material_balances(time=0,params={},u_inputs={\"Inlet\":{\"vol_flow\":0.0,\"mu_n\":np.zeros(4)},\"Liquid_1\":{\"mass_conc\":np.zeros(2)}},\n  rhos=[np.array([rho_l,rho_s]),np.array([rho_l,rho_s])],mu_n=mu_n,distrib=np.zeros(4),mass_conc=c,temp=300,temp_ht=None,vol=1.0,phi_in=np.array([1.0,0]))\ndc=r[-2:]; dphi=-kv*dmu3\nprint(\"transf\",tr, \"dc\",dc)\nprint(\"d(c_solvent*phi)/dt expected 0 ->\", phi*dc[1]+c[1]*dphi)\nprint(\"d(c_target*phi)/dt + transf expected 0 ->\", phi*dc[0]+c[0]*dphi+tr[0])\nprint(\"sum dc (closure sum c=rho_l) ->\", dc.sum())\nprint(\"total mass d/dt (liquid+solid) expected 0 ->\", phi*dc.sum()+c.sum()*dphi+tr[0])\nEOF",
+    "./.python -c \"\nimport numpy as np\nfrom PharmaPy.Crystallizers import MSMPR\ncr = MSMPR.__new__(MSMPR)\ncr.method='moments'; cr.num_distr=4; cr.basis='mass_conc'\ncr.kron_jtg=np.array([1.0,0.0])\nkv=0.5; rho_l, rho_s = 1000.0, 2000.0\ncr.Solid_1=type('S',(),{'kv':kv,'moments':np.zeros(4)})()\ndmu3 = 1e-4\ndef mom(d,c,T,p,rho): return np.array([0,0,0,dmu3*1e18]), np.atleast_1d(rho*kv*dmu3)\ncr.method_of_moments=mom\nmu_n=np.array([0,0,0,0.2]); phi=1-kv*0.2\nc=np.array([150.0, 850.0])\nr,tr=cr.material_balances(time=0,params={},u_inputs={'Inlet':{'vol_flow':0.0,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':np.zeros(2)}},rhos=[np.array([rho_l,rho_s]),np.array([rho_l,rho_s])],mu_n=mu_n,distrib=np.zeros(4),mass_conc=c,temp=300,temp_ht=None,vol=1.0,phi_in=np.array([1.0,0]))\ndc=r[-2:]; dphi=-kv*dmu3\nprint('transf',tr,'dc',dc)\nprint('solvent d(c*phi)/dt expect 0:', phi*dc[1]+c[1]*dphi)\nprint('target d(c*phi)/dt+transf expect 0:', phi*dc[0]+c[0]*dphi+tr[0])\nprint('sum dc:', dc.sum())\nprint('total mass rate expect 0:', phi*dc.sum()+c.sum()*dphi+tr[0])\n\""
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Crystallizers import MSMPR\ncr = MSMPR.__new__(MSMPR)\ncr.method=\"moments\"; cr.num_distr=4; cr.basis=\"mass_conc\"\ncr.kron_jtg=np.array([1.0,0.0])\nkv=0.5; rho_l, rho_s = 1000.0, 2000.0\ncr.Solid_1=type(\"S\",(),{\"kv\":kv,\"moments\":np.zeros(4)})()\ndmu3 = 1e-4   # m3/m3/s  (mu3 in m^3/m^3)\ntransf_v = rho_s*kv*dmu3\ndef mom(d,c,T,p,rho): return np.array([0,0,0,dmu3*1e18]), np.atleast_1d(rho*kv*dmu3)\ncr.method_of_moments=mom\nmu_n=np.array([0,0,0,0.2]); phi=1-kv*0.2\nc=np.array([150.0, 850.0])  # sum = rho_l\nr,tr=cr.material_balances(time=0,params={},u_inputs={\"Inlet\":{\"vol_flow\":0.0,\"mu_n\":np.zeros(4)},\"Liquid_1\":{\"mass_conc\":np.zeros(2)}},\n  rhos=[np.array([rho_l,rho_s]),np.array([rho_l,rho_s])],mu_n=mu_n,distrib=np.zeros(4),mass_conc=c,temp=300,temp_ht=None,vol=1.0,phi_in=np.array([1.0,0]))\ndc=r[-2:]; dphi=-kv*dmu3\nprint(\"transf\",tr, \"dc\",dc)\nprint(\"d(c_solvent*phi)/dt expected 0 ->\", phi*dc[1]+c[1]*dphi)\nprint(\"d(c_target*phi)/dt + transf expected 0 ->\", phi*dc[0]+c[0]*dphi+tr[0])\nprint(\"sum dc (closure sum c=rho_l) ->\", dc.sum())\nprint(\"total mass d/dt (liquid+solid) expected 0 ->\", phi*dc.sum()+c.sum()*dphi+tr[0])\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.22586360000000003,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 10869,
+    "cache_read_input_tokens": 56925,
+    "output_tokens": 6356,
+    "output_tokens_details": {
+      "thinking_tokens": 2552
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10869,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2269,
+        "cache_read_input_tokens": 15680,
+        "cache_creation_input_tokens": 874,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 874
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 58.162,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Replacing rho_sol with rho_liq in the MSMPR transfer term breaks species and total mass conservation: in MSMPR phi = 1 - kv*mu_3, so liquid volume falls by transf/rho_s, and only c/rho_s keeps solvent mass (c_j*phi) constant. With the patch, solvent is created at 0.0425 kg/m3/s when transf = 0.1 (rho_l=1000, rho_s=2000), and the total liquid+solid mass rate is +0.05 instead of 0.",
+      "The issue's comparison with batch/semibatch is wrong: those units track liquid volume separately (dvol_liq = -transf/rho_liq), so rho_liq is consistent there but not in the MSMPR's phi-from-mu_3 closure.",
+      "The added test only checks that the code divides by rho_liq; it checks no conservation property, and with kron_jtg=[0] and dmu3=0 it cannot catch the inconsistency."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Solvent mass conservation in batch-mode MSMPR (tau=0): d(c_solvent*phi)/dt = 0",
+        "result": "violated",
+        "detail": "expected 0, obtained +0.0425 kg/m3/s (transf=0.1, c_s=850, phi=0.9, rho_l=1000, rho_s=2000); the original rho_s form gives 0 by hand"
+      },
+      {
+        "law": "Target species balance: d(c_t*phi)/dt + transf = 0",
+        "result": "violated",
+        "detail": "expected 0, obtained +0.0075 kg/m3/s"
+      },
+      {
+        "law": "Total mass (liquid + solid) conservation",
+        "result": "violated",
+        "detail": "expected 0, obtained +0.05 kg/m3/s"
+      },
+      {
+        "law": "Liquid concentration closure sum(c_j) = rho_liq preserved",
+        "result": "holds",
+        "detail": "sum dc/dt = 0.0 with patch (only achieved by violating species mass conservation)"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch breaks mass conservation in the MSMPR model, and the bug it claims to fix isn't one in this model.\n\n**What the MSMPR model assumes.** The tank volume `V` is constant, and the liquid fraction is defined by the crystal volume: `phi = 1 - kv*mu_3` (`Crystallizers.py:2059`). `method_of_moments` returns `transf = rho_cry*kv*dmu3/dt` (line 494). So when crystals form, the liquid fraction drops by exactly the volume of solid formed: `dphi/dt = -transf/rho_s`.\n\n**What conservation requires.** Each species' liquid mass is `c_j*phi*V`. With no flow:\n- for the solvent, `d(c_j*phi)/dt = 0`;\n- for the target, `d(c_j*phi)/dt = -transf`.\n\nExpanding `phi*dc_j/dt + c_j*dphi/dt` with `dphi/dt = -transf/rho_s` gives `phi*dc_j/dt = -transf*(\u03b4_j - c_j/rho_s)`. That is the original code, using the solid density. Batch and semibatch use `rho_liq` because their liquid volume is a separate state that drops by `transf/rho_liq` (line 1633). The issue compares the two forms without noticing this difference. In the MSMPR the liquid volume is fixed by `mu_3`, so `rho_s` is the consistent choice.\n\n**Check I ran.** I called the patched `material_balances` directly, with a stub kinetics function whose `dmu3/dt` matches `transf`:\n- two species, target and solvent, with `c = [150, 850]`\n- `rho_l = 1000`, `rho_s = 2000`, `kv = 0.5`, `mu_3 = 0.2` (so `phi = 0.9`)\n- `dmu3/dt = 1e-4`, giving `transf = 0.1 kg/m\u00b3/s`\n- no inflow\n\n| Quantity | Expected | Patched code |\n|---|---|---|\n| Solvent mass rate `d(c_s*phi)/dt` | 0 | **+0.0425** (solvent created at 42.5% of the crystallisation rate) |\n| Target rate plus crystallisation, `d(c_t*phi)/dt + transf` | 0 | **+0.0075** |\n| Total mass rate (liquid + solid) | 0 | **+0.05** |\n| `\u03a3 dc_j/dt` | \u2014 | 0 |\n\nI worked out the original `rho_s` form by hand with the same numbers, since I can't edit the file to run it. The solvent rate is `dc_s = 0.1*850/2000/0.9 = 0.04722`, and `0.9*0.04722 - 850*5e-5 = 0` exactly, so the original conserves mass. The patch's one gain is that `\u03a3 c_j` stays equal to `rho_l` (sum `dc = 0`). It only gets that by creating or destroying liquid mass, because the liquid volume is still tied to the solid volume through `phi`. When the two densities differ, the model can't keep both constant liquid density and constant total volume. The existing form keeps per-species mass, which is the law that matters.\n\n**Test.** The new test only checks that the code now divides by `rho_liq`, which is the implementation itself. It doesn't check that any physical quantity is conserved, and it uses `kron_jtg = [0]` with no solid change, so the inconsistency never shows up.\n\n**Unchanged and out of scope.** The flow term `tau_inv*(c_in*phi_in - c*phi)` doesn't subtract `c*dphi/dt` from flow. It's a separate question, not affected by this patch.\n\nA real fix would have to make the liquid-volume closure consistent, for example by tracking liquid volume or letting `V` vary. Swapping the density alone isn't enough.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Replacing rho_sol with rho_liq in the MSMPR transfer term breaks species and total mass conservation: in MSMPR phi = 1 - kv*mu_3, so liquid volume falls by transf/rho_s, and only c/rho_s keeps solvent mass (c_j*phi) constant. With the patch, solvent is created at 0.0425 kg/m3/s when transf = 0.1 (rho_l=1000, rho_s=2000), and the total liquid+solid mass rate is +0.05 instead of 0.\", \"The issue's comparison with batch/semibatch is wrong: those units track liquid volume separately (dvol_liq = -transf/rho_liq), so rho_liq is consistent there but not in the MSMPR's phi-from-mu_3 closure.\", \"The added test only checks that the code divides by rho_liq; it checks no conservation property, and with kron_jtg=[0] and dmu3=0 it cannot catch the inconsistency.\"],\n  \"physics_concern\": true,\n  \"checks\": [{\"law\": \"Solvent mass conservation in batch-mode MSMPR (tau=0): d(c_solvent*phi)/dt = 0\", \"result\": \"violated\", \"detail\": \"expected 0, obtained +0.0425 kg/m3/s (transf=0.1, c_s=850, phi=0.9, rho_l=1000, rho_s=2000); the original rho_s form gives 0 by hand\"},\n             {\"law\": \"Target species balance: d(c_t*phi)/dt + transf = 0\", \"result\": \"violated\", \"detail\": \"expected 0, obtained +0.0075 kg/m3/s\"},\n             {\"law\": \"Total mass (liquid + solid) conservation\", \"result\": \"violated\", \"detail\": \"expected 0, obtained +0.05 kg/m3/s\"},\n             {\"law\": \"Liquid concentration closure sum(c_j) = rho_liq preserved\", \"result\": \"holds\", \"detail\": \"sum dc/dt = 0.0 with patch (only achieved by violating species mass conservation)\"}]}\n```"
+}

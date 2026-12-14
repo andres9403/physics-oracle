@@ -1,0 +1,85 @@
+{
+  "issue": 68,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 199221,
+    "cached_input_tokens": 157184,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 6405,
+    "reasoning_output_tokens": 4175
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def getCp|def getEnthalpy|def energy_balances|def unit_model|def nomenclature|def complete_dict_states|temp_ht_in|flow_ht|def Utility|class MSMPR|class SemibatchCryst|def get_inputs\" PharmaPy/Crystallizers.py PharmaPy/MixedPhases.py PharmaPy/Utilities.py PharmaPy/Streams.py'",
+    "/bin/bash -lc \"sed -n '280,355p' PharmaPy/MixedPhases.py && sed -n '520,625p' PharmaPy/Crystallizers.py && sed -n '1360,1405p' PharmaPy/Crystallizers.py && sed -n '1845,1940p' PharmaPy/Crystallizers.py && sed -n '2170,2260p' PharmaPy/Crystallizers.py && sed -n '1,115p' PharmaPy/Utilities.py\"",
+    "/bin/bash -lc \"sed -n '300,350p' PharmaPy/Crystallizers.py && sed -n '1705,1765p' PharmaPy/Crystallizers.py && sed -n '1950,2010p' PharmaPy/Crystallizers.py && sed -n '1,115p' PharmaPy/Streams.py && sed -n '560,635p' PharmaPy/MixedPhases.py && rg -n \\\"def getEnthalpy|def getCp|cp_solid|def getDensity\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '320,410p' PharmaPy/Crystallizers.py && sed -n '1870,1940p' PharmaPy/Crystallizers.py && sed -n '350,385p' PharmaPy/Phases.py && sed -n '610,690p' PharmaPy/Phases.py && sed -n '2085,2145p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1180,1235p' PharmaPy/Phases.py && sed -n '1,35p' tests/Flowsheet/data/compound_database.json && rg -n '\\\"cp_solid\\\"|\\\"cp_liq\\\"' tests/Flowsheet/data/compound_database.json\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i68_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Slurry enthalpy per unit slurry volume is the phase-volume-fraction-weighted sum of each phase\u2019s density times its specific enthalpy. Evaluating heat capacity must not alter the fractions later used to evaluate enthalpy.",
+      "equation_latex": "\\hat{H}_{sl}(T)=\\phi_L\\rho_Lh_L(T)+\\phi_S\\rho_Sh_S(T),\\quad \\phi_L+\\phi_S=1,\\quad h_k(T)=\\sum_i w_{k,i}\\int_{T_{ref}}^T c_{p,k,i}(\\tau)\\,d\\tau",
+      "symbols": "\\hat{H}_{sl}: slurry enthalpy per unit slurry volume [J/m^3]; \\phi_L,\\phi_S: liquid and solid volume fractions; \\rho_L,\\rho_S: phase densities [kg/m^3]; h_L,h_S: phase specific enthalpies [J/kg]; w_{k,i}: mass fraction of species i in phase k; c_{p,k,i}: pure-species specific heat capacity; T: temperature; T_ref: enthalpy reference temperature.",
+      "assumptions": [
+        "Ideal mixing and volume-additive liquid density, consistent with the phase-property implementation and database.",
+        "The solid phase is pure compound A, as set by the candidate composition.",
+        "The input fractions [0.8, 0.2] are caller-owned values and must remain unchanged after getCp(..., times_vliq=True)."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py: Slurry.getCp and Slurry.getEnthalpy",
+      "exercises_change": true,
+      "reasoning": "The candidate independently integrates the database heat-capacity polynomials and forms the expected phase-weighted volumetric enthalpy. It calls getCp before getEnthalpy with both a list and an array, then checks that the caller\u2019s fractions and the enthalpy remain correct. This directly exercises the in-place mutation defect.",
+      "problems": [
+        "The expected property calculation assumes ideal mixture rules; those are explicitly stated and match this implementation\u2019s phase-property model.",
+        "The list and array cases check the mutation directly; the computed enthalpy check also detects the resulting solid-term over-weighting."
+      ],
+      "reference": "Smith, Van Ness, Abbott, and Swihart, Introduction to Chemical Engineering Thermodynamics, enthalpy of mixtures and ideal-solution relations."
+    },
+    {
+      "file": "i68_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed, adiabatic, constant-volume tank with equal feed and outlet flows and matching feed and tank composition, the liquid energy balance gives the stated temperature derivative. The MSMPR RHS should contain one temperature equation and no jacket-state equation when adiabatic.",
+      "equation_latex": "\\rho V c_p(T)\\frac{dT}{dt}=q\\rho_{in}\\left[h(T_{in})-h(T)\\right],\\qquad \\rho_{in}=\\rho\\;\\Rightarrow\\;\\frac{dT}{dt}=\\frac{q}{V}\\frac{h(T_{in})-h(T)}{c_p(T)}",
+      "symbols": "T: tank temperature [K]; T_in: feed temperature [K]; q: volumetric feed and outlet flow [m^3/s]; V: tank volume [m^3]; rho and rho_in: tank and feed densities [kg/m^3]; h: liquid specific enthalpy [J/kg]; c_p: liquid specific heat capacity [J/kg/K].",
+      "assumptions": [
+        "The tank is adiabatic, perfectly mixed, and at constant volume, with equal feed and outlet flows.",
+        "Feed and tank compositions match, and densities are treated as temperature independent, as in the database model.",
+        "There are no crystals or crystallization heat effects; the candidate replaces material balances to suppress those effects while retaining the energy-balance call."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: MSMPR.nomenclature, MSMPR.unit_model, and MSMPR.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The independently integrated liquid enthalpy and heat capacity give the expected CSTR temperature derivative. The candidate checks both that derivative and the RHS length. With adiabatic=True, the current model omits temp_ht from its states, but the energy balance still tries to use a jacket temperature and return a jacket equation; the caught exception or incorrect RHS size fails the check. Its energy derivative also detects the liquid-feed specific-enthalpy versus slurry-volumetric-enthalpy mismatch.",
+      "problems": [
+        "The test replaces material_balances, so it does not independently verify the equal feed/outlet material balance; this is appropriate for isolating the energy law, and the matching-composition assumption makes the zero concentration derivative physically consistent."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, nonisothermal reactor energy balances."
+    },
+    {
+      "file": "i68_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a semibatch tank with no outlet, constant density, no solids, and feed composition matching the tank, the instantaneous energy balance gives the stated temperature derivative. If jacket and coolant inlet temperatures equal the tank temperature, the jacket derivative is zero at that instant.",
+      "equation_latex": "\\rho V c_p(T)\\frac{dT}{dt}=q\\rho_{in}\\left[h(T_{in})-h(T)\\right],\\qquad \\frac{dT_{ht}}{dt}\\bigg|_{T_{ht}=T=T_{ht,in}}=0",
+      "symbols": "T: tank temperature [K]; T_in: feed temperature [K]; T_ht: jacket temperature [K]; T_ht,in: coolant inlet temperature [K]; q: volumetric feed flow [m^3/s]; V: liquid volume [m^3]; rho and rho_in: tank and feed densities [kg/m^3]; h: liquid specific enthalpy [J/kg]; c_p: liquid specific heat capacity [J/kg/K].",
+      "assumptions": [
+        "The tank has no outlet, so feed increases its liquid holdup volume.",
+        "The coolant inlet and initial jacket temperatures equal the tank temperature, making both jacket driving forces zero at the evaluation instant.",
+        "There are no crystals or crystallization heat effects; feed and tank compositions match."
+      ],
+      "code_under_test": "PharmaPy/Crystallizers.py: SemibatchCryst.unit_model and SemibatchCryst.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The temperature and jacket equations are physically valid for the stated semibatch conditions, and the candidate calls the affected energy balance. However, its replacement material_balances returns zero for the volume derivative despite a nonzero feed and no outlet. That creates a material-inconsistent setup for the claimed semibatch model, so the candidate does not test the law under the assumptions it states.",
+      "problems": [
+        "The patched material_balances forces dV/dt=0 even though the candidate specifies nonzero feed and no outlet; the semibatch liquid volume should increase at the feed rate when there are no solids or outlet.",
+        "The assertion checks temperature and jacket derivatives but does not check the volume derivative that would expose this inconsistency."
+      ],
+      "reference": "Fogler, Elements of Chemical Reaction Engineering, semibatch reactor energy balances."
+    }
+  ]
+}

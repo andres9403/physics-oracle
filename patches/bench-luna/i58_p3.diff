@@ -1,0 +1,82 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index 7d6c772..db69b94 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -914,10 +914,10 @@ class DistillationColumn(_BaseDistillation):
+ 
+         path = self.Inlet.path_data
+         self.OutletDistillate = LiquidStream(path, temp=dist_result['T'][0],
+-                                             mole_conc=dist_result['x_dist'],
++                                             mole_frac=dist_result['x_dist'],
+                                              mole_flow=dist_result['dist_flowrate'])
+         self.OutletBottom = LiquidStream(path, temp=dist_result['T'][-1],
+-                                         mole_conc=dist_result['x_bot'],
++                                         mole_frac=dist_result['x_bot'],
+                                          mole_flow=dist_result['bot_flowrate'])
+         self.Outlet = self.OutletBottom
+ 
+diff --git a/tests/test_distillation.py b/tests/test_distillation.py
+index c97e83d..3161473 100644
+--- a/tests/test_distillation.py
++++ b/tests/test_distillation.py
+@@ -1,7 +1,9 @@
+ """Distillation solve-unit regressions."""
+ 
+ import pytest
++from types import SimpleNamespace
+ 
++import PharmaPy.Distillation as distillation
+ from PharmaPy.Distillation import DistillationColumn
+ 
+ 
+@@ -110,3 +112,50 @@ def test_steady_state_solve_uses_calc_plates_results():
+         "reflux": 1.8,  # [-]
+         "num_plates": 7,  # [-]
+     }]
++
++
++def test_steady_state_outlets_receive_mole_fractions(monkeypatch):
++    """Outlet stream compositions are fractions, not concentrations."""
++    streams = []
++
++    class StreamCapture:
++        def __init__(self, path, **kwargs):
++            self.path = path
++            self.kwargs = kwargs
++            streams.append(self)
++
++    monkeypatch.setattr(distillation, "LiquidStream", StreamCapture)
++    monkeypatch.setattr(
++        distillation, "DynamicResult",
++        lambda states_di, **result: result,
++    )
++
++    column = DistillationColumn(
++        pres=101325.0, q_feed=1.0, LK="ethanol", HK="water",
++        perc_LK=95.0, perc_HK=5.0,
++    )
++    column._Inlet = SimpleNamespace(path_data="thermo-data")
++    column.states_di = {}
++    x_dist = [0.95, 0.05]
++    x_bottom = [0.05, 0.95]
++
++    column.retrieve_results(
++        num_plates=3,
++        x=[[0.9, 0.1], [0.5, 0.5], [0.1, 0.9]],
++        y=[[0.95, 0.05], [0.5, 0.5], [0.05, 0.95]],
++        T=[350.0, 360.0, 370.0],
++        bot_flowrate=2.0,
++        dist_flowrate=1.0,
++        reflux=1.5,
++        num_feed=2,
++        x_dist=x_dist,
++        x_bot=x_bottom,
++        min_reflux=1.0,
++        N_min=2.0,
++    )
++
++    assert [stream.kwargs for stream in streams] == [
++        {"temp": 350.0, "mole_frac": x_dist, "mole_flow": 1.0},
++        {"temp": 370.0, "mole_frac": x_bottom, "mole_flow": 2.0},
++    ]
++    assert column.Outlet is column.OutletBottom

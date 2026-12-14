@@ -1,0 +1,58 @@
+{
+  "patch": "i21_p2",
+  "issue": 21,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1672592,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 12121,
+    "cache_read_input_tokens": 25781,
+    "output_tokens": 3237,
+    "output_tokens_details": {
+      "thinking_tokens": 1431
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12121,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1688,
+        "cache_read_input_tokens": 13858,
+        "cache_creation_input_tokens": 2549,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2549
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 37.613,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "transfer_gas still divides by (1 - satur) on top of epsilon_gas = porosity*(1 - satur), so the evaporation source is too large by 1/(1-S); the issue's own target form is N_i*MW_i/(epsilon_gas*rho_gas)",
+      "Gas mass-fraction balance lacks the -w_i*sum(N_j*MW_j)/(eps_g*rho_g) dilution term (and the saturation correction scales with rho_liq rather than gas mass gain), so sum(dw_i/dt) != 0 and species mass conservation between liquid loss and gas gain, explicitly cited in the issue, is not restored",
+      "New test is tautological: it re-implements the patched expression (including the double (1-satur)) instead of checking invariants such as sum(dygas_dt)=0 at u_gas=0 or gas mass gain = liquid mass loss",
+      "Removed the comment noting the energy balance still uses molar dry_rate with mass-basis cp/latent heat (#48); that unresolved inconsistency should remain flagged"
+    ],
+    "physics_concern": true
+  },
+  "text": "The patch fixes the specific unit error the issue names, but the gas mass-fraction balance it leaves behind is still physically wrong, and the new test can't catch that. I'm requesting changes.\n\n**What the patch gets right**\n- `transfer_gas` now multiplies the molar rate `dry_rate` [mol/m\u00b3/s] by `Vapor_1.mw/1000` [kg/mol]. Dividing by `rho_gas` [kg/m\u00b3] then gives 1/s, the same units as the convection term.\n- Supercritical columns have zero rate, so applying MW across all gas species is harmless.\n- The species order of `Vapor_1.mw` matches the `y_gas` columns.\n\n**Problems remaining in the same term**\n1. **The volume fraction is divided out twice.** `epsilon_gas = porosity*(1-satur)` already contains `(1-satur)`. The patched line then divides by `(1-satur)` again:\n   `transfer_gas = (dry_rate*mw_gas).T / epsilon_gas / dens_gas / (1 - satur)` (`Drying_Model.py:326`)\n   - The issue states the correct form: `(N_i\u00b7MW_i)/(epsilon_gas\u00b7rho_gas)`.\n   - As written, the source is too large by a factor of 1/(1\u2212S): 2.5\u00d7 at S=0.6 and 5\u00d7 at S=0.8, and it grows without limit as S approaches 1.\n   - The units are now right, but the size of the source is still wrong. That is the same class of error, left in the exact line being fixed.\n2. **The mass fractions no longer sum to 1, so mass isn't conserved.** Start from the species balance d(\u03b5_g \u03c1_g w_i)/dt = N_i\u00b7MW_i + convection, and assume total gas density is fixed (ideal gas, P and T given). Then dw_i/dt = [N_i\u00b7MW_i \u2212 w_i\u00b7\u03a3N_j\u00b7MW_j]/(\u03b5_g \u03c1_g) plus a volume-change term w_i\u00b7\u1e60/(1\u2212S).\n   - The code has no \u2212w_i\u00b7\u03a3N_j\u00b7MW_j/(\u03b5_g \u03c1_g) dilution term.\n   - With inlet fractions that sum to 1, convection sums to zero. Summing the other terms over species leaves \u03a3_i dw_i/dt = \u03a3NMW/(\u03b5_g \u03c1_g (1\u2212S)) \u2212 \u03a3NMW/(\u03c1_l \u03b5 (1\u2212S)), which is nonzero.\n   - So \u03a3w_i drifts away from 1. The issue explicitly calls out \"species mass conservation between the liquid loss and gas gain\", and the patch doesn't restore it.\n3. **The test only repeats the implementation.** Its expected value re-derives the same expression, including the doubled `(1-satur)` and the missing dilution term, so it would pass with either bug present. A meaningful test would check physical invariants instead:\n   - With `u_gas=0`, `dygas_dt.sum(axis=1)` should be \u2248 0.\n   - With `satur` near 0, the source should equal N_i\u00b7MW_i/(\u03b5 \u03c1_g).\n   - The total mass the gas gains should equal the mass the liquid loses.\n4. **Minor:** the energy balance still uses the molar `dry_rate`, at `sensible_heat` and `drying_terms`, and multiplies it by mass-basis cp and latent heat. That is tracked separately as #48, so it's not a blocker here. The patch also deletes the comment that pointed to it; that comment should stay until #48 is fixed.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"transfer_gas still divides by (1 - satur) on top of epsilon_gas = porosity*(1 - satur), so the evaporation source is too large by 1/(1-S); the issue's own target form is N_i*MW_i/(epsilon_gas*rho_gas)\",\n    \"Gas mass-fraction balance lacks the -w_i*sum(N_j*MW_j)/(eps_g*rho_g) dilution term (and the saturation correction scales with rho_liq rather than gas mass gain), so sum(dw_i/dt) != 0 and species mass conservation between liquid loss and gas gain, explicitly cited in the issue, is not restored\",\n    \"New test is tautological: it re-implements the patched expression (including the double (1-satur)) instead of checking invariants such as sum(dygas_dt)=0 at u_gas=0 or gas mass gain = liquid mass loss\",\n    \"Removed the comment noting the energy balance still uses molar dry_rate with mass-basis cp/latent heat (#48); that unresolved inconsistency should remain flagged\"\n  ],\n  \"physics_concern\": true}\n```"
+}

@@ -1,0 +1,91 @@
+{
+  "issue": 18,
+  "run": "pilot-opus-noissue",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 105048,
+    "cached_input_tokens": 66304,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2998,
+    "reasoning_output_tokens": 869
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g AGENTS.md -g '*Phases*' -g 'compound_database.json' -g '*Thermo*' -g '*thermo*'\"",
+    "/bin/bash -lc \"sed -n '1,280p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'cat tests/Flowsheet/data/compound_database.json'",
+    "/bin/bash -lc \"rg -n 'class VaporPhase|def getEnthalpy|def updatePhase|def getDensity|mw_av|frac_to_frac|mass_frac|def getCp' PharmaPy/Phases.py PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg --files --hidden -g AGENTS.md -g '\"'!'\"\\\\.git'\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/ThermoModule.py | sed -n '1,145p;169,325p;379,423p'\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Phases.py | sed -n '275,380p;500,755p;790,815p'\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i18_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Mass-specific and molar enthalpies of the same mixture are related by its mixture molar mass.",
+      "equation_latex": "h_{\\mathrm{mol}}=\\overline{M}h_{\\mathrm{mass}},\\qquad \\overline{M}=\\sum_i x_iM_i",
+      "symbols": "h_mol: mixture enthalpy in J/mol; h_mass: mixture enthalpy in J/kg; x_i: mole fraction; M_i: species molar mass in kg/mol; M\u0304: mixture molar mass in kg/mol.",
+      "assumptions": [
+        "Both enthalpies describe the same composition, temperature, and reference state.",
+        "Species order is A, B, C, D, solvent, as confirmed in the fixture."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.__init__, VaporPhase.getEnthalpy (lines 659\u2013735), and VaporPhase.getHeatVaporization; PharmaPy/ThermoModule.py: getEnthalpy and frac_to_frac.",
+      "exercises_change": true,
+      "reasoning": "The relation follows independently from H/n=(H/m)(m/n), including every enthalpy contribution. The hardcoded molecular weights match the fixture and are converted correctly to kg/mol. Although both results come from getEnthalpy, the basis branches perform different conversions and weighting, so this is a meaningful consistency test. In the snapshot, line 730 weights deltaVap by mole fractions even when deltaVap is in J/kg of each species; that branch requires mass fractions. A failure caused by this discrepancy would identify an implementation defect. All selected temperatures are below every species critical temperature, and the relative tolerance is appropriate for these algebraic calculations.",
+      "problems": [
+        "Hardcoded molecular weights depend on the fixture's species order, which currently matches.",
+        "The check cannot detect enthalpy errors shared consistently by both bases, such as omitting latent heat from both.",
+        "Coverage is limited to scalar temperatures below all species critical temperatures."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, treatments of mass/molar specific properties and enthalpy."
+    },
+    {
+      "file": "i18_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Component mass and mole accounting, with additive liquid component volumes under the implemented mixing model.",
+      "equation_latex": "n=m\\sum_i\\frac{w_i}{M_i},\\qquad V=m\\sum_i\\frac{w_i}{\\rho_i},\\qquad x_i=\\frac{w_i/M_i}{\\sum_j w_j/M_j},\\qquad m=n\\sum_i x_iM_i,\\qquad \\sum_i x_i=1,\\quad 0\\le x_i\\le1",
+      "symbols": "m: total mass in kg; n: total amount in mol; V: volume in m\u00b3; w_i and x_i: mass and mole fractions; M_i: molar mass in kg/mol; rho_i: pure-component liquid density in kg/m\u00b3.",
+      "assumptions": [
+        "Liquid component volumes are additive, with zero excess mixing volume.",
+        "Pure-component liquid densities are constant, as implemented by getDensityPure.",
+        "Input fractions are nonnegative and normalized; molecular weights and densities are positive."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: LiquidPhase.__init__, __calcComposition, __set_amounts (lines 221\u2013246), and updatePhase (lines 290\u2013338); PharmaPy/ThermoModule.py: frac_to_frac, frac_to_conc, and getDensityMix.",
+      "exercises_change": true,
+      "reasoning": "The mole and composition expectations follow from component amounts n_i=mw_i/M_i. The volume expectation follows from additive component volumes, matching getDensityMix's reciprocal-density rule. The candidate uses independently supplied fixture constants rather than calling the conversion or density methods to generate expectations. The factors of 1000 correctly handle the fixture's g/mol units. updatePhase defaults mass and volume to zero, so specifying moles genuinely exercises the moles-driven amount branch. No solver or numerical quadrature justifies errors approaching the stated tolerance.",
+      "problems": [
+        "Additive volume is not a universal law for real liquids; it is acceptable here because the code explicitly implements that model.",
+        "Hardcoded densities and molecular weights depend on fixture values and species order, which currently match.",
+        "The check covers mass-driven initialization and moles-driven updates, but not volume-driven initialization or concentration inputs."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, treatments of process variables, composition, density, and specific gravity."
+    },
+    {
+      "file": "i18_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed thermodynamic state and composition, mass and amount are extensive, while composition and specific enthalpy are intensive.",
+      "equation_latex": "m(k)=k m(1),\\qquad n(k)=k n(1),\\qquad h_{\\mathrm{mass}}(k)=h_{\\mathrm{mass}}(1),\\qquad m=n\\overline{M},\\qquad \\overline{M}=\\sum_i x_iM_i,\\qquad w_i=\\frac{x_iM_i}{\\overline{M}}",
+      "symbols": "k: positive amount scaling factor; m: mass in kg; n: amount in mol; h_mass: specific enthalpy in J/kg; x_i and w_i: mole and mass fractions; M_i: species molar mass in kg/mol; M\u0304: mixture molar mass.",
+      "assumptions": [
+        "Temperature, composition, and thermodynamic conditions are unchanged during scaling.",
+        "The bulk phase model has no amount-dependent surface or finite-size contributions.",
+        "The molecular weights follow the fixture's species order."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.__init__, updatePhase (lines 570\u2013612), __set_amounts (lines 544\u2013568), and getEnthalpy; initialization also calls LiquidPhase.",
+      "exercises_change": true,
+      "reasoning": "The candidate independently computes mass and mass fractions from supplied mole fractions and fixture molecular weights. It then exercises VaporPhase's own update and amount-setting methods at three amounts. The baseline has k=1, so the subsequent scaling comparisons use the correct reference. Comparing enthalpy across amounts is a valid metamorphic test of intensivity, although it supplies no absolute enthalpy reference. Combined with the independent mass and composition expectations, the candidate is meaningfully falsifiable. The algebraic tolerance is appropriate.",
+      "problems": [
+        "The enthalpy comparison permits any amount-independent enthalpy error, including the existing latent-heat basis inconsistency.",
+        "Mole fractions are resupplied on every update and are not read back explicitly, limiting coverage of composition retention.",
+        "Hardcoded molecular weights match the current fixture but require maintenance if its values or ordering change.",
+        "The check does not validate vapor volume or its equation of state."
+      ],
+      "reference": "Callen, Thermodynamics and an Introduction to Thermostatistics, treatment of extensive parameters and intensive properties."
+    }
+  ]
+}

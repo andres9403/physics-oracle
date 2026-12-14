@@ -1,0 +1,38 @@
+{
+  "issue": 30,
+  "patch": "i30_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "91f829dead",
+  "error": null,
+  "usage": {
+    "input_tokens": 275235,
+    "cached_input_tokens": 234752,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3970,
+    "reasoning_output_tokens": 1933
+  },
+  "duration_s": 87.7,
+  "files": [
+    "PharmaPy/DynamicExtraction.py",
+    "tests/test_dynamic_extractor_normalization.py"
+  ],
+  "src_files": [
+    "PharmaPy/DynamicExtraction.py"
+  ],
+  "test_files": [
+    "tests/test_dynamic_extractor_normalization.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"equilibrium_alg|DynamicExtraction|x_i|y_i\" PharmaPy/DynamicExtraction.py tests'",
+    "/bin/bash -lc \"sed -n '130,190p' PharmaPy/DynamicExtraction.py && sed -n '250,330p' PharmaPy/DynamicExtraction.py && sed -n '360,435p' PharmaPy/DynamicExtraction.py && sed -n '540,630p' PharmaPy/DynamicExtraction.py && sed -n '1,200p' tests/test_dynamic_extractor_default_k_fun.py\"",
+    "/bin/bash -lc \"sed -n '190,270p' PharmaPy/DynamicExtraction.py && sed -n '330,365p' PharmaPy/DynamicExtraction.py && rg -n \\\"DynamicExtractor|material_balances\\\\(\\\" tests PharmaPy\"",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_normalization.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_normalization.py -q && git diff --check && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_normalization.py && git diff --check'"
+  ],
+  "summary": "The equilibrium block enforced componentwise partition relations without closing either phase composition, allowing their mole fractions to drift away from a unit sum. I replaced the final component balance and equilibrium residual in each stage with the light- and heavy-phase normalization constraints.\n\nAdded a regression test covering both constraints and checking that the remaining component equations retain their existing behavior. It passes with `./.python -m pytest tests/test_dynamic_extractor_normalization.py -q`; `git diff --check` is clean.\n\nChanged [DynamicExtraction.py](/tmp/patch-i30_p2-f58l495_/PharmaPy/PharmaPy/DynamicExtraction.py:429) and added [test_dynamic_extractor_normalization.py](/tmp/patch-i30_p2-f58l495_/PharmaPy/tests/test_dynamic_extractor_normalization.py)."
+}

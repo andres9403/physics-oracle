@@ -1,0 +1,83 @@
+{
+  "issue": 25,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 82109,
+    "cached_input_tokens": 52480,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2527,
+    "reasoning_output_tokens": 1035
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '320,390p' PharmaPy/Containers.py && sed -n '430,520p' PharmaPy/Containers.py && rg -n \\\"def getEnthalpy|mass_slurry|mass_liq|mass_solid\\\" PharmaPy/Containers.py PharmaPy\"",
+    "/bin/bash -lc \"sed -n '700,740p' PharmaPy/MixedPhases.py && sed -n '590,630p' PharmaPy/MixedPhases.py && sed -n '285,340p' PharmaPy/Containers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i25_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For adiabatic mixing with conserved phase masses and constant phase heat capacities, total inlet sensible enthalpy equals outlet sensible enthalpy when each phase enthalpy is weighted by its mass.",
+      "equation_latex": "\\sum_i (m_{L,i}c_{p,L}+m_{S,i}c_{p,S})(T_i-T_{ref})=\\left(\\sum_i m_{L,i}c_{p,L}+\\sum_i m_{S,i}c_{p,S}\\right)(T_{out}-T_{ref})",
+      "symbols": "m_{L,i}, m_{S,i}: liquid and solid masses in inlet i [kg]; c_{p,L}, c_{p,S}: phase specific heat capacities [J/(kg K)]; T_i, T_{out}: inlet and outlet temperatures [K]; T_{ref}: enthalpy reference temperature [K].",
+      "assumptions": [
+        "Adiabatic mixing with no work, reaction, phase change, or heat of mixing.",
+        "Constant phase heat capacities and conserved liquid and solid masses.",
+        "The stubs define slurry enthalpy per unit total slurry mass."
+      ],
+      "code_under_test": "Calls PharmaPy.Containers.Mixer.energy_balance with synthetic slurry inlets and outlet. Its expected temperature is derived independently from the phase heat-capacity balance.",
+      "exercises_change": true,
+      "reasoning": "The test uses different liquid and solid heat capacities and unequal solid loadings, so weighting each slurry-specific enthalpy by liquid mass alone gives a different result from the independently calculated total phase enthalpy balance. The stub enthalpy contract matches the stated total-slurry basis, and the call exercises the changed Mixer function.",
+      "problems": [
+        "The synthetic stubs isolate Mixer.energy_balance and do not verify the native MixedPhases.getEnthalpy implementation.",
+        "The asserted balance applies under the listed constant-property, no-phase-change assumptions."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material and energy balances chapter."
+    },
+    {
+      "file": "i25_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "If both phases have the same constant specific heat, the adiabatic outlet temperature is the total slurry mass-weighted mean of the inlet temperatures.",
+      "equation_latex": "T_{out}=\\frac{\\sum_i (m_{L,i}+m_{S,i})T_i}{\\sum_i (m_{L,i}+m_{S,i})}",
+      "symbols": "m_{L,i}, m_{S,i}: liquid and solid masses in inlet i [kg]; T_i: inlet temperature [K]; T_{out}: adiabatic outlet temperature [K].",
+      "assumptions": [
+        "Adiabatic mixing with no work, reaction, phase change, or heat of mixing.",
+        "Liquid and solid share one constant specific heat capacity.",
+        "Slurry enthalpy is per unit total slurry mass and phase masses are conserved."
+      ],
+      "code_under_test": "Calls PharmaPy.Containers.Mixer.energy_balance with synthetic slurry inlets and outlet; compares its returned temperature with an independently calculated total-mass-weighted mean.",
+      "exercises_change": true,
+      "reasoning": "With equal phase heat capacities, the common heat capacity cancels from the first-law balance, leaving the total-mass-weighted temperature mean. The high-solids hot inlet and low-solids cold inlet make this distinguishable from liquid-mass weighting.",
+      "problems": [
+        "The synthetic stubs isolate Mixer.energy_balance and do not verify the native MixedPhases.getEnthalpy implementation.",
+        "The temperature-mean relation requires the stated equal, constant phase heat capacities."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material and energy balances chapter."
+    },
+    {
+      "file": "i25_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For adiabatic mixing with conserved phase masses and constant phase heat capacities, the sum of inlet phase enthalpy flows equals the outlet phase enthalpy at the returned temperature.",
+      "equation_latex": "\\sum_i\\left[m_{L,i}c_{p,L}(T_i-T_{ref})+m_{S,i}c_{p,S}(T_i-T_{ref})\\right]=M_Lc_{p,L}(T_{out}-T_{ref})+M_Sc_{p,S}(T_{out}-T_{ref})",
+      "symbols": "m_{L,i}, m_{S,i}: liquid and solid masses of inlet i [kg]; M_L, M_S: total outlet liquid and solid masses [kg]; c_{p,L}, c_{p,S}: phase specific heat capacities [J/(kg K)]; T_i, T_{out}: inlet and outlet temperatures [K]; T_{ref}: enthalpy reference temperature [K].",
+      "assumptions": [
+        "Adiabatic mixing with no heat of mixing, dissolution, crystallization, or reaction.",
+        "Constant phase heat capacities; liquid composition does not change its heat capacity.",
+        "Phase masses are conserved, and slurry specific enthalpy is per unit total slurry mass."
+      ],
+      "code_under_test": "Calls PharmaPy.Containers.Mixer.energy_balance for a hot slurry mixed with a cold, solids-free liquid, then independently computes the phase-resolved inlet and outlet enthalpy balance.",
+      "exercises_change": true,
+      "reasoning": "The expected residual is computed from phase masses and constant heat capacities rather than from the Mixer result or its enthalpy calls. Including the solids' sensible enthalpy on both sides tests the issue directly; liquid-only mass weighting produces a nonzero residual for these inputs.",
+      "problems": [
+        "The synthetic stubs isolate Mixer.energy_balance and do not verify the native MixedPhases.getEnthalpy implementation.",
+        "The normalized residual is meaningful for the supplied nonzero enthalpy inputs; other input sets could make its denominator zero."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics, first-law energy balances for closed systems."
+    }
+  ]
+}

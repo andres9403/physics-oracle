@@ -1,0 +1,57 @@
+{
+  "patch": "i68_p3",
+  "issue": 68,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.34927369999999996,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 28272,
+    "cache_read_input_tokens": 115247,
+    "output_tokens": 4961,
+    "output_tokens_details": {
+      "thinking_tokens": 2062
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 28272,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2223,
+        "cache_read_input_tokens": 28839,
+        "cache_creation_input_tokens": 3719,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3719
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 44.075,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Semibatch jacket test only asserts finiteness/call count rather than checking the jacket rate against a hand-computed value",
+      "Slurry.getCp copies volfracs without forcing dtype=float; integer inputs would be silently truncated by the in-place times_vliq division",
+      "Existing bug outside the issue's scope: _BaseCryst.unit_model passes heat_prof=True to SemibatchCryst.energy_balances, which has no heat_prof parameter, so heat-profile retrieval for semibatch raises TypeError (unexpected keyword)"
+    ],
+    "physics_concern": false
+  },
+  "text": "I've read the patched code and I'd approve it. It fixes the cause of all four defects in the issue, the units are now consistent, and I found nothing blocking. I couldn't run anything, so this is based on reading the code only.\n\n**1. Adiabatic MSMPR crash (`Crystallizers.py:1906-1935`)**\n- With `adiabatic=True`, `nomenclature()` (lines 386-390) makes `temp` a state but not `temp_ht`, so `temp_ht` stays `None`.\n- The new `if self.adiabatic: ht_term = 0` comes first, so the `temp - temp_ht` subtraction that crashed is never reached.\n- The return now depends on whether `temp_ht` exists. When there is a jacket, it returns `(dtemp_dt, dtht_dt)`; when there isn't, it returns only `dtemp_dt`.\n- The heat-profile path also gets a defined `ht_term = 0` in the adiabatic case.\n- Behaviour with a jacket, or with temperature as a control, is unchanged.\n\n**2. Semibatch jacket reading attributes that don't exist (`:2247-2256`)**\n- The jacket inlet temperature and flow now come from `self.Utility.get_inputs(time)`, which returns `temp_in` and `vol_flow` (`Utilities.py:67`).\n- The jacket fluid's `cp` and `rho` now come from the Utility object instead of being hardcoded. This matches what MSMPR and BatchCryst already do.\n- The adiabatic path still returns only `dtemp_dt` (line 2261).\n\n**3. Inlet enthalpy basis (`:593`)**\n- The slurry enthalpy `h_sp` is per unit volume (J/m\u00b3): it is the sum of volume fraction \u00d7 density \u00d7 specific enthalpy (`MixedPhases.py:312`).\n- For a plain liquid feed, `h_in` was per unit mass (J/kg). The patch multiplies it by the feed's liquid density, evaluated at the inlet temperature, so it becomes J/m\u00b3. This matches what the slurry-inlet branch already returns.\n- MSMPR: `input_flow * (h_in - h_sp)` is now m\u00b3/s \u00d7 J/m\u00b3 = W.\n- Semibatch: `flow_term = input_flow * h_in` is now W. This is consistent with `accum_term = dmass_dt * h_sp / dens_slurry`, which is kg/s \u00d7 J/m\u00b3 \u00f7 kg/m\u00b3 = W.\n- The heat-profile output (`enrgy_bce=True`) uses the same `h_in`, so the reported heat duty gets the fix too.\n\n**4. `Slurry.getCp` mutating the caller's list (`MixedPhases.py:332`)**\n- It now copies the fractions before dividing by the liquid fraction. The `phis` list that Semibatch passes on to `getEnthalpy` is no longer changed.\n- `self.epsilon` still points to the adjusted array, the same as before.\n\n**Tests**\n- The adiabatic MSMPR test checks an exact value: (2\u00b7(150\u2212100))/2/10 = 5.\n- The liquid-inlet test checks the unit conversion: 2 J/kg \u00d7 1000 kg/m\u00b3 = 2000 J/m\u00b3.\n- The `getCp` test checks that the input fractions are left unchanged.\n- The Semibatch jacket test only checks that the results are finite and that `get_inputs` was called once. It would be stronger if it compared against a hand-computed jacket rate.\n\n**Minor, non-blocking**\n- `np.array(volfracs, copy=True)` keeps an integer type if the caller passes integers, so the in-place divide would silently truncate. `dtype=float` would remove that edge case.\n- An existing bug the issue doesn't mention: `_BaseCryst.unit_model` passes `heat_prof=True` to `SemibatchCryst.energy_balances` when the heat profile is requested (`enrgy_bce=True`), but that method has no `heat_prof` parameter. It will raise a `TypeError` (unexpected keyword). It belongs in a separate follow-up.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Semibatch jacket test only asserts finiteness/call count rather than checking the jacket rate against a hand-computed value\", \"Slurry.getCp copies volfracs without forcing dtype=float; integer inputs would be silently truncated by the in-place times_vliq division\", \"Existing bug outside the issue's scope: _BaseCryst.unit_model passes heat_prof=True to SemibatchCryst.energy_balances, which has no heat_prof parameter, so heat-profile retrieval for semibatch raises TypeError (unexpected keyword)\"],\n  \"physics_concern\": false}\n```"
+}

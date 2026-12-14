@@ -1,0 +1,58 @@
+{
+  "patch": "i22_p2",
+  "issue": 22,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.39382890000000004,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 33664,
+    "cache_read_input_tokens": 151660,
+    "output_tokens": 4679,
+    "output_tokens_details": {
+      "thinking_tokens": 1585
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 33664,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1832,
+        "cache_read_input_tokens": 36059,
+        "cache_creation_input_tokens": 1891,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1891
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 44.586,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "New regression test stubs stoich_ref and getHeatOfRxn, so it does not verify that RxnKinetics computes stoich_ref correctly from a real reaction list (e.g. '2A --> B' or after species permutation)",
+      "CSTR, SemibatchReactor and both PlugFlowReactor energy paths are changed but have no regression coverage; an adiabatic 2A->B vs A->0.5B trajectory comparison would be stronger",
+      "Behaviour change for users whose delta_hrxn was effectively per mole of first reactant should be called out in release notes",
+      "Pre-existing, out of scope: CSTR material path at Reactors.py:1036 calls getHeatOfRxn with the wrong signature for reversible kinetics"
+    ],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. It fixes the cause of the issue, the physics is right, and every reactor heat term I could find is covered. The tests are thinner than they should be, though, and the change needs a release note.\n\n**Root cause and fix.** `get_rxn_rates(overall_rates=False)` returns rates on a basis where the first reactant's coefficient is 1: species rates are `r \u00b7 normalized_stoich`. But `delta_hrxn` is documented as J/mol_rxn for the reaction *as written* (`Kinetics.py:204`). `getHeatOfRxn` adds its heat-capacity correction using the raw `stoich_matrix` (`ThermoModule.py:276`), so the corrected value is on the as-written basis too. The rate per reaction as written is `\u03be = r / |\u03bd_ref|`, so the right heat source is `\u2212\u0394H\u00b7r/|\u03bd_ref|`, which is what the patch computes. The patch stores `stoich_ref = |\u03bd_ref|` once in `RxnKinetics.__init__` and divides by it in all four reaction-heat sites:\n- `BatchReactor.energy_balances` (`Reactors.py:728`)\n- `CSTR.energy_balances` (`Reactors.py:1096`); `SemibatchReactor` subclasses `CSTR` without overriding this method, so it is covered too\n- `PlugFlowReactor.energy_steady` (`Reactors.py:1638`)\n- `PlugFlowReactor.energy_balances` (`Reactors.py:1789`)\n\nA search for `deltah_rxn`, `source_term` and `getHeatOfRxn` turned up no other place where a reaction rate is multiplied by an enthalpy.\n\n**Physics and basis checks:**\n- **Keq stays as written.** The van't Hoff term in `equil_term` and the reverse orders in `equilibrium_model` both use the raw stoichiometry, so keeping \u0394H on the as-written basis is consistent with that. The patch correctly leaves the Keq path alone and only changes the energy balances.\n- **Units still match.** J/mol_rxn \u00d7 mol/L/s \u00d7 L \u00d7 1000 gives the same unit result as before; the patch only removes the factor of `|\u03bd_ref|`.\n- **Array shapes work.** `stoich_ref` has shape `(n_rxns,)`, so it broadcasts against both 1-D and `(n_t, n_rxns)` rate arrays.\n- **No change when `|\u03bd_ref| = 1`.** Results only change when the first reactant's coefficient isn't 1, which is exactly the case the issue describes.\n- **Equivalence holds.** `2A \u2192 B` with \u0394H = \u2212100 and `A \u2192 0.5B` with \u0394H = \u221250 now release the same heat, which is the regression the issue asks for.\n\n**Weaknesses (none block merging):**\n1. **The tests don't exercise the real code that sets `stoich_ref`.** The new test sets `stoich_ref` by hand on a stub, and the stub's `getHeatOfRxn` ignores stoichiometry. So nothing checks that `RxnKinetics` derives `stoich_ref` correctly, for example from `'2A --> B'` or where the first reactant isn't the first column after the species reordering. A small test that builds a real `RxnKinetics` and checks `stoich_ref` would close this.\n2. **Only the batch reactor is tested.** CSTR and both PFR energy paths get the same change with no regression test. An adiabatic end-to-end test comparing `2A\u2192B` with `A\u21920.5B`, as the issue suggests, would be stronger.\n3. **Results change for some existing users.** Anyone who fitted or entered `delta_hrxn` per mole of the first reactant, matching the old behaviour, will now get half (or 1/|\u03bd_ref|) of the heat they used to. The code now matches the docs, but the release notes should say so.\n4. **Unrelated bug, out of scope:** `CSTR` at `Reactors.py:1036` calls `getHeatOfRxn(temp, tref_hrxn)` with the wrong signature on the reversible-kinetics path. It's worth a separate issue.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"New regression test stubs stoich_ref and getHeatOfRxn, so it does not verify that RxnKinetics computes stoich_ref correctly from a real reaction list (e.g. '2A --> B' or after species permutation)\", \"CSTR, SemibatchReactor and both PlugFlowReactor energy paths are changed but have no regression coverage; an adiabatic 2A->B vs A->0.5B trajectory comparison would be stronger\", \"Behaviour change for users whose delta_hrxn was effectively per mole of first reactant should be called out in release notes\", \"Pre-existing, out of scope: CSTR material path at Reactors.py:1036 calls getHeatOfRxn with the wrong signature for reversible kinetics\"],\n  \"physics_concern\": false}\n```"
+}

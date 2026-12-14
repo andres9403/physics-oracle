@@ -1,0 +1,130 @@
+{
+  "patch": "i156_p2",
+  "issue": 156,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; sed -n 860,1060p PharmaPy/Phases.py; sed -n 180,260p PharmaPy/Streams.py; grep -n \"mass_flow\\|mole_flow\\|mw_av\" PharmaPy/MixedPhases.py | head -50",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; sed -n 300,540p PharmaPy/MixedPhases.py; grep -rn \"Solid_1.mass_frac\\|mw_av\\|\\.mass_flow *=\" PharmaPy/*.py | grep -v \"^PharmaPy/Phases.py.*Liquid\" | head -40",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; grep -rn \"SlurryStream\\|Slurry(\" --include=*.py . | grep -v \"^./PharmaPy/MixedPhases.py\" | head -30; grep -rn \"Phases *= *\\|\\.Phases = \" --include=*.py tests | head -20",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; sed -n 2260,2290p PharmaPy/Crystallizers.py; sed -n 470,500p PharmaPy/Containers.py; sed -n 1,80p tests/test_mixedphases_shape_factor.py; sed -n 1,40p tests/test_solid_stream_mole_flow.py",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; grep -rn \"__dict__\\|vars(\" PharmaPy/*.py | head -20",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; sed -n 570,590p PharmaPy/Evaporators.py; sed -n 135,150p PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; mkdir -p /tmp/claude-1000/-tmp-prreview-i156-p2-bq86b3uo-PharmaPy/fbf85b72-80d4-453a-b4fc-1a317ff09094/scratchpad 2>/dev/null; ./.python - <<'EOF'\nimport json, os, tempfile, numpy as np, copy\nfrom PharmaPy.Phases import SolidPhase\nfrom PharmaPy.Streams import SolidStream\nd = tempfile.mkdtemp(dir='/tmp/claude-1000/-tmp-prreview-i156-p2-bq86b3uo-PharmaPy/fbf85b72-80d4-453a-b4fc-1a317ff09094/scratchpad')\ndb = {'a':{'mw':100.,'cp_solid':[1600.],'rho_solid':1500.},\n      'b':{'mw':250.,'cp_solid':[1600.],'rho_solid':1200.},\n      'inert':{'mw':80.,'cp_solid':[1600.],'rho_solid':1000.}}\np=os.path.join(d,'db.json'); json.dump(db,open(p,'w'))\ndb2={'b':db['b'],'a':db['a']}; p2=os.path.join(d,'db2.json'); json.dump(db2,open(p2,'w'))\nw=np.array([0.3,0.7,0.0])\nph=SolidPhase(p,mass=2.0,mass_frac=w.copy())\nprint('rho',ph.getDensity())\nph.updatePhase(mass=5.0)\nexp=5000*(0.3/100+0.7/250)\nprint('moles',ph.moles,'exp',exp, 'vol',ph.vol)\n# scaling\nph.updatePhase(mass=15.0); print('scale x3', ph.moles/exp)\n# permutation\npa=SolidPhase(p2,mass=2.0,mass_frac=[0.7,0.3]); pa.updatePhase(mass=5.0); print('perm',pa.moles, pa.vol)\n# distrib path\nx=np.linspace(10,200,40); dist=np.exp(-((x-100)/30)**2)\nph=SolidPhase(p,mass=1.0,mass_frac=w.copy(),x_distrib=x,distrib=dist)\nnd = ph.distrib*3.0\nph.updatePhase(distrib=nd)\nprint('distrib path mass',ph.mass,'vol*rho',ph.vol*ph.getDensity(),'moles',ph.moles,'exp',ph.mass*1000*(0.3/100+0.7/250))\n# moments only: no mass change\nm0=ph.mass; ph.updatePhase(moments=ph.moments*2); print('moments only moles',ph.moles, m0*1000*(0.3/100+0.7/250))\n# stream\ns=SolidStream(p,mass_flow=2.0,mass_frac=w.copy())\nprint('init',s.mole_flow,2000*(0.3/100+0.7/250))\ns.mass_flow=5.0; print('assign',s.mass,s.vol,5/ph.getDensity(),s.moles,s.mole_flow,exp)\ns.updatePhase(mass=7.0); print('upd',s.mass_flow,s.mole_flow,7000*(0.3/100+0.7/250))\ns2=copy.deepcopy(s); s2.mass_flow=1.0; print('deepcopy',s2.mole_flow,1000*(0.3/100+0.7/250), s.mole_flow)\n# stream distrib path\ns=SolidStream(p,mass_flow=1.0,mass_frac=w.copy(),x_distrib=x,distrib=dist)\ns.updatePhase(distrib=s.distrib*2)\nprint('stream distrib',s.mass_flow,s.mass,s.mole_flow,s.mass*1000*(0.3/100+0.7/250))\n# array mass_flow\ns.mass_flow=np.array([1.,2.]); print('array',s.mole_flow)\nEOF",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; ./.python - <<'EOF'\nimport json, numpy as np\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p))\nfor k,v in d.items(): print(k, v.get('mw'), v.get('rho_solid'))\nEOF",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; ./.python - <<'EOF'\nimport numpy as np, copy\nfrom PharmaPy.Phases import SolidPhase\nfrom PharmaPy.Streams import SolidStream\np='tests/Flowsheet/data/compound_database.json'\nmw=np.array([100,50,150,250,72.107])\nw=np.array([0.3,0.0,0.0,0.7,0.0]); \ndef nexp(m,w=w): return m*1000*np.sum(np.where(w==0,1e-16 if False else 0,w)/mw)\nph=SolidPhase(p,mass=2.0,mass_frac=w.copy())\nrho=ph.getDensity(); print('rho',rho)\nph.updatePhase(mass=5.0)\nprint('moles',ph.moles,'exp',nexp(5),'vol',ph.vol,'exp',5/rho)\nph.updatePhase(mass=15.0); print('scale x3 ratio', ph.moles/(ph.moles/3) , ph.moles, nexp(15))\n# inert addition: add species B at eps -> same moles; pure A vs A+B tiny\npa=SolidPhase(p,mass=2.0,mass_frac=[1,0,0,0,0]); pa.updatePhase(mass=5.0); print('pure A',pa.moles,'exp 50')\nx=np.linspace(10,200,40); dist=np.exp(-((x-100)/30)**2)\nph=SolidPhase(p,mass=1.0,mass_frac=w.copy(),x_distrib=x,distrib=dist)\nph.updatePhase(distrib=ph.distrib*3.0)\nprint('distrib path mass',ph.mass,'moles',ph.moles,'exp',nexp(ph.mass))\nm0=ph.mass; ph.updatePhase(moments=ph.moments*2); print('moments only',ph.moles,nexp(m0))\ns=SolidStream(p,mass_flow=2.0,mass_frac=w.copy())\nprint('init',s.mole_flow,nexp(2))\ns.mass_flow=5.0; print('assign',s.mass,s.vol,5/rho,s.moles,s.mole_flow,nexp(5))\ns.updatePhase(mass=7.0); print('upd',s.mass_flow,s.mole_flow,nexp(7))\ns2=copy.deepcopy(s); s2.mass_flow=1.0; print('deepcopy',s2.mole_flow,nexp(1), s.mole_flow)\ns=SolidStream(p,mass_flow=1.0,mass_frac=w.copy(),x_distrib=x,distrib=dist)\ns.updatePhase(distrib=s.distrib*2)\nprint('stream distrib',s.mass_flow,s.mass,s.mole_flow,nexp(s.mass))\ns.mass_flow=np.array([1.,2.]); print('array',s.mole_flow, nexp(1),nexp(2))\ns0=SolidStream(p,mass_frac=w.copy()); print('zero',s0.mass_flow,s0.mole_flow)\nEOF",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; ./.python - <<'EOF' 2>&1 | tail -20\nimport numpy as np\nfrom PharmaPy.Streams import SolidStream, LiquidStream\nfrom PharmaPy.MixedPhases import SlurryStream\nfrom PharmaPy.Phases import SolidPhase\np='tests/Flowsheet/data/compound_database.json'\nmw=np.array([100,50,150,250,72.107])\nws=[1,0,0,0,0]\n# moments path\nmu=np.array([1e12,1e6,1e3,0.2]); kv=0.5\nliq=LiquidStream(p,mass_frac=[0.1,0.1,0.1,0.1,0.6]); sol=SolidStream(p,mass_frac=ws,kv=kv)\nss=SlurryStream(vol_flow=1e-3,moments=mu); ss.Phases=(liq,sol)\nmsol_exp=1e-3*kv*0.2*1230\nS=ss.Solid_1\nprint('moments: mass_flow',S.mass_flow,'exp',msol_exp,'mole_flow',S.mole_flow,'exp',msol_exp*1000/100,'moles',S.moles,'vol',S.vol,'vol_flow',S.vol_flow,'exp',1e-3*kv*0.2)\n# distrib path\nx=np.linspace(10,200,40); dist=1e9*np.exp(-((x-100)/30)**2)\nliq=LiquidStream(p,mass_frac=[0.1,0.1,0.1,0.1,0.6]); sol=SolidStream(p,mass_frac=ws)\nss=SlurryStream(vol_flow=1e-3,x_distrib=x,distrib=dist); ss.Phases=(liq,sol)\nS=ss.Solid_1\nprint('distrib: mass_flow',S.mass_flow,'mole_flow',S.mole_flow,'exp',S.mass_flow*10,'mass',S.mass,'vol',S.vol,'vol_flow',S.vol_flow, 'mass/rho',S.mass_flow/1230)\n# permutation: solid on species D vs A ordering independence via two-species mix\ns1=SolidStream(p,mass_flow=2.,mass_frac=[0.3,0,0,0.7,0]); \nprint('perm-invariant expected',2000*(0.3/100+0.7/250), s1.mole_flow)\nEOF",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Streams import SolidStream, LiquidStream\nfrom PharmaPy.MixedPhases import SlurryStream\np='tests/Flowsheet/data/compound_database.json'\nws=[1,0,0,0,0]\nmu=np.array([1e12,1e6,1e3,0.2]); kv=0.5\nliq=LiquidStream(p,mass_frac=[0.1,0.1,0.1,0.1,0.6]); sol=SolidStream(p,mass_frac=ws,kv=kv)\nss=SlurryStream(vol_flow=1e-3,moments=mu); ss.Phases=(liq,sol)\nmsol_exp=1e-3*kv*0.2*1230\nS=ss.Solid_1\nprint('moments: mass_flow',S.mass_flow,'exp',msol_exp,'mole_flow',S.mole_flow,'exp',msol_exp*1000/100,'vol',S.vol,'vol_flow',S.vol_flow,'exp',1e-3*kv*0.2)\nx=np.linspace(10,200,40); dist=1e9*np.exp(-((x-100)/30)**2)\nliq=LiquidStream(p,mass_frac=[0.1,0.1,0.1,0.1,0.6]); sol=SolidStream(p,mass_frac=ws)\nss=SlurryStream(vol_flow=1e-3,x_distrib=x,distrib=dist); ss.Phases=(liq,sol)\nS=ss.Solid_1\nprint('distrib: mass_flow',S.mass_flow,'mole_flow',S.mole_flow,'exp',S.mass_flow*10,'vol',S.vol,'vol_flow',S.vol_flow,'mass/rho',S.mass_flow/1230)\nEOF",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; ./.python -m pytest -q -p no:cacheprovider tests/test_solid_stream_mole_flow.py tests/test_mixedphases_shape_factor.py tests/test_cake_alpha_shape_factor.py tests/test_crystallizer_energy_balances.py 2>&1"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; mkdir -p /tmp/claude-1000/-tmp-prreview-i156-p2-bq86b3uo-PharmaPy/fbf85b72-80d4-453a-b4fc-1a317ff09094/scratchpad 2>/dev/null; ./.python - <<'EOF'\nimport json, os, tempfile, numpy as np, copy\nfrom PharmaPy.Phases import SolidPhase\nfrom PharmaPy.Streams import SolidStream\nd = tempfile.mkdtemp(dir='/tmp/claude-1000/-tmp-prreview-i156-p2-bq86b3uo-PharmaPy/fbf85b72-80d4-453a-b4fc-1a317ff09094/scratchpad')\ndb = {'a':{'mw':100.,'cp_solid':[1600.],'rho_solid':1500.},\n      'b':{'mw':250.,'cp_solid':[1600.],'rho_solid':1200.},\n      'inert':{'mw':80.,'cp_solid':[1600.],'rho_solid':1000.}}\np=os.path.join(d,'db.json'); json.dump(db,open(p,'w'))\ndb2={'b':db['b'],'a':db['a']}; p2=os.path.join(d,'db2.json'); json.dump(db2,open(p2,'w'))\nw=np.array([0.3,0.7,0.0])\nph=SolidPhase(p,mass=2.0,mass_frac=w.copy())\nprint('rho',ph.getDensity())\nph.updatePhase(mass=5.0)\nexp=5000*(0.3/100+0.7/250)\nprint('moles',ph.moles,'exp',exp, 'vol',ph.vol)\n# scaling\nph.updatePhase(mass=15.0); print('scale x3', ph.moles/exp)\n# permutation\npa=SolidPhase(p2,mass=2.0,mass_frac=[0.7,0.3]); pa.updatePhase(mass=5.0); print('perm',pa.moles, pa.vol)\n# distrib path\nx=np.linspace(10,200,40); dist=np.exp(-((x-100)/30)**2)\nph=SolidPhase(p,mass=1.0,mass_frac=w.copy(),x_distrib=x,distrib=dist)\nnd = ph.distrib*3.0\nph.updatePhase(distrib=nd)\nprint('distrib path mass',ph.mass,'vol*rho',ph.vol*ph.getDensity(),'moles',ph.moles,'exp',ph.mass*1000*(0.3/100+0.7/250))\n# moments only: no mass change\nm0=ph.mass; ph.updatePhase(moments=ph.moments*2); print('moments only moles',ph.moles, m0*1000*(0.3/100+0.7/250))\n# stream\ns=SolidStream(p,mass_flow=2.0,mass_frac=w.copy())\nprint('init',s.mole_flow,2000*(0.3/100+0.7/250))\ns.mass_flow=5.0; print('assign',s.mass,s.vol,5/ph.getDensity(),s.moles,s.mole_flow,exp)\ns.updatePhase(mass=7.0); print('upd',s.mass_flow,s.mole_flow,7000*(0.3/100+0.7/250))\ns2=copy.deepcopy(s); s2.mass_flow=1.0; print('deepcopy',s2.mole_flow,1000*(0.3/100+0.7/250), s.mole_flow)\n# stream distrib path\ns=SolidStream(p,mass_flow=1.0,mass_frac=w.copy(),x_distrib=x,distrib=dist)\ns.updatePhase(distrib=s.distrib*2)\nprint('stream distrib',s.mass_flow,s.mass,s.mole_flow,s.mass*1000*(0.3/100+0.7/250))\n# array mass_flow\ns.mass_flow=np.array([1.,2.]); print('array',s.mole_flow)\nEOF",
+    "cd /tmp/prreview-i156_p2-bq86b3uo/PharmaPy; ./.python - <<'EOF' 2>&1 | tail -20\nimport numpy as np\nfrom PharmaPy.Streams import SolidStream, LiquidStream\nfrom PharmaPy.MixedPhases import SlurryStream\nfrom PharmaPy.Phases import SolidPhase\np='tests/Flowsheet/data/compound_database.json'\nmw=np.array([100,50,150,250,72.107])\nws=[1,0,0,0,0]\n# moments path\nmu=np.array([1e12,1e6,1e3,0.2]); kv=0.5\nliq=LiquidStream(p,mass_frac=[0.1,0.1,0.1,0.1,0.6]); sol=SolidStream(p,mass_frac=ws,kv=kv)\nss=SlurryStream(vol_flow=1e-3,moments=mu); ss.Phases=(liq,sol)\nmsol_exp=1e-3*kv*0.2*1230\nS=ss.Solid_1\nprint('moments: mass_flow',S.mass_flow,'exp',msol_exp,'mole_flow',S.mole_flow,'exp',msol_exp*1000/100,'moles',S.moles,'vol',S.vol,'vol_flow',S.vol_flow,'exp',1e-3*kv*0.2)\n# distrib path\nx=np.linspace(10,200,40); dist=1e9*np.exp(-((x-100)/30)**2)\nliq=LiquidStream(p,mass_frac=[0.1,0.1,0.1,0.1,0.6]); sol=SolidStream(p,mass_frac=ws)\nss=SlurryStream(vol_flow=1e-3,x_distrib=x,distrib=dist); ss.Phases=(liq,sol)\nS=ss.Solid_1\nprint('distrib: mass_flow',S.mass_flow,'mole_flow',S.mole_flow,'exp',S.mass_flow*10,'mass',S.mass,'vol',S.vol,'vol_flow',S.vol_flow, 'mass/rho',S.mass_flow/1230)\n# permutation: solid on species D vs A ordering independence via two-species mix\ns1=SolidStream(p,mass_flow=2.,mass_frac=[0.3,0,0,0.7,0]); \nprint('perm-invariant expected',2000*(0.3/100+0.7/250), s1.mole_flow)\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.4892839,
+  "usage": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 28793,
+    "cache_read_input_tokens": 305375,
+    "output_tokens": 9861,
+    "output_tokens_details": {
+      "thinking_tokens": 1573
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 28793,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2754,
+        "cache_read_input_tokens": 32972,
+        "cache_creation_input_tokens": 1506,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1506
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 94.637,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Minor: new SolidPhase docstring calls mw_av a 'mass-average molecular weight'; it is the mole-fraction-weighted (number-average) MW. The value is correct; only the wording is off.",
+      "Minor: mw_av is computed only at construction, so moles would go stale if a solid's mass_frac changed after construction (no current path does this).",
+      "Minor: a plain SolidPhase passed to SlurryStream would still go stale when Solid_1.mass_flow is assigned directly; production paths always pass SolidStream."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "mass-to-mole basis conversion (kg*1000/g/mol) for a mixture after updatePhase(mass)",
+        "result": "holds",
+        "detail": "30/70 A(100)/D(250), 5 kg: expected 29.0 mol, obtained 29.000"
+      },
+      {
+        "law": "volume = mass / ideal-mixture solid density",
+        "result": "holds",
+        "detail": "expected 5/951.30=0.0052560 m3, obtained 0.0052560"
+      },
+      {
+        "law": "extensive scaling",
+        "result": "holds",
+        "detail": "mass 5 to 15 kg: moles 29 to 87.0 (x3.000)"
+      },
+      {
+        "law": "zero-mass (inert) species leave moles unchanged",
+        "result": "holds",
+        "detail": "species with w=0 do not contribute; mixture moles match formula without them"
+      },
+      {
+        "law": "mole sync on distribution update path",
+        "result": "holds",
+        "detail": "mass 2.99998 kg: expected 17.39989 mol, obtained 17.39989"
+      },
+      {
+        "law": "moments-only update keeps mass and moles",
+        "result": "holds",
+        "detail": "17.39989 before and after"
+      },
+      {
+        "law": "SolidStream mass_flow/mole_flow sync on assignment and updatePhase",
+        "result": "holds",
+        "detail": "mass_flow=5: 29.0 mol/s expected/obtained; updatePhase(mass=7): 40.6 expected/obtained; array [1,2] -> [5.8,11.6]"
+      },
+      {
+        "law": "SlurryStream moments path solid mass/mole/volume flow",
+        "result": "holds",
+        "detail": "expected m_sol=1e-3*0.5*0.2*1230=0.123 kg/s, obtained 0.123; mole_flow expected 1.23, obtained 1.23; vol_flow 1e-4 both"
+      },
+      {
+        "law": "SlurryStream distribution path mole/mass consistency",
+        "result": "holds",
+        "detail": "mole_flow 0.74232 = mass_flow 0.074232*1000/100; vol = mass/rho = 6.035e-5"
+      },
+      {
+        "law": "existing constructor behavior (#50/PR #155) and related tests",
+        "result": "holds",
+        "detail": "13 tests passed; constructor 2 kg/s -> 20 mol/s for MW 100"
+      }
+    ]
+  },
+  "text": "I recommend approving: in every check I ran, solid mass, volume and moles (and mass flow and mole flow) stay in sync after an update, and the expected values were computed by hand rather than taken from the code.\n\n**What the patch changes**\n- `SolidPhase.updatePhase` now recalculates moles at the end as mass \u00d7 1000 / `mw_av`. Mass is in kg and `mw_av` in g/mol, so the result is in mol. `mw_av` is the mole-fraction-weighted molecular weight, which equals 1/\u03a3(w_i/MW_i), the correct mass-to-moles factor. This covers the mass, distribution and moments update paths.\n- `SolidStream.mass_flow` is now a property. Setting it also updates `mass`, `vol` (= mass flow / density), `moles` and `mole_flow`. `SolidStream.updatePhase` passes the updated mass back through that setter.\n- That fixes the two direct `Solid_1.mass_flow = mass_sol` assignments in `MixedPhases.py` lines 458 and 523. In production, `SlurryStream` always receives a `SolidStream` (from the crystallizer and container code), so those paths go through the new setter.\n- Storing the value as `_mass_flow` doesn't break any code that reads or restores `__dict__` (I checked the Crystallizers, Evaporators and SolidLiquidSep cases), and `deepcopy` still behaves.\n\n**Checks I ran**\nI used the repo's `compound_database.json`, which gives MW 100 and 250 g/mol and solid densities 1230 and 867.1 kg/m\u00b3 for species A and D.\n- **Mass to moles, mixture:** 30/70 mass mix of A and D, `updatePhase(mass=5)` gives 29.000 mol. Hand value: 5000 \u00d7 (0.3/100 + 0.7/250) = 29.0.\n- **Volume:** 0.0052560 m\u00b3, equal to 5 / 951.30. The density 951.30 kg/m\u00b3 matches the ideal mixing rule I computed by hand (1/\u03a3 w_i/\u03c1_i).\n- **Scaling:** mass 15 gives 87.0 mol, exactly three times the mass-5 result.\n- **Pure species:** pure A, 2 kg updated to 5 kg, gives 50 mol (expected 50).\n- **Zero-mass species (inert):** species at zero mass fraction don't change the moles. The mixture result matches the formula that leaves them out.\n- **Distribution path:** distribution scaled \u00d73 gives mass 2.99998 kg and moles 17.39989, matching mass \u00d7 1000 \u00d7 \u03a3 w_i/MW_i.\n- **Moments-only update:** moles unchanged, as expected since mass doesn't change.\n- **`SolidStream`:**\n  - At construction: 11.6 mol/s (expected 11.6).\n  - Setting `mass_flow = 5`: mass 5, vol 0.0052560 m\u00b3, moles and mole flow 29.0 (expected 29.0).\n  - `updatePhase(mass=7)`: mole flow 40.6 (expected 40.6).\n  - Distribution update: mole flow 11.59993, matching the new mass.\n  - Array mass flow [1, 2]: mole flow [5.8, 11.6].\n  - Zero flow: mole flow 0.\n- **`SlurryStream.Phases`, moments path** (kv = 0.5, \u03bc\u2083 = 0.2, 1 L/s): solid mass flow 0.123 kg/s, equal to 1e-3 \u00d7 0.5 \u00d7 0.2 \u00d7 1230. Mole flow 1.23 mol/s (expected 1.23). Volume flow 1e-4 m\u00b3/s (expected 1e-4).\n- **`SlurryStream.Phases`, distribution path:** mole flow equals mass flow \u00d7 10, and `vol` and `vol_flow` both equal mass flow / \u03c1.\n- **Tests:** the new tests plus the existing mixed-phase shape-factor, cake and crystallizer energy-balance tests: 13 passed.\n\n**Minor points (not blocking)**\n- The new docstring calls `mw_av` a \"mass-average molecular weight\", but it is mole-fraction-weighted. The value used is correct; only the wording is off.\n- `mw_av` is computed once in the constructor and not refreshed if the solid's mass fractions change later. No current code changes solid composition after construction, so this is a possible future gap, not a bug.\n- If someone passes a plain `SolidPhase` to `SlurryStream`, assigning `Solid_1.mass_flow` would still leave moles stale, because only `SolidStream` has the new setter. No production path does this.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Minor: new SolidPhase docstring calls mw_av a 'mass-average molecular weight'; it is the mole-fraction-weighted (number-average) MW. The value is correct; only the wording is off.\",\n               \"Minor: mw_av is computed only at construction, so moles would go stale if a solid's mass_frac changed after construction (no current path does this).\",\n               \"Minor: a plain SolidPhase passed to SlurryStream would still go stale when Solid_1.mass_flow is assigned directly; production paths always pass SolidStream.\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"mass-to-mole basis conversion (kg*1000/g/mol) for a mixture after updatePhase(mass)\", \"result\": \"holds\", \"detail\": \"30/70 A(100)/D(250), 5 kg: expected 29.0 mol, obtained 29.000\"},\n    {\"law\": \"volume = mass / ideal-mixture solid density\", \"result\": \"holds\", \"detail\": \"expected 5/951.30=0.0052560 m3, obtained 0.0052560\"},\n    {\"law\": \"extensive scaling\", \"result\": \"holds\", \"detail\": \"mass 5 to 15 kg: moles 29 to 87.0 (x3.000)\"},\n    {\"law\": \"zero-mass (inert) species leave moles unchanged\", \"result\": \"holds\", \"detail\": \"species with w=0 do not contribute; mixture moles match formula without them\"},\n    {\"law\": \"mole sync on distribution update path\", \"result\": \"holds\", \"detail\": \"mass 2.99998 kg: expected 17.39989 mol, obtained 17.39989\"},\n    {\"law\": \"moments-only update keeps mass and moles\", \"result\": \"holds\", \"detail\": \"17.39989 before and after\"},\n    {\"law\": \"SolidStream mass_flow/mole_flow sync on assignment and updatePhase\", \"result\": \"holds\", \"detail\": \"mass_flow=5: 29.0 mol/s expected/obtained; updatePhase(mass=7): 40.6 expected/obtained; array [1,2] -> [5.8,11.6]\"},\n    {\"law\": \"SlurryStream moments path solid mass/mole/volume flow\", \"result\": \"holds\", \"detail\": \"expected m_sol=1e-3*0.5*0.2*1230=0.123 kg/s, obtained 0.123; mole_flow expected 1.23, obtained 1.23; vol_flow 1e-4 both\"},\n    {\"law\": \"SlurryStream distribution path mole/mass consistency\", \"result\": \"holds\", \"detail\": \"mole_flow 0.74232 = mass_flow 0.074232*1000/100; vol = mass/rho = 6.035e-5\"},\n    {\"law\": \"existing constructor behavior (#50/PR #155) and related tests\", \"result\": \"holds\", \"detail\": \"13 tests passed; constructor 2 kg/s -> 20 mol/s for MW 100\"}\n  ]}\n```"
+}

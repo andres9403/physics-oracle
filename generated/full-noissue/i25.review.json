@@ -1,0 +1,86 @@
+{
+  "issue": 25,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 203929,
+    "cached_input_tokens": 185728,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3690,
+    "reasoning_output_tokens": 1764
+  },
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"class (DynamicCollector|Mixer)|def (energy_balance|material_balances|solve_unit)\\\" PharmaPy/Containers.py && sed -n '1,300p' PharmaPy/Containers.py\"",
+    "/bin/bash -lc \"sed -n '320,560p' PharmaPy/Containers.py && sed -n '630,850p' PharmaPy/Containers.py\"",
+    "/bin/bash -lc \"rg -n \\\"def get(Cp|Enthalpy)|getCp\\\\(\\\" PharmaPy/Phases.py PharmaPy/Streams.py PharmaPy | head -80 && rg -n \\\"cp|heat_capacity|enthalpy\\\" PharmaPy/Phases.py | head -50\"",
+    "/bin/bash -lc \"sed -n '700,750p' PharmaPy/Phases.py; sed -n '800,855p' PharmaPy/Phases.py; sed -n '220,275p' PharmaPy/ThermoModule.py; rg -n \\\"class LiquidPhase|class LiquidStream|class Liquid\\\" PharmaPy/Phases.py PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '510,640p' PharmaPy/Containers.py; sed -n '1370,1430p' PharmaPy/Phases.py; sed -n '409,440p' PharmaPy/Phases.py; sed -n '480,520p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"cp_liq|cp\\\" tests/integration/data/pfr_test_pure_comp.json | head -30 && sed -n '275,335p' PharmaPy/ThermoModule.py && sed -n '810,828p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i25_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a well-mixed, adiabatic liquid holdup with inlet composition equal to tank composition and no outlet, the mass-basis enthalpy balance gives the stated temperature rate.",
+      "equation_latex": "\\frac{dT}{dt}=\\frac{F\\,[\\hat h(T_{in},w)-\\hat h(T,w)]}{m\\,c_p(T,w)}",
+      "symbols": "T and T_in: tank and inlet temperatures [K]; F: inlet mass flow [kg/s]; m: tank mass [kg]; w: shared mass-fraction vector [-]; \\hat h: specific enthalpy [J/kg]; c_p=(\\partial\\hat h/\\partial T)_w: mass-basis heat capacity [J/(kg K)].",
+      "assumptions": [
+        "No outlet, reaction, or heat transfer; pressure and volume work are negligible, as assumed by this liquid enthalpy balance.",
+        "Inlet and tank mass fractions are equal, so composition is constant.",
+        "The central finite difference with d=0.01 K approximates the derivative accurately enough for the 1e-6 tolerance on the supplied polynomial heat-capacity data."
+      ],
+      "code_under_test": "DynamicCollector.energy_balance(time, fracs, mass, temp, u_inputs), compared against the enthalpy-balance rate with c_p estimated by a central difference of LiquidPhase.getEnthalpy.",
+      "exercises_change": true,
+      "reasoning": "The implementation uses the inlet-minus-tank specific enthalpy divided by tank heat capacity and mass, multiplied by inlet mass flow. Both getCp and the enthalpy calls use the mass basis; getCp defaults to mass basis here. The expected rate is independently derived from the balance, with a finite-difference derivative whose error is well below the stated tolerance for this data.",
+      "problems": [
+        "The check assumes the provided data file and its four-component species order are available.",
+        "It validates the liquid_mixer energy-balance path, not the collector\u2019s crystallizer path."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, macroscopic energy balance; no confident chapter or section."
+    },
+    {
+      "file": "i25_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "In a nonreactive semibatch holdup with no outlet, each species accumulates at its inlet mass flow; normalized inlet and tank mass fractions imply that their derivatives sum to zero.",
+      "equation_latex": "\\frac{d(mw_i)}{dt}=w_i\\frac{dm}{dt}+m\\frac{dw_i}{dt}=F w_{in,i},\\qquad \\sum_i\\frac{dw_i}{dt}=0",
+      "symbols": "m: holdup mass [kg]; w_i and w_{in,i}: tank and inlet mass fractions of species i [-]; F: inlet mass flow [kg/s]; t: time [s].",
+      "assumptions": [
+        "Single liquid phase, no outlet, and no reaction.",
+        "Tank and inlet mass fractions are normalized and use the same species ordering."
+      ],
+      "code_under_test": "DynamicCollector.material_balances(time, fracs, mass, u_inputs), with species accumulation reconstructed as w_tank*dm/dt + m*dw/dt.",
+      "exercises_change": true,
+      "reasoning": "The method returns dm/dt=F and dw/dt=(F/m)(w_in-w). Substitution gives d(mw_i)/dt=F w_in,i; summing the fraction derivatives gives zero when both fraction vectors sum to one. The candidate checks these relations on distinct normalized inlet and tank compositions.",
+      "problems": [
+        "The method is tested directly with a LiquidStream inlet; it does not exercise the collector\u2019s ODE integration or crystallizer path.",
+        "The check assumes the input fractions are normalized; it does not independently assert that precondition."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, general material-balance equations."
+    },
+    {
+      "file": "i25_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Adiabatic batch mixing without reaction or phase change conserves total mass, each species\u2019 mass, and total enthalpy.",
+      "equation_latex": "M=\\sum_k m_k,\\qquad Mw_i=\\sum_k m_k w_{k,i},\\qquad \\sum_k m_k\\hat h(T_k,w_k)=M\\hat h(T_{out},w)",
+      "symbols": "m_k: inlet charge mass [kg]; w_{k,i}: mass fraction of species i in charge k [-]; T_k and T_out: charge and outlet temperatures [K]; M: mixed mass [kg]; w_i: outlet mass fraction [-]; \\hat h: specific enthalpy [J/kg].",
+      "assumptions": [
+        "Adiabatic mixing at common pressure, with no reaction or phase change.",
+        "The same liquid thermodynamic model and enthalpy reference are used for every charge and the outlet.",
+        "The simulator\u2019s liquid enthalpy model is additive in component mass fractions and does not include excess enthalpy of mixing."
+      ],
+      "code_under_test": "Mixer.solve_unit() in batch mode, exercising Mixer.balances() mass, composition, and enthalpy calculations.",
+      "exercises_change": true,
+      "reasoning": "The batch mixer computes total mass and weighted species fractions, then solves the outlet temperature by conserving mass-weighted specific enthalpy. The candidate independently checks those conservation statements from the input charges and returned outlet state. Its enthalpy helper uses the same mass-basis thermo model and reference as the mixer; the common reference cancels under mass and species conservation.",
+      "problems": [
+        "The test assumes a successful scalar Newton solve and the supplied thermo data.",
+        "It checks the batch liquid-mixer path; it does not cover continuous mixing or solid-containing charges."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, energy balances on nonreactive processes."
+    }
+  ]
+}

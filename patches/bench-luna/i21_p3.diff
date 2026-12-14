@@ -1,0 +1,52 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index c90db8b..f69a3f7 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -299,8 +299,8 @@ class Drying:
+         # ----- Liquid phase
+         dens_liq = self.rho_liq
+ 
+-        # Convert molar drying rates to mass rates for the liquid balance (#20).
+-        # Gas and energy balances still use molar rates pending #21 and #48.
++        # Convert molar drying rates to mass rates for the mass-fraction
++        # balances.
+         mw_volatiles = self.Liquid_1.mw[self.idx_volatiles] / 1000  # [kg/mol]
+         dry_rate_mass = dry_rate[:, self.idx_volatiles] * mw_volatiles  # [kg/m**3/s]
+         sum_dry = dry_rate_mass.sum(axis=1)  # [kg/m**3/s]
+@@ -323,7 +323,9 @@ class Drying:
+ 
+         convection = -u_gas * dygas_dz / epsilon_gas
+         # Transfer term
+-        transfer_gas = dry_rate.T / epsilon_gas / dens_gas/ (1 - satur)
++        mw_gas_components = self.Liquid_1.mw / 1000  # [kg/mol]
++        transfer_gas = ((dry_rate * mw_gas_components).T / epsilon_gas /
++                        dens_gas / (1 - satur))
+         # Dynamic saturation correction term
+         total_mass_correction = y_gas.T / (1 - satur) * dsat_dt
+ 
+diff --git a/tests/test_drying_model.py b/tests/test_drying_model.py
+index dd2767e..059ad34 100644
+--- a/tests/test_drying_model.py
++++ b/tests/test_drying_model.py
+@@ -36,7 +36,7 @@ def test_material_balance_converts_molar_drying_rate_to_mass_for_saturation():
+     ])
+     inputs = {"mass_frac": np.array([0.01, 0.98, 0.01])}
+ 
+-    dsat_dt, _, _ = dryer.material_balance(
++    dsat_dt, dygas_dt, _ = dryer.material_balance(
+         time=0.0,
+         satur=satur,
+         temp_gas=temp_gas,
+@@ -53,3 +53,12 @@ def test_material_balance_converts_molar_drying_rate_to_mass_for_saturation():
+     expected_dsat_dt = -mass_rate / dryer.rho_liq / dryer.porosity
+ 
+     np.testing.assert_allclose(dsat_dt, expected_dsat_dt)
++
++    epsilon_gas = dryer.porosity * (1 - satur)
++    expected_transfer = (dry_rate * (dryer.Liquid_1.mw / 1000)).T
++    expected_transfer /= epsilon_gas * dens_gas * (1 - satur)
++    expected_total_mass_correction = y_gas.T / (1 - satur) * expected_dsat_dt
++    np.testing.assert_allclose(
++        dygas_dt,
++        (expected_transfer + expected_total_mass_correction).T,
++    )

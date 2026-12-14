@@ -1,0 +1,75 @@
+diff --git a/PharmaPy/DynamicExtraction.py b/PharmaPy/DynamicExtraction.py
+index 4171380..cade25d 100644
+--- a/PharmaPy/DynamicExtraction.py
++++ b/PharmaPy/DynamicExtraction.py
+@@ -426,6 +426,12 @@ class DynamicExtractor:
+         if di_sdot is not None:
+             dxij_dt = dxij_dt - di_sdot['x_i']  # [1/s]
+ 
++        # Mole fractions have one dependent component per phase. Replace the
++        # final component balance and equilibrium relation with closure so the
++        # stage compositions remain on the unit-sum manifold.
++        dxij_dt[:, -1] = np.sum(x_i, axis=1) - 1  # [-]
++        equilibrium_alg[:, -1] = np.sum(y_i, axis=1) - 1  # [-]
++
+         out = [dxij_dt, equilibrium_alg]  # [1/s, -]
+ 
+         return out
+diff --git a/tests/test_dynamic_extractor_normalization.py b/tests/test_dynamic_extractor_normalization.py
+new file mode 100644
+index 0000000..0184844
+--- /dev/null
++++ b/tests/test_dynamic_extractor_normalization.py
+@@ -0,0 +1,52 @@
++"""Regression tests for DynamicExtractor stage composition closure."""
++
++import numpy as np
++import pytest
++
++import PharmaPy.DynamicExtraction as dynamic_extraction
++
++
++pytestmark = pytest.mark.unit
++
++
++def test_material_balances_close_both_phase_compositions():
++    """The final component rows enforce unit sums for both phase fractions."""
++    extractor = dynamic_extraction.DynamicExtractor(num_stages=1)
++    extractor.num_comp = 2
++    extractor.eff = 1.0
++    extractor.k_fun = lambda x, y, temp: np.array([[0.4, 1.5]])
++
++    x_i = np.array([[0.2, 0.7]])
++    y_i = np.array([[0.3, 0.8]])
++    x_augm = np.vstack(([0.6, 0.4], x_i))
++    y_augm = np.vstack((y_i, [0.5, 0.5]))
++    augm_arrays = (
++        x_augm,
++        y_augm,
++        np.array([298.15, 298.15, 298.15]),
++        np.array([10.0, 10.0]),
++        np.array([8.0, 8.0]),
++    )
++
++    material, equilibrium = extractor.material_balances(
++        time=0.0,
++        x_i=x_i,
++        y_i=y_i,
++        holdup_light=np.array([10.0]),
++        holdup_heavy=np.array([8.0]),
++        u_int=np.array([0.0]),
++        temp=np.array([298.15]),
++        di_sdot=None,
++        augm_arrays=augm_arrays,
++    )
++
++    assert material[0, -1] == pytest.approx(x_i.sum() - 1.0)
++    assert equilibrium[0, -1] == pytest.approx(y_i.sum() - 1.0)
++
++    # The remaining component equations still use the original balance and
++    # equilibrium relations.
++    expected_balance = (y_augm[1, 0] * 8 + x_augm[0, 0] * 10
++                        - y_augm[0, 0] * 8 - x_augm[1, 0] * 10)
++    expected_balance /= 10 + 8 * 0.4
++    assert material[0, 0] == pytest.approx(expected_balance)
++    assert equilibrium[0, 0] == pytest.approx(0.4 * x_i[0, 0] - y_i[0, 0])

@@ -1,0 +1,2 @@
+# issue 48: High: [Drying] Energy terms multiply molar drying rates by mass-basis heat quantities
+# PR #116 fix/issue-48-drying-energy-rate-basis  pre=2a59adaf00 post=158213d172

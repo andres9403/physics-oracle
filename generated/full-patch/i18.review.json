@@ -1,0 +1,87 @@
+{
+  "issue": 18,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 184351,
+    "cached_input_tokens": 171648,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2883,
+    "reasoning_output_tokens": 1033
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '620,760p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getEnthalpy|def frac_to_frac|class VaporPhase|class ThermoPhysicalManager\\\" PharmaPy/Phases.py && sed -n '300,430p' PharmaPy/Phases.py && sed -n '540,625p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '340,410p' PharmaPy/Phases.py && sed -n '1,120p' PharmaPy/Phases.py && sed -n '506,555p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '350,410p' PharmaPy/ThermoModule.py && rg -n \\\"def frac_to_frac\\\" PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '401,435p' PharmaPy/ThermoModule.py && sed -n '240,310p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '205,270p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i18_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Specific and molar enthalpy describe the same extensive energy per different amount bases; multiplying the mass-specific value by the mixture molar mass converts J/kg to J/mol.",
+      "equation_latex": "\\hat{h}_{mass}\\frac{\\bar{M}}{1000}=\\hat{h}_{mole},\\qquad \\bar{M}=\\sum_i x_iM_i",
+      "symbols": "\\hat{h}_{mass}: mixture enthalpy in J/kg; \\hat{h}_{mole}: mixture enthalpy in J/mol; \\bar{M}: mixture mean molar mass in g/mol; x_i: species mole fraction; M_i: species molar mass in g/mol; 1000: g/kg conversion.",
+      "assumptions": [
+        "Both outputs use the same temperature, reference temperature, and composition.",
+        "Molar masses are in g/mol, as used by the code.",
+        "The composition vector matches the species ordering in the compound database."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getEnthalpy, called with total_h=True for both basis='mass' and basis='mole'.",
+      "exercises_change": true,
+      "reasoning": "The check compares two basis representations of the same mixture enthalpy. The conversion is an independently stated dimensional identity, and the code has separate mass- and mole-basis weighting for sensible and vaporization contributions. In the pre-patch implementation, the mass-basis vaporization contribution is weighted by mole fractions, so the identity can be violated; using mass fractions for that contribution restores the basis conversion.",
+      "problems": [
+        "The fixed five-entry composition assumes the compound database has exactly five species in the expected order.",
+        "The stated all-subcritical assumption is stronger than necessary for the basis conversion; the code also has a supercritical sensible-heat branch."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes (specific and molar properties)."
+    },
+    {
+      "file": "i18_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the ideal-mixture model with no excess enthalpy, mixture mass-specific enthalpy is the mass-fraction-weighted sum of the component mass-specific enthalpies at the same state and reference.",
+      "equation_latex": "\\hat{h}_{mass}(T;w)=\\sum_i w_i\\hat{h}^{pure}_{i,mass}(T),\\qquad w_i=\\frac{x_iM_i}{\\sum_jx_jM_j}",
+      "symbols": "\\hat{h}_{mass}: mixture enthalpy in J/kg; \\hat{h}^{pure}_{i,mass}: pure-component enthalpy in J/kg; w_i: mass fraction; x_i: mole fraction; M_i: molar mass; T: temperature.",
+      "assumptions": [
+        "The model has no enthalpy-of-mixing or excess-enthalpy term.",
+        "The pure-component and mixture calls use the same temperature and reference state.",
+        "Composition vectors use the same species ordering and molar-mass units as the database."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getEnthalpy with total_h=True and basis='mass'; pure-component calls use unit composition vectors and the mixture call supplies mass_frac.",
+      "exercises_change": true,
+      "reasoning": "With no mixing term, component enthalpies add on an extensive basis, so dividing by total mass yields the mass-fraction-weighted sum. Evaluating pure-component states supplies the component values while the mass-composition mixture call exercises the weighting under review. The check can detect the current mismatch where the mass-basis vaporization term is weighted by mole fractions.",
+      "problems": [
+        "The fixed five-entry mixture composition assumes the database contains exactly five species in the expected order.",
+        "Pure-component enthalpies are obtained through the same function under test, so a bug shared by pure and mixture calls could escape; the check specifically tests the composition-weighting relation."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (ideal-solution enthalpy and zero heat of mixing)."
+    },
+    {
+      "file": "i18_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For ideal streams mixed adiabatically at a common temperature, total enthalpy is conserved; the outlet composition is mass-weighted, so its mass-specific enthalpy obeys the corresponding linear mixing relation.",
+      "equation_latex": "m_1\\hat{h}_{mass}(T;w^{(1)})+m_2\\hat{h}_{mass}(T;w^{(2)})=(m_1+m_2)\\hat{h}_{mass}\\!\\left(T;\\frac{m_1w^{(1)}+m_2w^{(2)}}{m_1+m_2}\\right)",
+      "symbols": "m_1,m_2: stream masses in kg; w^{(k)}: stream mass-fraction vector; \\hat{h}_{mass}: mixture enthalpy in J/kg; T: common temperature.",
+      "assumptions": [
+        "The streams and resulting mixture share a temperature and enthalpy reference state.",
+        "There is no heat or work transfer and no excess enthalpy of mixing.",
+        "The mass-fraction vectors describe the same species in the same order."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getEnthalpy with total_h=True and basis='mass', evaluated for two stream compositions and their mass-weighted mixture.",
+      "exercises_change": true,
+      "reasoning": "This is a metamorphic check with related but distinct compositions. Under the stated ideal-mixture and common-temperature assumptions, component enthalpies add, requiring the extensive enthalpy relation. The current mass-basis vaporization contribution uses mole fractions, which generally breaks linearity in mass fractions.",
+      "problems": [
+        "The fixed five-entry compositions assume exactly five database species in the expected order.",
+        "The relation checks isothermal mixing at a common temperature; it does not calculate the outlet temperature for general adiabatic mixing of streams at different temperatures."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes (energy balances on mixing streams)."
+    }
+  ]
+}

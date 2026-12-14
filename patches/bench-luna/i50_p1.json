@@ -1,0 +1,42 @@
+{
+  "issue": 50,
+  "patch": "i50_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "3350574d80",
+  "error": null,
+  "usage": {
+    "input_tokens": 413005,
+    "cached_input_tokens": 362752,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2768,
+    "reasoning_output_tokens": 911
+  },
+  "duration_s": 85.4,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_solid_phase_amounts.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_solid_phase_amounts.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g '*Phase*' -g '*phase*' tests PharmaPy | head -100 && rg -n \\\"class SolidPhase|def __set_amounts|SolidPhase\\\\(\\\" PharmaPy/Phases.py tests\"",
+    "/bin/bash -lc \"sed -n '180,255p' PharmaPy/Phases.py && sed -n '800,955p' PharmaPy/Phases.py && rg --files tests | head -80 && rg -n \\\"SolidPhase|mass_frac|x_distrib|moles\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,100p' tests/test_phases_vapor_enthalpy.py && sed -n '1,180p' tests/conftest.py && rg --files | rg '(json|dat)\"'$'\"' | head -40 && sed -n '1,120p' PharmaPy/Streams.py | tail -5\"",
+    "/bin/bash -lc \"rg -n \\\"def getDensity|class ThermoPhysicalManager|self\\\\.rho\\\" PharmaPy/Phases.py PharmaPy/PhysicalProperties.py PharmaPy -g '*.py' | head -60 && sed -n '1,160p' PharmaPy/Phases.py && sed -n '955,1035p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '105,190p' PharmaPy/ThermoModule.py && sed -n '270,330p' PharmaPy/ThermoModule.py && sed -n '1035,1085p' PharmaPy/Phases.py && rg -n 'rho_solid' tests/Flowsheet/data/compound_database.json | head\"",
+    "/bin/bash -lc \"rg -n \\\"def ParseDatabase|def frac_to_frac\\\" PharmaPy/ThermoModule.py && sed -n '35,105p' PharmaPy/ThermoModule.py && sed -n '1,35p' tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_phase_amounts.py -q'",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff -- PharmaPy/Phases.py tests/test_solid_phase_amounts.py'",
+    "/bin/bash -lc 'git status --short && git diff -- PharmaPy/Phases.py && git diff --no-index /dev/null tests/test_solid_phase_amounts.py'",
+    "/bin/bash -lc 'file PharmaPy/Phases.py && git diff --numstat -- PharmaPy/Phases.py && git diff --check -- tests/test_solid_phase_amounts.py'"
+  ],
+  "summary": "Fixed `SolidPhase` to calculate moles from finalized `self.mass` and convert kilograms to grams. Added regression tests for explicit and moments-derived mass; both pass with `./.python -m pytest tests/test_solid_phase_amounts.py -q`."
+}

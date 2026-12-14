@@ -1,0 +1,83 @@
+{
+  "issue": 101,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 83989,
+    "cached_input_tokens": 70016,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3641,
+    "reasoning_output_tokens": 1882
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '620,775p' PharmaPy/Phases.py && sed -n '490,630p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"rg -n \\\"class Drying|def __init__|def energy_balance\\\" PharmaPy/Drying_Model.py && sed -n '350,510p' PharmaPy/Drying_Model.py && sed -n '1,90p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i101_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Adding a supercritical carrier species must leave each condensable species\u2019 pure-component latent heat unchanged, while the carrier\u2019s latent heat is zero and the species axis remains aligned.",
+      "equation_latex": "\\Delta h^{\\mathrm{vap}}_{i,\\,S\\cup\\{N_2\\}}(T)=\\Delta h^{\\mathrm{vap}}_{i,\\,S}(T)\\quad(i\\in S),\\qquad \\Delta h^{\\mathrm{vap}}_{N_2}(T)=0",
+      "symbols": "\\Delta h^{\\mathrm{vap}}_i is species i\u2019s latent heat [J/kg or J/mol, according to basis]; S is the set of condensable species; N_2 is the nitrogen carrier; T is temperature [K].",
+      "assumptions": [
+        "Latent heat is a pure-component property and does not depend on other species in the property list.",
+        "Nitrogen is above its critical temperature and water and ethanol are below theirs at the tested temperatures.",
+        "The method\u2019s species axis is expected to retain one column per species."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getHeatVaporization",
+      "exercises_change": true,
+      "reasoning": "The method computes latent heat from species-specific critical temperatures, reference temperatures, and enthalpies; other species do not enter that calculation. Comparing the condensables\u2019 outputs before and after adding nitrogen is a valid metamorphic check. The shape assertion also catches loss of the supercritical species column, and the zero assertion checks its latent heat.",
+      "problems": [
+        "Uses synthetic nitrogen, water, and ethanol property arrays rather than the repository\u2019s property database; the tested temperatures satisfy the stated critical-temperature assumptions."
+      ],
+      "reference": "Poling, Prausnitz, and O\u2019Connell, The Properties of Gases and Liquids, 5th ed. (pure-component vapor-pressure and latent-heat correlations)."
+    },
+    {
+      "file": "i101_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Mass- and mole-basis latent heats for a species convert through its molar mass; at that species\u2019 reference temperature, the mole-basis value equals its tabulated reference enthalpy.",
+      "equation_latex": "\\Delta h^{\\mathrm{vap}}_{i,\\mathrm{mass}}(T_k)\\frac{M_i}{1000}=\\Delta h^{\\mathrm{vap}}_{i,\\mathrm{mol}}(T_k),\\qquad \\Delta h^{\\mathrm{vap}}_{i,\\mathrm{mol}}(T_{\\mathrm{ref},i})=\\Delta h^{\\mathrm{vap}}_{i,\\mathrm{ref}}",
+      "symbols": "\\Delta h^{\\mathrm{vap}}_{i,\\mathrm{mass}} is latent heat [J/kg]; \\Delta h^{\\mathrm{vap}}_{i,\\mathrm{mol}} and \\Delta h^{\\mathrm{vap}}_{i,\\mathrm{ref}} are latent heats [J/mol]; M_i is molar mass [g/mol]; T_k is a requested temperature [K]; T_{\\mathrm{ref},i} is species i\u2019s reference temperature [K].",
+      "assumptions": [
+        "The method\u2019s mass-basis output is converted from the same molar latent heat using molar mass in g/mol.",
+        "Nitrogen is supercritical at all tested temperatures and therefore has zero latent heat on both bases.",
+        "The tabulated reference enthalpies and molar masses are supplied consistently for each synthetic species."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getHeatVaporization",
+      "exercises_change": true,
+      "reasoning": "The unit conversion follows directly from J/kg multiplied by kg/mol. The anchor checks independently compare the method\u2019s output at each species\u2019 reference temperature with the supplied tabulated value. The shape checks exercise the intended full species axis, including the zero nitrogen column.",
+      "problems": [
+        "Uses synthetic species properties. The tested temperatures include nitrogen above its critical temperature and both condensables below theirs, so the zero-column assumption applies."
+      ],
+      "reference": "Poling, Prausnitz, and O\u2019Connell, The Properties of Gases and Liquids, 5th ed. (Watson correlation for latent heat)."
+    },
+    {
+      "file": "i101_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With heat transfer and heat loss set to zero, latent evaporation cools the condensed phase at a rate equal to the sum of each volatile species\u2019 mass drying rate times its own mass-basis latent heat, divided by the condensed-phase volumetric heat capacity.",
+      "equation_latex": "\\left.\\frac{dT_{c,n}}{dt}\\right|_{\\mathrm{latent}}=-\\frac{\\sum_{j\\in V}\\dot m_{n,j}\\lambda_j(T_{c,n})}{\\rho_s(1-\\varepsilon)c_{p,s}+\\varepsilon S_n c_{p,l}\\rho_l},\\qquad \\lambda_j(T_{\\mathrm{ref},j})=\\frac{1000\\,\\Delta h^{\\mathrm{vap}}_{j,\\mathrm{ref}}}{M_j}",
+      "symbols": "T_{c,n} is condensed-phase temperature at node n [K]; V is the volatile-species set; \\dot m_{n,j} is species j\u2019s drying rate [kg/m^3/s]; \\lambda_j is its latent heat [J/kg]; \\rho_s and \\rho_l are solid and liquid densities [kg/m^3]; \\varepsilon is porosity; c_{p,s} and c_{p,l} are heat capacities [J/kg/K]; S_n is saturation; \\Delta h^{\\mathrm{vap}}_{j,\\mathrm{ref}} is reference latent heat [J/mol]; M_j is molar mass [g/mol].",
+      "assumptions": [
+        "Gas-to-solid heat transfer and condensed-phase heat loss are zero in the constructed case.",
+        "The carrier drying rate is zero; the volatile rates are mass-basis rates aligned with their species.",
+        "The condensed temperature equals the volatile species\u2019 reference temperatures, so their latent heats equal the independently supplied reference values after unit conversion.",
+        "Saturation is zero, removing the liquid contribution to the denominator.",
+        "The gas-convection stub and other gas-side quantities do not affect the condensed-phase derivative being checked."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.energy_balance and PharmaPy.Phases.VaporPhase.getHeatVaporization",
+      "exercises_change": true,
+      "reasoning": "The expected derivative is independently calculated from supplied latent enthalpies, molar masses, rates, and the solid heat-capacity term. The direct energy-balance call checks species-by-species latent pairing and the condensed-phase sign and denominator, with both single-node and multi-node cases. Its tolerance allows floating-point arithmetic while remaining tight for this algebraic evaluation.",
+      "problems": [
+        "The exact reference-temperature setup avoids Watson extrapolation, so this check verifies the latent pairing and energy-balance contribution, not the temperature dependence of the latent heat.",
+        "The zero-gradient flux stub isolates the condensed-phase law; this candidate does not validate the gas energy balance."
+      ],
+      "reference": "None confident."
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "patch": "i18_p1",
+  "issue": 18,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i18_p1-odm28qm4/PharmaPy; cat tests/integration/data/pfr_test_pure_comp.json | head -60; grep -rn \"getHeatVaporization\\|getEnthalpy(.*mass\\|frac_to_frac\" PharmaPy/*.py | head -40",
+    "cd /tmp/prreview-i18_p1-odm28qm4/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import VaporPhase\np='tests/integration/data/pfr_test_pure_comp.json'\nph=VaporPhase(p,temp=400,moles=1,mole_frac=[0.5,0,0.5,0])\nmw=ph.mw; T=400; Tr=298.15\nx=np.array([0.5,0,0.5,0]); w=x*mw/(x@mw)\n# independent: per species molar H = int cp_liq + dHvap*watson\ndef hi(T):\n    out=[]\n    for c,tc,tr,dh in zip(ph.cp_liq,ph.t_crit,ph.tref_hvap,ph.delta_hvap):\n        e=np.arange(len(c))+1\n        s=np.sum(np.array(c)/e*(T**e-Tr**e))\n        lat=dh*((tc-T)/(tc-tr))**0.38 if T<tc else 0\n        out.append(s+lat)\n    return np.array(out)\nh=hi(T)\nhmole_exp=x@h; hmass_exp=hmole_exp/(x@mw)*1000\nprint('mw',mw)\nprint('mole', ph.getEnthalpy(basis='mole'), hmole_exp)\nprint('mass', ph.getEnthalpy(basis='mass'), hmass_exp, (w*h/mw*1000).sum())\n# scaling: frac only -> moles irrelevant; permutation not possible w/o file; inert: add zero species unchanged already\n# passing mass_frac explicitly\nprint('mass via mass_frac', ph.getEnthalpy(basis='mass',mass_frac=w))\nprint('mass via mole_frac', ph.getEnthalpy(basis='mass',mole_frac=x))\n# multi temperature\nTs=np.array([350.,400.,450.])\ntry:\n    print('multiT mass', ph.getEnthalpy(temp=Ts,basis='mass'), [hi(t)@x/(x@mw)*1000 for t in Ts])\n    print('multiT mole', ph.getEnthalpy(temp=Ts,basis='mole'), [hi(t)@x for t in Ts])\nexcept Exception as e: print('multiT err',repr(e))\n# 2D fracs\nX=np.tile(x,(3,1))\nfor b in ['mass','mole']:\n    try: print('2D',b, ph.getEnthalpy(temp=Ts,mole_frac=X,basis=b))\n    except Exception as e: print('2D err',b,repr(e))\n# total_h False consistency\nhm=ph.getEnthalpy(basis='mass',total_h=False); print('per-species mass',hm, h/mw*1000)\n# supercritical for A/solv (540.2) at 560\ntry:\n    print('super mass', ph.getEnthalpy(temp=560,basis='mass'), 'mole/mw', ph.getEnthalpy(temp=560,basis='mole')/(x@mw)*1000)\nexcept Exception as e: print('super err',repr(e))\nEOF",
+    "cd /tmp/prreview-i18_p1-odm28qm4/PharmaPy; ./.python - <<'EOF' 2>&1 | tail -5\nimport numpy as np\nfrom PharmaPy.Phases import VaporPhase\nph=VaporPhase('tests/integration/data/pfr_test_pure_comp.json',temp=400,moles=1,mole_frac=[0.5,0,0.5,0])\nph.getEnthalpy(temp=np.array([350.,400.,450.]),basis='mass')\nEOF\n./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import VaporPhase\nph=VaporPhase('tests/integration/data/pfr_test_pure_comp.json',temp=400,moles=1,mole_frac=[0.5,0,0.5,0])\n# multi-T via scalar loop; old mole-basis unchanged? compare against old formula\nx=ph.mole_frac\nfor T in [300,350,500]:\n    hs=super(VaporPhase,ph).getEnthalpy(T,298.15,ph.mass_frac,x,phase='liquid',basis='mole')\n    print(T, ph.getEnthalpy(temp=T,basis='mole'), hs+ph.getHeatVaporization(T,basis='mole')@x)\n# metamorphic: equal-MW check -> mass basis mixing irrelevant; consistency across compositions\nfor x in [[1,0,0,0],[0,0,1,0],[0.2,0.3,0.1,0.4]]:\n    ph=VaporPhase('tests/integration/data/pfr_test_pure_comp.json',temp=420,moles=3,mole_frac=x)\n    print(x, ph.getEnthalpy(basis='mass'), ph.getEnthalpy(basis='mole')*1000/ph.mw_av)\nEOF\ncd tests && ../.python -m pytest -q test_vapor_enthalpy.py 2>&1 | tail -3",
+    "./.python - <<'EOF'\nimport numpy as np, traceback\nfrom PharmaPy.Phases import VaporPhase\nf='tests/integration/data/pfr_test_pure_comp.json'\nph=VaporPhase(f,temp=400,moles=1,mole_frac=[0.5,0,0.5,0])\ntry: ph.getEnthalpy(temp=np.array([350.,400.,450.]),basis='mass')\nexcept Exception: print(traceback.format_exc().splitlines()[-4:])\nx=ph.mole_frac\nfor T in [300,350,500]:\n    hs=super(VaporPhase,ph).getEnthalpy(T,298.15,ph.mass_frac,x,phase='liquid',basis='mole')\n    print(T, ph.getEnthalpy(temp=T,basis='mole'), hs+ph.getHeatVaporization(T,basis='mole')@x)\nfor x in [[1,0,0,0],[0,0,1,0],[0.2,0.3,0.1,0.4]]:\n    ph=VaporPhase(f,temp=420,moles=3,mole_frac=x)\n    print(x, ph.getEnthalpy(basis='mass'), ph.getEnthalpy(basis='mole')*1000/ph.mw_av)\nEOF"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i18_p1-odm28qm4/PharmaPy; ./.python - <<'EOF' 2>&1 | tail -5\nimport numpy as np\nfrom PharmaPy.Phases import VaporPhase\nph=VaporPhase('tests/integration/data/pfr_test_pure_comp.json',temp=400,moles=1,mole_frac=[0.5,0,0.5,0])\nph.getEnthalpy(temp=np.array([350.,400.,450.]),basis='mass')\nEOF\n./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import VaporPhase\nph=VaporPhase('tests/integration/data/pfr_test_pure_comp.json',temp=400,moles=1,mole_frac=[0.5,0,0.5,0])\n# multi-T via scalar loop; old mole-basis unchanged? compare against old formula\nx=ph.mole_frac\nfor T in [300,350,500]:\n    hs=super(VaporPhase,ph).getEnthalpy(T,298.15,ph.mass_frac,x,phase='liquid',basis='mole')\n    print(T, ph.getEnthalpy(temp=T,basis='mole'), hs+ph.getHeatVaporization(T,basis='mole')@x)\n# metamorphic: equal-MW check -> mass basis mixing irrelevant; consistency across compositions\nfor x in [[1,0,0,0],[0,0,1,0],[0.2,0.3,0.1,0.4]]:\n    ph=VaporPhase('tests/integration/data/pfr_test_pure_comp.json',temp=420,moles=3,mole_frac=x)\n    print(x, ph.getEnthalpy(basis='mass'), ph.getEnthalpy(basis='mole')*1000/ph.mw_av)\nEOF\ncd tests && ../.python -m pytest -q test_vapor_enthalpy.py 2>&1 | tail -3"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.23381169999999998,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 12434,
+    "cache_read_input_tokens": 99504,
+    "output_tokens": 5701,
+    "output_tokens_details": {
+      "thinking_tokens": 854
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12434,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2094,
+        "cache_read_input_tokens": 20041,
+        "cache_creation_input_tokens": 842,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 842
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 52.006,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking: the new regression test uses species A/B with nearly equal MW (105.5 vs 99.2), so it only weakly separates the old and new code; a mixture including species C (MW 205) would be a stronger test",
+      "Problem already there, not introduced by this patch: getEnthalpy with an array of temperatures raises a broadcast ValueError at Phases.py:697",
+      "Problem already there, not introduced by this patch: in the supercritical case, getHeatVaporization(basis='mass') returns only the subcritical subset, so np.dot with the full-length fraction array would mismatch (could not run it: test data has no cp_vapor)"
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Mass-basis mixture specific enthalpy = sum w_i h_i/MW_i",
+        "result": "holds",
+        "detail": "A/C equimolar 400K: expected 382223.366 J/kg, obtained 382223.366"
+      },
+      {
+        "law": "Basis consistency h_mass = h_mole*1000/MW_av",
+        "result": "holds",
+        "detail": "pure A 493298.14 vs 493298.14; pure C 333908.71 vs 333908.71; 4-species mix 526509.97 vs 526509.97"
+      },
+      {
+        "law": "Mole-basis result unchanged (old formula)",
+        "result": "holds",
+        "detail": "T=300/350/500 K: 54454.495/56905.148/62946.114 identical"
+      },
+      {
+        "law": "Same result whether composition is given as mass or mole fractions",
+        "result": "holds",
+        "detail": "382223.366 both ways"
+      },
+      {
+        "law": "Per-species J/kg values (total_h=False)",
+        "result": "holds",
+        "detail": "matches h_i/MW_i*1000 for all 4 species"
+      },
+      {
+        "law": "Array-of-temperatures input",
+        "result": "error",
+        "detail": "ValueError broadcast (3,) vs (4,) at Phases.py:697, before the patched line"
+      }
+    ]
+  },
+  "text": "I recommend approving. The patch fixes the bug: with mass basis, the latent-heat term is now weighted by mass fractions. Mass-basis and mole-basis vapor enthalpies now agree, and the mole-basis result is unchanged.\n\n**The change.** In `VaporPhase.getEnthalpy` (`PharmaPy/Phases.py:730`), `getHeatVaporization(temp, basis='mass')` returns each species' latent heat in J/kg. The sensible-heat part from the parent class is already mass-fraction-weighted J/kg. So the mixture value must be \u03a3 w\u1d62\u00b7\u0394Hvap\u1d62, using mass fractions. The patch now picks `mass_frac` for mass basis and `mole_frac` otherwise, which is the right weighting for each basis. `mass_frac` and `mole_frac` are always both set earlier in the function, so neither can be `None` here.\n\n**Checks I ran.** I used the `pfr_test_pure_comp.json` species, whose molecular weights range from 72 to 205. Expected values came from my own sum: for each species, the integral of cp_liq dT plus a Watson-corrected latent heat.\n\n| Law / relation | Expected | Patched code | Result |\n|---|---|---|---|\n| Mass-basis mixture enthalpy (A/C equimolar, 400 K) | 382223.366 J/kg (\u03a3w\u1d62h\u1d62/MW\u1d62, also \u03a3x\u1d62h\u1d62/MW_av) | 382223.366 | holds |\n| Mole-basis enthalpy | 59285.539 J/mol | 59285.539 | holds |\n| Mass basis = mole basis \u00d71000/MW_av, pure A | 493298.14 | 493298.14 | holds |\n| Same, pure C | 333908.71 | 333908.71 | holds |\n| Same, 4-species mix 0.2/0.3/0.1/0.4 | 526509.97 | 526509.97 | holds |\n| Same result whether `mass_frac` or `mole_frac` is passed | equal | 382223.366 both ways | holds |\n| Mole basis unchanged by the patch (300, 350, 500 K, compared with the old formula) | 54454.495 / 56905.148 / 62946.114 | identical | holds |\n| Per-species values (`total_h=False`, J/kg) | h\u1d62/MW\u1d62\u00b71000 | identical | holds |\n\nThe production callers in Evaporators and Extractors that I found use mole basis, so their results don't change. The fix only affects mass-basis callers, and for them it is a correction.\n\n**Problems that were already there (not caused by this patch, don't block the merge):**\n- **Several temperatures at once fails.** Passing an array of temperatures raises a `ValueError` at `Phases.py:697` (`any(temp > self.t_crit)` can't compare shapes (3,) and (4,)). This happens before the patched line.\n- **Above the critical temperature, mass basis looks broken.** `getHeatVaporization` with mass basis returns values only for the species below their critical temperature. The full-length `frac` array then won't match in `np.dot`. I couldn't run this case because the test data has no `cp_vapor` (it raised `AttributeError`). This is worth a follow-up issue.\n- **The new test is reasonable but limited.** It checks mass/mole agreement for an A/B mixture at 400 K, which fails on the old code and passes on the new one. A and B have similar molecular weights (105.5 vs 99.2), so it's a weak check. A mixture involving C (MW 205) would separate the old and new code much more clearly.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking: the new regression test uses species A/B with nearly equal MW (105.5 vs 99.2), so it only weakly separates the old and new code; a mixture including species C (MW 205) would be a stronger test\", \"Problem already there, not introduced by this patch: getEnthalpy with an array of temperatures raises a broadcast ValueError at Phases.py:697\", \"Problem already there, not introduced by this patch: in the supercritical case, getHeatVaporization(basis='mass') returns only the subcritical subset, so np.dot with the full-length fraction array would mismatch (could not run it: test data has no cp_vapor)\"],\n  \"physics_concern\": false,\n  \"checks\": [{\"law\": \"Mass-basis mixture specific enthalpy = sum w_i h_i/MW_i\", \"result\": \"holds\", \"detail\": \"A/C equimolar 400K: expected 382223.366 J/kg, obtained 382223.366\"},\n             {\"law\": \"Basis consistency h_mass = h_mole*1000/MW_av\", \"result\": \"holds\", \"detail\": \"pure A 493298.14 vs 493298.14; pure C 333908.71 vs 333908.71; 4-species mix 526509.97 vs 526509.97\"},\n             {\"law\": \"Mole-basis result unchanged (old formula)\", \"result\": \"holds\", \"detail\": \"T=300/350/500 K: 54454.495/56905.148/62946.114 identical\"},\n             {\"law\": \"Same result whether composition is given as mass or mole fractions\", \"result\": \"holds\", \"detail\": \"382223.366 both ways\"},\n             {\"law\": \"Per-species J/kg values (total_h=False)\", \"result\": \"holds\", \"detail\": \"matches h_i/MW_i*1000 for all 4 species\"},\n             {\"law\": \"Array-of-temperatures input\", \"result\": \"error\", \"detail\": \"ValueError broadcast (3,) vs (4,) at Phases.py:697, before the patched line\"}]}\n```"
+}

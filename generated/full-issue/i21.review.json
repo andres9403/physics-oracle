@@ -1,0 +1,86 @@
+{
+  "issue": 21,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 102927,
+    "cached_input_tokens": 74624,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4355,
+    "reasoning_output_tokens": 2706
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '285,375p' PharmaPy/Drying_Model.py && sed -n '425,465p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"rg -n \\\"material_balance\\\\(|dens_gas|rho_gas\\\" PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '225,285p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i21_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At zero species mass fraction with convection off, the gas mass-fraction source ratio for two volatile species equals the ratio of their mass evaporation rates. Common node factors cancel.",
+      "equation_latex": "\\left.\\frac{\\partial y_i/\\partial t}{\\partial y_j/\\partial t}\\right|_{u_g=0,\\,y_i=y_j=0}=\\frac{N_i M_i}{N_j M_j}",
+      "symbols": "y_i: gas mass fraction of species i; t: time; u_g: gas velocity; N_i: molar drying rate of species i per bed volume; M_i: molecular weight of species i.",
+      "assumptions": [
+        "Both volatile rates are nonzero.",
+        "The rates and molecular weights use consistent units; the common molecular-weight unit cancels in the ratio.",
+        "At y_i=y_j=0, the saturation correction contributes zero to those species, and u_g=0 removes convection.",
+        "Gas density and pore-volume factors are common to the two species at each node."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The candidate derives the expected ratio from mass conversion of molar interphase rates and evaluates the method with zero volatile gas fractions and no convection. In the current implementation, transfer_gas uses bare dry_rate, so the computed ratio follows N_i/N_j and differs from the mass-rate ratio for the supplied molecular weights.",
+      "problems": [
+        "The ratio check does not verify the absolute source magnitude; an error common to both species could pass.",
+        "The scenario is synthetic and tests the material_balance method directly, with density supplied as an argument."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, 2nd ed., species continuity equations on a mass basis."
+    },
+    {
+      "file": "i21_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a gas species in the pores, conservation requires the time derivative of its mass inventory per bed volume to equal its interphase mass source when convection is absent. The candidate's inventory derivative omits the changing gas-density term for this model.",
+      "equation_latex": "\\frac{\\partial(\\varepsilon_g\\rho_g y_i)}{\\partial t}=\\varepsilon_g\\rho_g\\frac{\\partial y_i}{\\partial t}+\\varepsilon_g y_i\\frac{\\partial\\rho_g}{\\partial t}-\\phi\\rho_g y_i\\frac{\\partial S}{\\partial t}=N_i M_i",
+      "symbols": "\\varepsilon_g: gas volume fraction per bed volume; \\phi: cake porosity; S: liquid saturation; \\rho_g: gas mass density; y_i: gas mass fraction; N_i: molar drying rate per bed volume; M_i: molecular weight; t: time.",
+      "assumptions": [
+        "Convection is absent.",
+        "The interphase source is expressed per bed volume.",
+        "The displayed balance is local to a bed node."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The mass-inventory balance is physically appropriate, but the candidate substitutes a constant-density derivative, omitting \\varepsilon_g y_i\\,\\partial\\rho_g/\\partial t. This is not an assumption made by the full model: the caller computes gas density from gas temperature and mass-weighted molecular weight, both of which evolve. Its expected closure therefore is not valid for the simulated model, even though it can expose errors in the gas source term.",
+      "problems": [
+        "The candidate's derivative formula omits the density-rate contribution even though Drying's caller recalculates density from temperature and composition.",
+        "The comment that the model treats gas density as a given parameter is inaccurate for the full model; material_balance receives density, but its caller computes it from the evolving states.",
+        "The check calculates an expected saturation derivative but does not compare it with out[0]."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, 2nd ed., species continuity equations and accumulation in variable-volume systems."
+    },
+    {
+      "file": "i21_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "With all other physical conditions, including gas density, held fixed, mass-based balances depend on the evaporation source through N_i M_i. The candidate changes molecular weights while assuming density is unchanged, but that relation is not physically required for this model's evolving gas state.",
+      "equation_latex": "N_i^A M_i^A=N_i^B M_i^B\\ \\forall i\\quad\\Longrightarrow\\quad\\left(\\frac{dS}{dt},\\frac{dy_i}{dt},\\frac{dx_i}{dt}\\right)^A=\\left(\\frac{dS}{dt},\\frac{dy_i}{dt},\\frac{dx_i}{dt}\\right)^B\\quad\\text{when all other physical inputs, including }\\rho_g,\\text{ are fixed}",
+      "symbols": "N_i: molar drying rate; M_i: molecular weight; S: liquid saturation; y_i: gas mass fraction; x_i: liquid mass fraction; A and B: two configurations.",
+      "assumptions": [
+        "The metamorphic relation requires all other physical inputs, especially gas density, to remain fixed.",
+        "The state compositions and temperature, porosity, liquid density, and velocity are held fixed."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The candidate calls material_balance directly and passes the same gas density to both configurations, which can isolate the source-term basis in that method. But the stated general physical relation is not valid for the full model under this molecular-weight change: the caller calculates gas density from temperature and mass-weighted molecular weight. With the same gas mass fractions and temperature, the two molecular-weight sets generally produce different density and therefore different material-balance outputs even for a correct mass-based implementation.",
+      "problems": [
+        "Changing molecular weights while holding gas mass fractions and temperature fixed generally changes the mixture molecular weight and gas density; the candidate hard-codes the same density in both runs.",
+        "The test compares direct material_balance outputs, bypassing the caller that computes density from the evolving gas state.",
+        "The output equality therefore depends on an artificial fixed-density convention not stated by the physical law."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, 2nd ed., relation between molar and mass fluxes and species balances on a mass basis."
+    }
+  ]
+}

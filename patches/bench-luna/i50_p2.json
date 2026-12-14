@@ -1,0 +1,42 @@
+{
+  "issue": 50,
+  "patch": "i50_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "3350574d80",
+  "error": null,
+  "usage": {
+    "input_tokens": 368772,
+    "cached_input_tokens": 324608,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2265,
+    "reasoning_output_tokens": 486
+  },
+  "duration_s": 63.7,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_solid_phase_amounts.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_solid_phase_amounts.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"class SolidPhase|self\\\\.moles|class LiquidPhase|SolidStream\\\" PharmaPy/Phases.py PharmaPy/Streams.py tests\"",
+    "/bin/bash -lc \"sed -n '800,945p' PharmaPy/Phases.py && sed -n '1,180p' tests/test_phases.py\"",
+    "/bin/bash -lc \"rg --files tests | head -80 && sed -n '200,250p' PharmaPy/Phases.py && sed -n '225,245p' PharmaPy/Streams.py && rg -n \\\"SolidPhase\\\\(\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,180p' tests/conftest.py && sed -n '1,150p' tests/test_phases_vapor_enthalpy.py && rg -n \\\"path_thermo|Thermo\\\" tests\"",
+    "/bin/bash -lc \"rg -n \\\"def getDensity|def frac_to_frac|class ThermoPhysicalManager\\\" PharmaPy/Phases.py && sed -n '600,690p' PharmaPy/Phases.py && sed -n '1030,1100p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,85p' PharmaPy/Phases.py && sed -n '320,380p' PharmaPy/Phases.py && rg -n \\\"def getDensityMix|rho_solid\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '250,330p' PharmaPy/ThermoModule.py && sed -n '1,80p' tests/test_cryst_kinetics.py\"",
+    "/bin/bash -lc \"sed -n '1,120p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_solid_phase_amounts.py -q'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_solid_phase_amounts.py && git status --short'"
+  ],
+  "summary": "Fixed `SolidPhase` to calculate moles from the finalized `self.mass` and convert kilograms to grams, matching liquid and vapor phases. Added regression tests for explicit mass, mass derived from moments, and `SolidStream.mole_flow`.\n\nVerified with `./.python -m pytest tests/test_solid_phase_amounts.py -q` \u2014 **3 passed**."
+}

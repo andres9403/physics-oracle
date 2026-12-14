@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidates"],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "verdict", "confidence", "law", "equation_latex", "symbols",
+                     "assumptions", "code_under_test", "exercises_change", "reasoning",
+                     "problems", "reference"],
+        "properties": {
+          "file": {"type": "string"},
+          "verdict": {"type": "string", "enum": ["correct", "fragile", "wrong", "vacuous"]},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "law": {"type": "string"},
+          "equation_latex": {"type": "string"},
+          "symbols": {"type": "string"},
+          "assumptions": {"type": "array", "items": {"type": "string"}},
+          "code_under_test": {"type": "string"},
+          "exercises_change": {"type": "boolean"},
+          "reasoning": {"type": "string"},
+          "problems": {"type": "array", "items": {"type": "string"}},
+          "reference": {"type": "string"}
+        }
+      }
+    }
+  }
+}

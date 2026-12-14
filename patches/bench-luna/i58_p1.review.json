@@ -1,0 +1,53 @@
+{
+  "patch": "i58_p1",
+  "issue": 58,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.0991457,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 7494,
+    "cache_read_input_tokens": 31066,
+    "output_tokens": 1629,
+    "output_tokens_details": {
+      "thinking_tokens": 399
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 7494,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 842,
+        "cache_read_input_tokens": 10779,
+        "cache_creation_input_tokens": 1001,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1001
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 17.007,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. It fixes the cause of the issue.\n\n**Root cause and fix.** `retrieve_results` (`PharmaPy/Distillation.py:908-921`) builds the steady-state outlet streams from `x_dist` and `x_bot`. Those values come from `calc_material_balance` (`Distillation.py:263-277`), where `x_dist = (F\u00b7z \u2212 B\u00b7x_bot)/D`. They are mole fractions, with no units. Before the patch they were passed in as `mole_conc`. That made the stream treat fractions as concentrations, which corrupted the mole fractions it derives from them, the mass concentrations and the density. The patch passes them as `mole_frac` instead. `LiquidStream` then computes the real concentration from the fractions through `frac_to_conc` (`Phases.py:283`), so the outlet carries correct composition, density and concentration. This is the right physical basis.\n\n**Is it general?** It covers every affected call. I searched for every outlet stream built in the module. The other one, `DynamicDistillation` (`Distillation.py:1430-1437`), already uses `mole_frac`. The patch only touched the one wrong place. The issue's line numbers (533-539) are out of date, but the patched call is the code it describes.\n\n**Behaviour kept.** Temperature (top tray for the distillate, bottom tray for the bottoms), molar flows, `self.Outlet = self.OutletBottom` and the `DynamicResult` contents are all unchanged.\n\n**Test.** The new test calls `retrieve_results` directly with known fractions. It checks that `mole_frac` on both outlets matches the inputs, and that `mole_conc` differs from the fractions. With liquid densities around 900\u20131000 kg/m\u00b3, the real concentrations are thousands of mol/m\u00b3, so that second check would fail on the old code. It catches this specific regression. It doesn't check the absolute concentration value, which would be a stronger test, but the current version is enough. I couldn't run it, so I'm assuming the small synthetic thermo file has every field `LiquidStream` needs.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

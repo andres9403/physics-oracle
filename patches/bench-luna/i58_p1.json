@@ -1,0 +1,42 @@
+{
+  "issue": 58,
+  "patch": "i58_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "61679f416f",
+  "error": null,
+  "usage": {
+    "input_tokens": 369531,
+    "cached_input_tokens": 302336,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2937,
+    "reasoning_output_tokens": 648
+  },
+  "duration_s": 73.3,
+  "files": [
+    "PharmaPy/Distillation.py",
+    "tests/test_distillation.py"
+  ],
+  "src_files": [
+    "PharmaPy/Distillation.py"
+  ],
+  "test_files": [
+    "tests/test_distillation.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"x_dist|x_bot|Distillation|mole_conc\" PharmaPy/Distillation.py tests'",
+    "/bin/bash -lc \"sed -n '840,940p' PharmaPy/Distillation.py && sed -n '1,190p' tests/test_distillation.py\"",
+    "/bin/bash -lc \"sed -n '1,120p' tests/test_distillation_shortcut_design.py && rg -n \\\"path_data|states_di|LiquidStream\\\\(\\\" tests/test_distillation*.py PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '110,170p' PharmaPy/Distillation.py && rg -n \\\"data_path|path_thermo|ethanol.*water|PhysChem\\\" tests/conftest.py tests/test_distillation.py | head -60 && sed -n '1420,1450p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"cat tests/conftest.py && rg --files | rg 'thermo|\\\\.json\"'$'\"' | head -30 && sed -n '20,115p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"rg -n \\\"LiquidStream\\\\(\\\" tests | head -30 && sed -n '1,100p' tests/test_phases_vapor_mole_conc_basis.py && cat tests/integration/data/pfr_test_pure_comp.json\"",
+    "/bin/bash -lc 'rg -n \"class LiquidPhase|def __init__|mole_frac|mole_conc\" PharmaPy/Phases.py | head -55 && rg -n \"class LiquidStream|def __init__\" PharmaPy/Streams.py'",
+    "/bin/bash -lc \"sed -n '100,215p' PharmaPy/Phases.py && sed -n '100,155p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Distillation.py tests/test_distillation.py && git status --short'"
+  ],
+  "summary": "Fixed the steady-state distillation outlets to pass their compositions as `mole_frac`, so mole fractions aren\u2019t treated as concentrations. Added a regression test covering both outlets.\n\nVerification: `./.python -m pytest tests/test_distillation.py -q` \u2014 2 passed. `git diff --check` passed."
+}

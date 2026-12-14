@@ -1,0 +1,87 @@
+{
+  "issue": 58,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 231875,
+    "cached_input_tokens": 209920,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3286,
+    "reasoning_output_tokens": 1372
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def retrieve_results|class LiquidStream|mole_conc|mass_conc|vol_flow|mass_flow|rho_liq|mw_av\" PharmaPy/Distillation.py PharmaPy/Streams.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '300,390p' PharmaPy/ThermoModule.py && sed -n '480,565p' PharmaPy/ThermoModule.py && sed -n '865,930p' PharmaPy/Distillation.py && sed -n '100,140p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"rg -n \\\"class LiquidPhase|mole_conc|mass_conc|self\\\\.vol =|getDensityMix|moles\\\" PharmaPy/Phases.py PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '86,295p' PharmaPy/Phases.py && sed -n '600,681p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def frac_to_conc|mol_vol|def frac_to_frac\\\" PharmaPy/ThermoModule.py && sed -n '430,505p' PharmaPy/ThermoModule.py && sed -n '1,80p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '415,450p' PharmaPy/ThermoModule.py && rg -n \\\"mw|rho_liq\\\" tests/Flowsheet/data/compound_database.json | head\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i58_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal liquid mixture with additive pure-component molar volumes, each species\u2019 molar concentration is its mole fraction divided by the mixture\u2019s molar volume.",
+      "equation_latex": "c_{k,i}=\\frac{x_{k,i}}{\\sum_j x_{k,j}M_j/\\rho_j},\\qquad k\\in\\{D,B\\}",
+      "symbols": "c_{k,i} is species i molar concentration in outlet k [mol/L]; x_{k,i} is its mole fraction; M_j is molar mass [g/mol]; \u03c1_j is pure-liquid mass density [kg/m\u00b3]. With these numerical units, M_j/\u03c1_j is molar volume [L/mol].",
+      "assumptions": [
+        "The outlet compositions are normalized mole fractions; the test constructs them that way.",
+        "The liquid mixture uses additive pure-component molar volumes and constant pure-liquid densities, as in PharmaPy\u2019s density and concentration calculations.",
+        "The database component order matches the stream composition order."
+      ],
+      "code_under_test": "DistillationColumn.retrieve_results creates OutletDistillate and OutletBottom; LiquidStream derives mole_conc from the supplied mole_frac. The test invokes the changed outlet-construction path and compares the resulting concentrations with an independently calculated mixture-volume relation.",
+      "exercises_change": true,
+      "reasoning": "The test computes mixture molar volume directly from the outlet mole fractions and database molar masses and densities, then checks each species concentration. PharmaPy\u2019s fraction-to-concentration calculation uses the same ideal-volume-additivity law. Passing mole fractions to the streams lets them derive concentrations on the proper basis; passing those fractions as concentrations does not.",
+      "problems": [
+        "The law depends on PharmaPy\u2019s ideal volume-additivity model; it is not a universal law for nonideal liquid mixtures.",
+        "The test relies on the database and stream species orders agreeing."
+      ],
+      "reference": "Poling, Prausnitz & O\u2019Connell, The Properties of Gases and Liquids, 5th ed. (ideal-solution molar volume)"
+    },
+    {
+      "file": "i58_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For each nonreacting species at steady state, feed molar flow equals the sum of outlet molar flows; an outlet molar flow is its volumetric flow times its molar concentration.",
+      "equation_latex": "Fz_i=\\sum_{k\\in\\{D,B\\}}1000Q_kc_{k,i}",
+      "symbols": "F is feed molar flow [mol/s]; z_i is feed mole fraction; Q_k is outlet volumetric flow [m\u00b3/s]; c_{k,i} is outlet species molar concentration [mol/L]; 1000 converts m\u00b3 to L.",
+      "assumptions": [
+        "There is no reaction or accumulation in the column.",
+        "The test constructs outlet species flows so that their sum equals the feed species flow.",
+        "Stream volumetric flow and concentration refer to the same outlet state and composition."
+      ],
+      "code_under_test": "DistillationColumn.retrieve_results constructs the outlet LiquidStreams. The residual uses their vol_flow and mole_conc to recover outlet species flows, then checks both each stream\u2019s total molar-flow identity and the species balance.",
+      "exercises_change": true,
+      "reasoning": "The expected feed species flows are calculated from the independently specified feed flow and composition, while the outlet species flows are reconstructed from the returned streams\u2019 volumetric flows and concentrations. The 1000 factor correctly converts m\u00b3/s \u00d7 mol/L to mol/s. The proposed basis fix allows LiquidStream to derive concentrations and volumetric flow consistently from the outlet mole fractions and molar flows.",
+      "problems": [
+        "The balance applies to the test\u2019s steady, nonreacting split; it would need additional terms for reaction or accumulation.",
+        "The test relies on the feed and outlet vectors sharing the database species order."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (steady-state component material balances)"
+    },
+    {
+      "file": "i58_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a homogeneous mixture, partial mass concentrations sum to the mixture mass density, and their normalized values equal species mass fractions calculated from mole fractions and molar masses.",
+      "equation_latex": "\\sum_i\\rho_{k,i}=\\frac{\\dot m_k}{Q_k},\\qquad \\frac{\\rho_{k,i}}{\\sum_j\\rho_{k,j}}=\\frac{x_{k,i}M_i}{\\sum_jx_{k,j}M_j}",
+      "symbols": "\u03c1_{k,i} is species i partial mass concentration in outlet k [kg/m\u00b3]; \u1e41_k is outlet mass flow [kg/s]; Q_k is outlet volumetric flow [m\u00b3/s]; x_{k,i} is species mole fraction; M_i is molar mass [g/mol].",
+      "assumptions": [
+        "Each outlet is a single homogeneous liquid phase.",
+        "The stream\u2019s mass flow, volumetric flow, composition, and partial mass concentrations describe the same outlet state.",
+        "Database molar masses use g/mol, consistent with PharmaPy\u2019s conversion of mol/L to kg/m\u00b3."
+      ],
+      "code_under_test": "DistillationColumn.retrieve_results constructs the outlet LiquidStreams. The residual checks that their mass_conc sums to mass_flow/vol_flow and that normalized partial mass concentrations match mass fractions computed from the specified mole fractions and database molar masses.",
+      "exercises_change": true,
+      "reasoning": "Both checked identities follow from mixture mass concentration and mass-fraction definitions. PharmaPy computes mass_conc from mole_conc and molar mass, and derives stream flow quantities from composition and the specified molar flow. Supplying mole fractions through the changed outlet path makes these quantities consistent; supplying mole fractions as concentrations breaks the density identity.",
+      "problems": [
+        "The mixture-density identity assumes the reported partial mass concentrations cover all species in the outlet.",
+        "The test relies on database and stream species ordering being identical."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, 2nd ed. (mass concentration and mixture density definitions)"
+    }
+  ]
+}

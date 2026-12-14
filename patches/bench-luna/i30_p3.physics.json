@@ -1,0 +1,96 @@
+{
+  "patch": "i30_p3",
+  "issue": 30,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i30_p3-h3r09ury/PharmaPy; sed -n 60,160p PharmaPy/DynamicExtraction.py; sed -n 330,470p PharmaPy/DynamicExtraction.py; sed -n 540,640p PharmaPy/DynamicExtraction.py",
+    "cd /tmp/prreview-i30_p3-h3r09ury/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.DynamicExtraction import DynamicExtractor\nK=np.array([0.4,1.5,1.1])\nfor normed in [True]:\n  ex=DynamicExtractor(num_stages=1,eff=1.0,k_fun=lambda x,y,t: np.tile(K,(np.atleast_2d(x).shape[0],1)))\n  HR,HE=2.0,3.0; L,H=10.,8.\n  x_in=np.array([0.2,0.3,0.5]); y_in=np.array([0.5,0.3,0.2])\n  x=np.array([[0.3,0.3,0.4]])\n  def yeq(x): v=K*x; return v/v.sum(axis=1,keepdims=True)\n  y=yeq(x)\n  aug=(np.vstack((x_in,x)), np.vstack((y,y_in)), np.full(2,298.), np.array([L,L]), np.array([H,H]))\n  dx,res=ex.material_balances(0,x,y,np.full(1,HR),np.full(1,HE),np.ones(1),np.full(1,298.),None,aug)\n  print('alg res',res)\n  flow = y_in*H + x_in*L - y[0]*H - x[0]*L\n  dt=1e-7\n  dy=(yeq(x+dx*dt)-y)/dt\n  dN=HR*dx+HE*dy\n  print('flow imbalance (expected dN/dt)',flow); print('model dN/dt',dN)\n  print('sum dx',dx.sum(),'sum dy',dy.sum(),'sum flow',flow.sum())\n  print('y/x',y/x,'vs K',K)\n  # steady state\n  from scipy.optimize import fsolve\n  f=lambda xx: y_in*H+x_in*L-yeq(xx[None])[0]*H-xx*L\n  xs=fsolve(f,x[0]); ys=yeq(xs[None])[0]\n  print('SS x',xs,xs.sum(),'y',ys,ys.sum(),'y/x',ys/xs)\n  # true LLE with const K: y=Kx, need flows adjust; check unnormalized SS\nEOF",
+    "cd /tmp/prreview-i30_p3-h3r09ury/PharmaPy; ./.python -m pytest -q tests/test_dynamic_extractor_equilibrium_normalization.py 2>&1 | tail -3; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.DynamicExtraction import DynamicExtractor\nK=np.array([0.4,1.5,1.1]); ex=DynamicExtractor(1,k_fun=lambda x,y,t:np.tile(K,(1,1)))\nHR,HE,L,H=2.,3.,10.,8.\nx_in=np.array([0.2,0.3,0.5]); y_in=np.array([0.5,0.3,0.2])\ndef yeq(x): v=K*x; return v/v.sum()\nx=np.array([0.3,0.3,0.4]); dt=1e-3\nN0=None\nfor i in range(3000):\n  y=yeq(x)\n  aug=(np.vstack((x_in,x)),np.vstack((y,y_in)),np.full(2,298.),np.array([L,L]),np.array([H,H]))\n  dx,_=ex.material_balances(0,x[None],y[None],np.full(1,HR),np.full(1,HE),np.ones(1),np.full(1,298.),None,aug)\n  x=x+dx[0]*dt\n  if i in (0,10,100,2999): print(i,'sum x',x.sum(),'sum y',yeq(x).sum())\nEOF",
+    "cd /tmp/prreview-i30_p3-h3r09ury/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.DynamicExtraction import DynamicExtractor\nK=np.array([0.4,1.5,1.1]); ex=DynamicExtractor(1,k_fun=lambda x,y,t:np.tile(K,(1,1)))\nHR,HE,L,H=2.,3.,10.,8.\nx_in=np.array([0.2,0.3,0.5]); y_in=np.array([0.5,0.3,0.2])\ndef yeq(x): v=K*x; return v/v.sum()\nx=np.array([0.3,0.3,0.4]); dt=1e-3; T=0; inflow=0\nN0=HR*x+HE*yeq(x)\nfor i in range(300):\n  y=yeq(x)\n  aug=(np.vstack((x_in,x)),np.vstack((y,y_in)),np.full(2,298.),np.array([L,L]),np.array([H,H]))\n  dx,_=ex.material_balances(0,x[None],y[None],np.full(1,HR),np.full(1,HE),np.ones(1),np.full(1,298.),None,aug)\n  inflow=inflow+(y_in*H+x_in*L-y*H-x*L)*dt\n  x=x+dx[0]*dt\n  if i in (0,5,20,299): print(i,'sum x',x.sum(),'holdup change',HR*x+HE*yeq(x)-N0,'net inflow',inflow)\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2256076,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13498,
+    "cache_read_input_tokens": 48838,
+    "output_tokens": 5367,
+    "output_tokens_details": {
+      "thinking_tokens": 1165
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13498,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2094,
+        "cache_read_input_tokens": 17433,
+        "cache_creation_input_tokens": 1750,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1750
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 49.661,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Normalizing y = m*x/sum(m*x) is not matched by the differential block, which still uses div = HR + HE*m (valid only for linear y = m*x). Component moles are no longer conserved during transients: holdup change [0.371,-0.177,-0.120] vs net inflow [0.347,-0.239,-0.183] after 0.3 s.",
+      "Light-phase unit sum is broken during transients: sum dx/dt = 0.294 when net total inflow is 0, and sum(x) drifts to 1.037. The closure violation moves from y to x instead of being removed.",
+      "The equilibrium relation y_j/x_j = K_j is violated: all K are rescaled by 1/sum(m*x), so y/x = [0.453,1.698,1.245] vs K = [0.4,1.5,1.1] at steady state. This also distorts activity-coefficient-based K, which are already thermodynamically consistent.",
+      "The same K distortion is introduced in the initialization equilibrium_eqns.",
+      "The regression test only checks the normalized formula against itself and does not test conservation or y/x = K."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "component mole conservation d(HR x + HE y)/dt = in - out",
+        "result": "violated",
+        "detail": "expected [2.0495,-1.1644,-0.8851] mol/s, model gives [2.1111,-0.8967,-0.6258]; integrated 0.3 s: holdup change [0.371,-0.177,-0.120] vs inflow [0.347,-0.239,-0.183]"
+      },
+      {
+        "law": "unit sum of light-phase mole fractions during transient",
+        "result": "violated",
+        "detail": "expected sum dx/dt = 0, got 0.294; sum x reaches 1.037 at t=0.3 s"
+      },
+      {
+        "law": "phase equilibrium y_j = K_j x_j",
+        "result": "violated",
+        "detail": "steady-state y/x = [0.453,1.698,1.245] vs K = [0.4,1.5,1.1]"
+      },
+      {
+        "law": "unit sum of x and y at steady state",
+        "result": "holds",
+        "detail": "sum x = 1.0, sum y = 1.0 at the fsolve steady state"
+      },
+      {
+        "law": "heavy-phase unit sum",
+        "result": "holds",
+        "detail": "sum y = 1 to 1e-15 throughout"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch makes y sum to 1 but breaks two physical laws it must keep: the equilibrium ratio y/x = K, and conservation of each component during transients. The x composition, which started at a sum of exactly 1, now drifts above 1 over time.\n\n**What the patch does.** It replaces y = m\u00b7x_eff with y = m\u00b7x_eff / \u03a3(m\u00b7x_eff). It changes nothing else: the differential block still divides the flow imbalance by `HR + HE\u00b7m`. That divisor is only correct if dy/dt = m\u00b7dx/dt, which holds for the old linear relation. Under the normalised relation, dy/dt also depends on how the normalising sum changes, so the accumulation term no longer matches the real holdup HR\u00b7x + HE\u00b7y.\n\n**Checks** (single stage, eff=1, constant K = [0.4, 1.5, 1.1], HR=2, HE=3, L=10, H=8, x_in=[.2,.3,.5], y_in=[.5,.3,.2]; the expected values come from flow bookkeeping I computed separately, not from the model):\n\n1. **Component conservation, d/dt(HR\u00b7x + HE\u00b7y) = in \u2212 out.**\n   - At x=[.3,.3,.4], the flow imbalance is [2.0495, \u22121.1644, \u22120.8851] mol/s, but the model implies [2.1111, \u22120.8967, \u22120.6258], about 25\u201330% off for components 2 and 3.\n   - I integrated with explicit Euler for 0.3 s and compared holdup change with cumulative net inflow. Holdup changed by [0.371, \u22120.177, \u22120.120] while net inflow was [0.347, \u22120.239, \u22120.183]. Moles are being created and destroyed.\n2. **Unit sum of x during transients.** The total net inflow is 0 and \u03a3y stays at 1, so \u03a3x should stay at 1. Instead \u03a3 dx/dt = 0.294, and \u03a3x drifts from 1.000 to 1.037 after 0.3 s and to 1.022 at 0.1 s in a longer run. The patch removes the unit-sum violation from y and moves it into x while the model is changing. \u03a3x only returns to 1 near steady state.\n3. **Equilibrium (iso-activity) y_j/x_j = K_j.**\n   - At the solved steady state, y/x = [0.453, 1.698, 1.245] against K = [0.4, 1.5, 1.1], all about 13% off.\n   - At the arbitrary point, y/x = [0.396, 1.485, 1.089].\n   - With K = \u03b3_light/\u03b3_heavy from UNIQUAC/UNIFAC, every K gets scaled by the same arbitrary factor 1/\u03a3(m\u00b7x). That breaks the thermodynamic model in exactly the cases where it was already consistent.\n4. **Steady-state closure.** \u03a3x = \u03a3y = 1 does hold at steady state. That is the only thing the patch fixes.\n5. **The new unit test.** It passes, but it only checks that the normalised formula equals itself. It never checks conservation or y/x = K, so it couldn't catch any of the above.\n\n**Other notes.**\n- The initialisation path (`equilibrium_eqns`) has the same distortion of K.\n- The root cause is that both holdups are fixed while K is constant and arbitrary, so the phase split can't adjust.\n- A correct fix would make the model consistent with itself in one of three ways:\n  - Replace one component equation per phase with a \u03a3 = 1 constraint and correct the Jacobian/divisor to match.\n  - Let the phase holdups or flows adjust (a flash).\n  - Require a thermodynamically consistent K.\n- Whichever approach is used, the Jacobian/divisor in the differential block has to match the new algebraic relation.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Normalizing y = m*x/sum(m*x) is not matched by the differential block, which still uses div = HR + HE*m (valid only for linear y = m*x). Component moles are no longer conserved during transients: holdup change [0.371,-0.177,-0.120] vs net inflow [0.347,-0.239,-0.183] after 0.3 s.\",\n               \"Light-phase unit sum is broken during transients: sum dx/dt = 0.294 when net total inflow is 0, and sum(x) drifts to 1.037. The closure violation moves from y to x instead of being removed.\",\n               \"The equilibrium relation y_j/x_j = K_j is violated: all K are rescaled by 1/sum(m*x), so y/x = [0.453,1.698,1.245] vs K = [0.4,1.5,1.1] at steady state. This also distorts activity-coefficient-based K, which are already thermodynamically consistent.\",\n               \"The same K distortion is introduced in the initialization equilibrium_eqns.\",\n               \"The regression test only checks the normalized formula against itself and does not test conservation or y/x = K.\"],\n  \"physics_concern\": true,\n  \"checks\": [{\"law\": \"component mole conservation d(HR x + HE y)/dt = in - out\", \"result\": \"violated\", \"detail\": \"expected [2.0495,-1.1644,-0.8851] mol/s, model gives [2.1111,-0.8967,-0.6258]; integrated 0.3 s: holdup change [0.371,-0.177,-0.120] vs inflow [0.347,-0.239,-0.183]\"},\n             {\"law\": \"unit sum of light-phase mole fractions during transient\", \"result\": \"violated\", \"detail\": \"expected sum dx/dt = 0, got 0.294; sum x reaches 1.037 at t=0.3 s\"},\n             {\"law\": \"phase equilibrium y_j = K_j x_j\", \"result\": \"violated\", \"detail\": \"steady-state y/x = [0.453,1.698,1.245] vs K = [0.4,1.5,1.1]\"},\n             {\"law\": \"unit sum of x and y at steady state\", \"result\": \"holds\", \"detail\": \"sum x = 1.0, sum y = 1.0 at the fsolve steady state\"},\n             {\"law\": \"heavy-phase unit sum\", \"result\": \"holds\", \"detail\": \"sum y = 1 to 1e-15 throughout\"}]}\n```"
+}

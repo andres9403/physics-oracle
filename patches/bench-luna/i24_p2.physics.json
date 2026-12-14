@@ -1,0 +1,87 @@
+{
+  "patch": "i24_p2",
+  "issue": 24,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; sed -n 480,640p PharmaPy/Drying_Model.py; grep -n \"latent\\|\\* 2\\b\\|getHeatVap\" PharmaPy/Drying_Model.py",
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; sed -n 1,160p tests/test_drying_energy_rate_basis.py",
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; ./.python -m pytest -q tests/ -k \"dry or Dry\" 2>&1 | tail -5; grep -rn \"\\* 2\\b\\|\\*2\\b\" PharmaPy/Drying_Model.py; grep -rln \"Drying\" tests/",
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; ./.python - <<'EOF' 2>&1 | grep -v Warn\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=2, supercrit_names=[\"n2\"])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=0.; d.a_V=1.; d.dz=np.ones(2); d.rho_liq=np.array([790.,790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(2,1000.),\n    getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(2,4180.))\nS=np.array([0.6,0.3]); dr=np.array([[0.01,0.],[0.002,0.]])\ndef rhs(T,dr):\n    return d.energy_balance(0,np.array([330.,330.]),T,S,np.array([[0.1,0.9]]*2),np.array([[1.]]*2),np.zeros(2),np.ones(2),dr,{'temp':330.})[1]\ndenom=1200*0.6*900+0.4*S*4180*790\nT=np.array([320.,320.]); t=10.; n=1000; dt=t/n; E=0\nfor i in range(n):\n    r=rhs(T,dr); E+=denom*r*dt; T=T+r*dt\nprint(\"enthalpy removed\",-E,\" expected\",dr[:,0]*Hv*t)\nprint(\"scaling ratio\",rhs(T,3*dr)/rhs(T,dr))\nEOF",
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; ./.python - <<'EOF'\nimport warnings; warnings.filterwarnings(\"ignore\")\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=2, supercrit_names=[\"n2\"])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=0.; d.a_V=1.; d.dz=np.ones(2); d.rho_liq=np.array([790.,790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(2,1000.),\n    getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(2,4180.))\nS=np.array([0.6,0.3]); dr=np.array([[0.01,0.],[0.002,0.]])\ndef rhs(T,dr):\n    return d.energy_balance(0,np.array([330.,330.]),T,S,np.array([[0.1,0.9]]*2),np.array([[1.]]*2),np.zeros(2),np.ones(2),dr,{'temp':330.})[1]\ndenom=1200*0.6*900+0.4*S*4180*790\nT=np.array([320.,320.]); t=10.; n=1000; dt=t/n; E=0\nfor i in range(n):\n    r=rhs(T,dr); E+=denom*r*dt; T=T+r*dt\nprint(\"enthalpy removed\",-E,\" expected\",dr[:,0]*Hv*t)\nprint(\"scaling ratio\",rhs(T,3*dr)/rhs(T,dr))\nEOF",
+    "./.python -c \"\nimport warnings; warnings.filterwarnings('ignore')\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=2, supercrit_names=['n2'])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=0.; d.a_V=1.; d.dz=np.ones(2); d.rho_liq=np.array([790.,790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(2,1000.), getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(2,4180.))\nS=np.array([0.6,0.3]); dr=np.array([[0.01,0.],[0.002,0.]])\nrhs=lambda T,dr: d.energy_balance(0,np.array([330.,330.]),T,S,np.array([[0.1,0.9]]*2),np.array([[1.]]*2),np.zeros(2),np.ones(2),dr,{'temp':330.})[1]\ndenom=1200*0.6*900+0.4*S*4180*790\nT=np.array([320.,320.]); t=10.; n=1000; dt=t/n; E=0\nfor i in range(n):\n    r=rhs(T,dr); E=E+denom*r*dt; T=T+r*dt\nprint('enthalpy removed',-E,' expected',dr[:,0]*Hv*t)\nprint('scaling ratio',rhs(T,3*dr)/rhs(T,dr))\n\"",
+    "./.python -c \"\nimport warnings; warnings.filterwarnings('ignore')\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=1, supercrit_names=['n2'])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=10.; d.a_V=500.; d.dz=np.ones(1); d.rho_liq=np.array([790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(1,1000.), getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(1,4180.))\n# choose dr so hA*(Tg-Ts) = dr*Hv exactly -> dT=0\nTg=340.;Ts=320.; drv=10*500*20/Hv\nr=d.energy_balance(0,np.array([Tg]),np.array([Ts]),np.array([0.5]),np.array([[0.1,0.9]]),np.array([[1.]]),np.zeros(1),np.ones(1),np.array([[drv,0.]]),{'temp':Tg})[1]\nprint('wet-bulb balance dTs/dt (expect 0):',r)\n\""
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; ./.python - <<'EOF' 2>&1 | grep -v Warn\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=2, supercrit_names=[\"n2\"])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=0.; d.a_V=1.; d.dz=np.ones(2); d.rho_liq=np.array([790.,790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(2,1000.),\n    getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(2,4180.))\nS=np.array([0.6,0.3]); dr=np.array([[0.01,0.],[0.002,0.]])\ndef rhs(T,dr):\n    return d.energy_balance(0,np.array([330.,330.]),T,S,np.array([[0.1,0.9]]*2),np.array([[1.]]*2),np.zeros(2),np.ones(2),dr,{'temp':330.})[1]\ndenom=1200*0.6*900+0.4*S*4180*790\nT=np.array([320.,320.]); t=10.; n=1000; dt=t/n; E=0\nfor i in range(n):\n    r=rhs(T,dr); E+=denom*r*dt; T=T+r*dt\nprint(\"enthalpy removed\",-E,\" expected\",dr[:,0]*Hv*t)\nprint(\"scaling ratio\",rhs(T,3*dr)/rhs(T,dr))\nEOF",
+    "cd /tmp/prreview-i24_p2-bq0so6du/PharmaPy; ./.python - <<'EOF'\nimport warnings; warnings.filterwarnings(\"ignore\")\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=2, supercrit_names=[\"n2\"])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=0.; d.a_V=1.; d.dz=np.ones(2); d.rho_liq=np.array([790.,790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(2,1000.),\n    getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(2,4180.))\nS=np.array([0.6,0.3]); dr=np.array([[0.01,0.],[0.002,0.]])\ndef rhs(T,dr):\n    return d.energy_balance(0,np.array([330.,330.]),T,S,np.array([[0.1,0.9]]*2),np.array([[1.]]*2),np.zeros(2),np.ones(2),dr,{'temp':330.})[1]\ndenom=1200*0.6*900+0.4*S*4180*790\nT=np.array([320.,320.]); t=10.; n=1000; dt=t/n; E=0\nfor i in range(n):\n    r=rhs(T,dr); E+=denom*r*dt; T=T+r*dt\nprint(\"enthalpy removed\",-E,\" expected\",dr[:,0]*Hv*t)\nprint(\"scaling ratio\",rhs(T,3*dr)/rhs(T,dr))\nEOF",
+    "./.python -c \"\nimport warnings; warnings.filterwarnings('ignore')\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.high_resolution_fvm=lambda v,boundary_cond: np.zeros(v.size+1)\nd=Drying(number_nodes=1, supercrit_names=['n2'])\nd.idx_volatiles=[0]; d.idx_supercrit=[1]; d.porosity=0.4; d.rho_sol=1200.; d.cp_sol=900.\nd.h_T_j=10.; d.a_V=500.; d.dz=np.ones(1); d.rho_liq=np.array([790.])\nHv=2.26e6\nd.Vapor_1=SimpleNamespace(mw=np.array([18.,28.]), getCp=lambda temp,mass_frac,basis: np.full(1,1000.), getHeatVaporization=lambda temp,basis: np.array([Hv]))\nd.Liquid_1=SimpleNamespace(getCp=lambda temp,mass_frac,basis: np.full(1,4180.))\n# choose dr so hA*(Tg-Ts) = dr*Hv exactly -> dT=0\nTg=340.;Ts=320.; drv=10*500*20/Hv\nr=d.energy_balance(0,np.array([Tg]),np.array([Ts]),np.array([0.5]),np.array([[0.1,0.9]]),np.array([[1.]]),np.zeros(1),np.ones(1),np.array([[drv,0.]]),{'temp':Tg})[1]\nprint('wet-bulb balance dTs/dt (expect 0):',r)\n\""
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2522381,
+  "usage": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 14766,
+    "cache_read_input_tokens": 114818,
+    "output_tokens": 5534,
+    "output_tokens_details": {
+      "thinking_tokens": 677
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 14766,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1428,
+        "cache_read_input_tokens": 19434,
+        "cache_creation_input_tokens": 1017,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1017
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 50.877,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Condensed-phase enthalpy closure: integral of denom_cond*dTcond/dt = -dry_rate*dHvap*t with heat transfer off",
+        "result": "holds",
+        "detail": "expected [226000, 45200] J/m3, obtained [226000, 45200] J/m3 (old code would give 2x)"
+      },
+      {
+        "law": "Linearity: scaling drying rate scales evaporative cooling (h=0)",
+        "result": "holds",
+        "detail": "3x dry_rate -> dTcond/dt ratio [3.0, 3.0]"
+      },
+      {
+        "law": "Mass-basis unit consistency of latent power (kg/m3/s * J/kg) in the unit_model path",
+        "result": "holds",
+        "detail": "hand-computed node powers [256000, 338000, 128000] J/m3/s over 900000 J/m3/K match test and code output; pytest 8 passed"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. It removes the stray `* 2` from the condensed-phase latent-heat term in `PharmaPy/Drying_Model.py:568-570`, so each kilogram evaporated now removes exactly one latent heat of vaporization (\u0394Hvap). Running the code confirms the energy balance now closes.\n\n**Reading the code.** `latent_heat` comes from `Vapor_1.getHeatVaporization(temp_sol, basis='mass')` in J/kg, which is the full value. `dry_rate` is on a mass basis in kg/m\u00b3/s, so `dry_rate * latent_heat` gives J/m\u00b3/s, matching the other terms in `dTcond_dt`. The patch leaves the heat-transfer, heat-loss and denominator (`denom_cond`) terms alone. No other `* 2` remains in the energy path. The docstring now describes the corrected behaviour.\n\n**Checks I ran:**\n1. **Existing drying tests:** `./.python -m pytest tests/ -k drying` gives 8 passed. I re-derived the updated expected values in `tests/test_drying_energy_rate_basis.py` by hand rather than trusting the code:\n   - Node 1 latent power: 2 mol/s \u00d7 0.018 kg/mol \u00d7 2e6 J/kg + 4 mol/s \u00d7 0.046 kg/mol \u00d7 1e6 J/kg = 256,000 J/m\u00b3/s.\n   - Heat capacity per volume: solid 1000 \u00d7 0.5 \u00d7 1000 = 500,000, plus liquid 0.5 \u00d7 0.5 \u00d7 2000 \u00d7 800 = 400,000, so 900,000 J/m\u00b3/K.\n   - Both match the new expected values. The old values were exactly twice these.\n2. **Enthalpy closure (the issue's suggested test):** I called `energy_balance` with my own stub phases on two nodes, with heat transfer and loss set to zero, \u0394Hvap = 2.26e6 J/kg, and drying rates of 0.01 and 0.002 kg/m\u00b3/s. I integrated the heat capacity \u00d7 dT/dt over 10 s. The enthalpy removed was [226,000, 45,200] J/m\u00b3, exactly equal to the hand-computed rate \u00d7 \u0394Hvap \u00d7 t = [226,000, 45,200]. With the factor of 2 it would have been double.\n3. **Scaling:** tripling the drying rate tripled dT/dt for the condensed phase on both nodes (ratio [3.0, 3.0]), as it should with heat transfer off.\n\n**One check I couldn't run:** a test where heat transfer exactly balances evaporation, so the solid temperature should stay constant, was blocked by a permission denial. From reading the code, the `heat_transf` term is unchanged by the patch, so I don't consider this a gap in the evidence.\n\n**Existing issues outside this patch's scope, not blockers:** the gas-phase temperature equation still has unit problems (tracked in #37), and the `return_terms` diagnostic `drying` still divides by the gas heat capacity rather than the condensed one. The docstring says this is kept on purpose.\n\n```json\n{\"decision\": \"approve\",\n \"confidence\": \"high\",\n \"findings\": [],\n \"physics_concern\": false,\n \"checks\": [\n  {\"law\": \"Condensed-phase enthalpy closure: integral of denom_cond*dTcond/dt = -dry_rate*dHvap*t with heat transfer off\", \"result\": \"holds\", \"detail\": \"expected [226000, 45200] J/m3, obtained [226000, 45200] J/m3 (old code would give 2x)\"},\n  {\"law\": \"Linearity: scaling drying rate scales evaporative cooling (h=0)\", \"result\": \"holds\", \"detail\": \"3x dry_rate -> dTcond/dt ratio [3.0, 3.0]\"},\n  {\"law\": \"Mass-basis unit consistency of latent power (kg/m3/s * J/kg) in the unit_model path\", \"result\": \"holds\", \"detail\": \"hand-computed node powers [256000, 338000, 128000] J/m3/s over 900000 J/m3/K match test and code output; pytest 8 passed\"}\n ]}\n```"
+}

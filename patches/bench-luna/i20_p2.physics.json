@@ -1,0 +1,94 @@
+{
+  "patch": "i20_p2",
+  "issue": 20,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i20_p2-1ig89utc/PharmaPy; sed -n 150,420p PharmaPy/Drying_Model.py; grep -n \"rho_liq\\|idx_volatiles\\|mw\\b\\|\\.mw\\|def get_drying_rate\\|dry_rate\\|energy_balance\" PharmaPy/Drying_Model.py | head -80",
+    "cd /tmp/prreview-i20_p2-1ig89utc/PharmaPy; grep -n \"k_y\\|kg_\\|mass_frac\\b\" PharmaPy/Drying_Model.py | head -20; ./.python - <<'EOF'\nfrom types import SimpleNamespace\nimport numpy as np\nfrom PharmaPy.Drying_Model import Drying\nd=Drying.__new__(Drying)\nmw=np.array([18.0,46.0,28.0])  # water, ethanol, N2 (inert)\nd.Vapor_1=SimpleNamespace(mw=mw); d.idx_volatiles=[0,1]; d.porosity=0.4; d.dz=1.0\nx=np.array([[0.6,0.4]]); rho_i=np.array([1000.,789.])\nd.rho_liq=1/np.sum(x/rho_i,axis=1)\nS=np.array([0.5]); N=np.array([[2.0,3.0,0.0]])  # mol/s/m3\ny=np.array([[0.01,0.01,0.98]])\nr=d.material_balance(0,S.copy(),np.array([300.]),np.array([300.]),y,x,np.zeros(1),np.array([1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=r\nprint('dS',dS,'expected',-(N[0,:2]*mw[:2]/1000).sum()/d.rho_liq/0.4)\nprint('sum dx_liq (should be 0):',dx.sum())\n# species liquid mass balance: d(eps*S*rho*x_i)/dt = -N_i*MW_i (rho const approx)\nlhs=0.4*d.rho_liq*(dS*x+S[:,None]*dx)\nprint('liquid species mass rate obtained',lhs,'expected',-N[:,:2]*mw[:2]/1000)\n# scaling: MW scaling invariance? if MW scaled x10 for both, mass loss x10\nEOF",
+    "./.python - <<'EOF'\nfrom types import SimpleNamespace\nimport numpy as np\nfrom PharmaPy.Drying_Model import Drying\nd=Drying.__new__(Drying)\nmw=np.array([18.0,46.0,28.0])  # water, ethanol, N2 (inert)\nd.Vapor_1=SimpleNamespace(mw=mw); d.idx_volatiles=[0,1]; d.porosity=0.4; d.dz=1.0\nx=np.array([[0.6,0.4]]); rho_i=np.array([1000.,789.])\nd.rho_liq=1/np.sum(x/rho_i,axis=1)\nS=np.array([0.5]); N=np.array([[2.0,3.0,0.0]])  # mol/s/m3\ny=np.array([[0.01,0.01,0.98]])\nr=d.material_balance(0,S.copy(),np.array([300.]),np.array([300.]),y,x,np.zeros(1),np.array([1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=r\nprint('dS',dS,'expected',-(N[0,:2]*mw[:2]/1000).sum()/d.rho_liq/0.4)\nprint('sum dx_liq (should be 0):',dx.sum())\nlhs=0.4*d.rho_liq*(dS*x+S[:,None]*dx)\nprint('liquid species mass rate obtained',lhs,'expected',-N[:,:2]*mw[:2]/1000)\nprint('sum dy_gas (should be 0 w/o convection):',dy.sum())\nEOF"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i20_p2-1ig89utc/PharmaPy; grep -n \"k_y\\|kg_\\|mass_frac\\b\" PharmaPy/Drying_Model.py | head -20; ./.python - <<'EOF'\nfrom types import SimpleNamespace\nimport numpy as np\nfrom PharmaPy.Drying_Model import Drying\nd=Drying.__new__(Drying)\nmw=np.array([18.0,46.0,28.0])  # water, ethanol, N2 (inert)\nd.Vapor_1=SimpleNamespace(mw=mw); d.idx_volatiles=[0,1]; d.porosity=0.4; d.dz=1.0\nx=np.array([[0.6,0.4]]); rho_i=np.array([1000.,789.])\nd.rho_liq=1/np.sum(x/rho_i,axis=1)\nS=np.array([0.5]); N=np.array([[2.0,3.0,0.0]])  # mol/s/m3\ny=np.array([[0.01,0.01,0.98]])\nr=d.material_balance(0,S.copy(),np.array([300.]),np.array([300.]),y,x,np.zeros(1),np.array([1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=r\nprint('dS',dS,'expected',-(N[0,:2]*mw[:2]/1000).sum()/d.rho_liq/0.4)\nprint('sum dx_liq (should be 0):',dx.sum())\n# species liquid mass balance: d(eps*S*rho*x_i)/dt = -N_i*MW_i (rho const approx)\nlhs=0.4*d.rho_liq*(dS*x+S[:,None]*dx)\nprint('liquid species mass rate obtained',lhs,'expected',-N[:,:2]*mw[:2]/1000)\n# scaling: MW scaling invariance? if MW scaled x10 for both, mass loss x10\nEOF",
+    "./.python - <<'EOF'\nfrom types import SimpleNamespace\nimport numpy as np\nfrom PharmaPy.Drying_Model import Drying\nd=Drying.__new__(Drying)\nmw=np.array([18.0,46.0,28.0])  # water, ethanol, N2 (inert)\nd.Vapor_1=SimpleNamespace(mw=mw); d.idx_volatiles=[0,1]; d.porosity=0.4; d.dz=1.0\nx=np.array([[0.6,0.4]]); rho_i=np.array([1000.,789.])\nd.rho_liq=1/np.sum(x/rho_i,axis=1)\nS=np.array([0.5]); N=np.array([[2.0,3.0,0.0]])  # mol/s/m3\ny=np.array([[0.01,0.01,0.98]])\nr=d.material_balance(0,S.copy(),np.array([300.]),np.array([300.]),y,x,np.zeros(1),np.array([1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=r\nprint('dS',dS,'expected',-(N[0,:2]*mw[:2]/1000).sum()/d.rho_liq/0.4)\nprint('sum dx_liq (should be 0):',dx.sum())\nlhs=0.4*d.rho_liq*(dS*x+S[:,None]*dx)\nprint('liquid species mass rate obtained',lhs,'expected',-N[:,:2]*mw[:2]/1000)\nprint('sum dy_gas (should be 0 w/o convection):',dy.sum())\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.21955449999999999,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13366,
+    "cache_read_input_tokens": 49563,
+    "output_tokens": 5114,
+    "output_tokens_details": {
+      "thinking_tokens": 1039
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13366,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2884,
+        "cache_read_input_tokens": 17950,
+        "cache_creation_input_tokens": 1101,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1101
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 43.212,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "dxliq_dt (Drying_Model.py ~line 312) still divides the molar dry_rate by the mass density rho_liq while dsat_dt is now mass-based. Liquid mass fractions no longer sum to 1 (sum dx/dt = -0.0267 1/s in the hand example; it was 0 before the patch), and the species liquid balance loses N_i 'kg' instead of N_i*MW_i.",
+      "This makes total liquid mass inconsistent: the saturation equation removes 0.174 kg/s/m3 while the composition equation implies 5 kg/s/m3, about a 29x mismatch.",
+      "The gas-phase transfer_gas = dry_rate/eps_g/rho_gas still uses the molar rate in a mass-fraction balance, and total_mass_correction now uses the mass-based dsat_dt, so gas mass fractions don't close either.",
+      "Energy balance: latent heat is computed with basis='mass' [J/kg] but multiplied by the molar dry_rate, and sensible_heat uses dry_rate.sum without MW. This is the same unit error and is not fixed.",
+      "The new test compares against a formula copied from the implementation and only checks dsat_dt; it doesn't check mass-fraction closure or species conservation.",
+      "Execution was blocked by the permission mode, so all checks below were done by hand, not run."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Saturation volume balance dS/dt = -sum(N_i MW_i)/(rho_liq eps)",
+        "result": "holds",
+        "detail": "hand calculation (not run): expected -4.815e-4 1/s; patched formula gives -4.815e-4 1/s"
+      },
+      {
+        "law": "Liquid mass-fraction closure sum_i dx_i/dt = 0",
+        "result": "violated",
+        "detail": "hand calculation (not run): expected 0; patched equations give -0.0267 1/s (was 0 before the patch)"
+      },
+      {
+        "law": "Liquid species mass conservation d(eps S rho x_i)/dt = -N_i MW_i",
+        "result": "violated",
+        "detail": "hand calculation (not run): expected [-0.036, -0.138] kg/s/m3; code implies [-2, -3]"
+      },
+      {
+        "law": "Unit/basis consistency in gas-phase and energy balances",
+        "result": "violated",
+        "detail": "from reading the code: molar dry_rate used with mass-basis rho_gas and latent heat in J/kg, no MW factor"
+      }
+    ]
+  },
+  "text": "I couldn't run anything. Every `./.python` call was blocked by the permission mode (the session is in \"don't ask\" mode, so Bash is denied), so I have no execution results. I checked the physics by hand instead, by working through the patched equations at a concrete state. The script I meant to run is described below so it can be run once execution is allowed.\n\n**What the code shows**\n- `k_y = 1e-3 # mol/s/m**2` (`Drying_Model.py:72`). So `dry_rate = k_y\u00b7a_V\u00b7\u0394y` is a molar rate in mol/s/m\u00b3, which confirms the issue.\n- `x_liq` is a mass fraction: `get_y_equilib` converts it to mole fraction using `mw`. `y_gas` is also a mass fraction (`frac_to_frac(mass_frac=y_gas)`). `rho_liq` is a mass density in kg/m\u00b3.\n- The patch only changes `dsat_dt`. It leaves `dxliq_dt` (line 312) as `-1/S\u00b7(dry_rate_i/\u03c1/\u03b5 + x_i\u00b7dS/dt)`, which still divides the molar rate by the mass density. Before the patch, `dsat_dt` and `dxliq_dt` were wrong in the same way, so they stayed consistent with each other. The patch fixes one and not the other, which breaks the closure between them.\n\n**Hand check** (water/ethanol plus inert N\u2082; x = [0.6, 0.4]; \u03c1_i = [1000, 789] kg/m\u00b3; \u03b5 = 0.4; S = 0.5; N = [2, 3] mol/s/m\u00b3; MW = [18, 46] g/mol)\n- \u03c1_liq = 1/(0.6/1000 + 0.4/789) = 903.4 kg/m\u00b3.\n- Expected dS/dt = \u2212(2\u00b70.018 + 3\u00b70.046)/903.4/0.4 = \u22124.815e\u20114 s\u207b\u00b9. The patched `dsat_dt` gives the same value, so the saturation term is now correct.\n- Mass fractions must still sum to 1, so \u03a3 dx_i/dt should be 0. The patched code gives \u03a3 dx_i/dt = \u2212(1/0.5)\u00b7(5/903.4/0.4 \u2212 4.815e\u20114) = **\u22120.0267 s\u207b\u00b9**. Before the patch it was exactly 0, so the patch introduces this violation.\n- Species liquid balance: the code implies d(\u03b5S\u03c1x_i)/dt = \u03b5\u03c1(x_i\u00b7\u1e60 + S\u00b7\u1e8b_i) = **\u2212N_i**, which is a number of moles booked as kg. The correct answer is \u2212N_i\u00b7MW_i = [\u22120.036, \u22120.138] kg/s/m\u00b3; the code gives [\u22122, \u22123].\n- Total liquid mass: the saturation equation removes 0.174 kg/s/m\u00b3, but the composition equation implies 5 kg/s/m\u00b3 is removed. That is about 29\u00d7 apart, so total liquid mass is not conserved within the model.\n- The gas phase has the same unfixed unit error. `transfer_gas = dry_rate/\u03b5_g/\u03c1_gas` turns a molar rate into a rate of change of mass fraction with no MW factor. Meanwhile `total_mass_correction` now uses the mass-based `dsat_dt`, so the gas mass fractions won't sum to 1 either.\n- The energy balance multiplies `getHeatVaporization(basis='mass')` [J/kg] by the molar `dry_rate`. That is the same molar/mass mix-up and is still unfixed, and so is `sensible_heat`.\n\n**The added test** only checks `result[0]` against a formula copied from the implementation. It never checks \u03a3dx = 0 or the species balances, so it can't catch the problem above.\n\n**Verdict:** The patch fixes the one line the issue names, but it leaves the companion liquid-composition and gas equations on the molar basis. That breaks the mass-fraction closure that held before, so the model now produces mass fractions that drift away from summing to 1. The proper fix is to convert `dry_rate` to a mass basis once (`dry_rate[:, idx_volatiles] * MW/1000`) and use that everywhere: `dsat_dt`, `dxliq_dt`, `transfer_gas`, and the latent and sensible heat terms. A regression test should then check \u03a3dx_liq = 0 and d(\u03b5S\u03c1x_i)/dt = \u2212N_i\u00b7MW_i.\n\n**Script to run once execution is allowed:** build `Drying.__new__` with the state above and call `material_balance`. Then compare `dS` with \u22120.174/\u03c1/\u03b5, check that `dx.sum()` is 0, and check that `0.4*\u03c1*(dS*x + S*dx)` equals \u2212N\u00b7MW/1000.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"dxliq_dt (Drying_Model.py ~line 312) still divides the molar dry_rate by the mass density rho_liq while dsat_dt is now mass-based. Liquid mass fractions no longer sum to 1 (sum dx/dt = -0.0267 1/s in the hand example; it was 0 before the patch), and the species liquid balance loses N_i 'kg' instead of N_i*MW_i.\",\n    \"This makes total liquid mass inconsistent: the saturation equation removes 0.174 kg/s/m3 while the composition equation implies 5 kg/s/m3, about a 29x mismatch.\",\n    \"The gas-phase transfer_gas = dry_rate/eps_g/rho_gas still uses the molar rate in a mass-fraction balance, and total_mass_correction now uses the mass-based dsat_dt, so gas mass fractions don't close either.\",\n    \"Energy balance: latent heat is computed with basis='mass' [J/kg] but multiplied by the molar dry_rate, and sensible_heat uses dry_rate.sum without MW. This is the same unit error and is not fixed.\",\n    \"The new test compares against a formula copied from the implementation and only checks dsat_dt; it doesn't check mass-fraction closure or species conservation.\",\n    \"Execution was blocked by the permission mode, so all checks below were done by hand, not run.\"\n  ],\n  \"physics_concern\": true,\n  \"checks\": [\n    {\"law\": \"Saturation volume balance dS/dt = -sum(N_i MW_i)/(rho_liq eps)\", \"result\": \"holds\", \"detail\": \"hand calculation (not run): expected -4.815e-4 1/s; patched formula gives -4.815e-4 1/s\"},\n    {\"law\": \"Liquid mass-fraction closure sum_i dx_i/dt = 0\", \"result\": \"violated\", \"detail\": \"hand calculation (not run): expected 0; patched equations give -0.0267 1/s (was 0 before the patch)\"},\n    {\"law\": \"Liquid species mass conservation d(eps S rho x_i)/dt = -N_i MW_i\", \"result\": \"violated\", \"detail\": \"hand calculation (not run): expected [-0.036, -0.138] kg/s/m3; code implies [-2, -3]\"},\n    {\"law\": \"Unit/basis consistency in gas-phase and energy balances\", \"result\": \"violated\", \"detail\": \"from reading the code: molar dry_rate used with mass-basis rho_gas and latent heat in J/kg, no MW factor\"}\n  ]}\n```"
+}

@@ -1,0 +1,40 @@
+{
+  "issue": 58,
+  "patch": "i58_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "61679f416f",
+  "error": null,
+  "usage": {
+    "input_tokens": 332193,
+    "cached_input_tokens": 283520,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2360,
+    "reasoning_output_tokens": 472
+  },
+  "duration_s": 64.4,
+  "files": [
+    "PharmaPy/Distillation.py",
+    "tests/test_distillation.py"
+  ],
+  "src_files": [
+    "PharmaPy/Distillation.py"
+  ],
+  "test_files": [
+    "tests/test_distillation.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"x_dist|x_bot|Distillation\" PharmaPy/Distillation.py tests'",
+    "/bin/bash -lc \"sed -n '890,935p' PharmaPy/Distillation.py && sed -n '1,190p' tests/test_distillation.py && rg -n \\\"class LiquidStream|mole_frac|mole_conc\\\" PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"rg -n \\\"def retrieve_results|path_data|OutletDistillate|mole_conc\\\" PharmaPy/Distillation.py tests/test_distillation* && sed -n '80,145p' PharmaPy/Streams.py && sed -n '170,240p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '850,925p' PharmaPy/Distillation.py && sed -n '600,690p' PharmaPy/Distillation.py && sed -n '1,90p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc 'rg -n \"states_di|def Inlet|_Inlet|def Inlet\" PharmaPy/Distillation.py | head -30'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Distillation.py tests/test_distillation.py && git status --short'"
+  ],
+  "summary": "The distillation outlet compositions were mole fractions passed as `mole_conc`. I changed both outlet streams to use `mole_frac` and added a regression test covering both streams.\n\nVerified with `./.python -m pytest tests/test_distillation.py -q` \u2014 2 tests passed. `git diff --check` passed."
+}

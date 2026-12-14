@@ -1,0 +1,110 @@
+diff --git a/PharmaPy/Kinetics.py b/PharmaPy/Kinetics.py
+index d8843ab..cfa9ee8 100644
+--- a/PharmaPy/Kinetics.py
++++ b/PharmaPy/Kinetics.py
+@@ -282,6 +282,8 @@ class RxnKinetics:
+         for ind in range(self.num_rxns):
+             ref_stoich[ind] = stoich_matrix[ind, first_negative[ind]]
+ 
++        # Convert normalized production rates to extents for raw stoichiometry.
++        self.ref_stoich = abs(ref_stoich)
+         self.normalized_stoich = stoich_matrix.T / abs(ref_stoich)
+         self.stoich_matrix = stoich_matrix
+ 
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index 6844b56..3728fbb 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -720,6 +720,7 @@ class BatchReactor(_BaseReactor):
+         rates = self.Kinetics.get_rxn_rates(mole_conc, temp,
+                                             overall_rates=False,
+                                             delta_hrxn=deltah_rxn)
++        rates = rates / self.Kinetics.ref_stoich
+ 
+         # Balance terms (W)
+         #source_term = -inner1d(deltah_rxn, rates) * vol * 1000  # vol in L
+@@ -1072,6 +1073,7 @@ class CSTR(_BaseReactor):
+         rates = self.Kinetics.get_rxn_rates(mole_conc.T[self.mask_species].T,
+                                             temp, overall_rates=False,
+                                             delta_hrxn=deltah_rxn)
++        rates = rates / self.Kinetics.ref_stoich
+ 
+         # Inlet stream
+         stream = self.Inlet
+@@ -1625,6 +1627,7 @@ class PlugFlowReactor(_BaseReactor):
+ 
+         rates = self.Kinetics.get_rxn_rates(conc, temp, overall_rates=False,
+                                             delta_hrxn=deltah_rxn)
++        rates = rates / self.Kinetics.ref_stoich
+ 
+         # ---------- Balance terms [W/m**3]
+         # deltah_rxn is [J/mol] and rates is [mol/L/s], so the product is
+@@ -1781,7 +1784,8 @@ class PlugFlowReactor(_BaseReactor):
+         # source_term = -inner1d(deltah_rxn, rate_i * 1000)  # W/m**3
+         # TODO: Check if this is correct
+         # source_term = -np.dot(deltah_rxn, rate_i * 1000)  # W/m**3
+-        source_term = -(deltah_rxn * rate_i * 1000).sum(axis=1)  # W/m**3
++        source_term = -(deltah_rxn * rate_i / self.Kinetics.ref_stoich
++                        * 1000).sum(axis=1)  # W/m**3
+ 
+         temp_diff = np.diff(temp)
+         flow_term = -flow_in * temp_diff / vol_diff  # K/s
+diff --git a/tests/test_reactors_energy.py b/tests/test_reactors_energy.py
+index f520869..516779a 100644
+--- a/tests/test_reactors_energy.py
++++ b/tests/test_reactors_energy.py
+@@ -71,12 +71,13 @@ class _StubLiquid:
+         return self.heat_capacities[None, :] * (temp[:, None] - temp_ref)
+ 
+     def getHeatOfRxn(self, stoich, temp, mask, dh_ref, tref):
+-        return np.zeros((1, 1))
++        return np.asarray(dh_ref)
+ 
+ 
+ class _StubKinetics:
+     delta_hrxn = np.zeros(1)
+     stoich_matrix = np.zeros((1, 2))
++    ref_stoich = np.ones(1)
+     tref_hrxn = 298.15
+ 
+     def get_rxn_rates(self, conc, temp, overall_rates=False, delta_hrxn=None):
+@@ -127,3 +128,39 @@ def test_cstr_flow_term_keeps_holdup_composition_for_outflow(reactors):
+     _configure_energy_balance_stubs(reactor)
+ 
+     assert _flow_term(reactor) == pytest.approx(-10370000.0)
++
++
++class _ScaledReactionKinetics:
++    def __init__(self, stoich_matrix, ref_stoich, delta_hrxn):
++        self.stoich_matrix = np.asarray(stoich_matrix, dtype=float)
++        self.ref_stoich = np.asarray(ref_stoich, dtype=float)
++        self.delta_hrxn = np.asarray(delta_hrxn, dtype=float)
++        self.tref_hrxn = 298.15
++
++    def get_rxn_rates(self, conc, temp, overall_rates=False,
++                      delta_hrxn=None):
++        return np.array([0.1])
++
++
++def test_pfr_heat_source_is_invariant_to_reaction_stoichiometric_scaling(
++        reactors):
++    dtemp_dv = []
++    for stoich, ref_stoich, delta_hrxn in (
++            ([[-2.0, 1.0]], [2.0], [-2000.0]),
++            ([[-1.0, 0.5]], [1.0], [-1000.0])):
++        reactor = reactors.PlugFlowReactor.__new__(
++            reactors.PlugFlowReactor)
++        reactor.Liquid_1 = _StubLiquid([100.0, 200.0])
++        reactor.Liquid_1.mole_conc = np.zeros(2)
++        reactor._Kinetics = _ScaledReactionKinetics(
++            stoich, ref_stoich, delta_hrxn)
++        reactor.mask_species = np.array([True, True])
++        reactor.c_inert = np.array([])
++        reactor._Inlet = type("Inlet", (), {"vol_flow": 1.0})()
++        reactor.adiabatic = True
++
++        dtemp_dv.append(reactor.energy_steady(
++            np.array([1.0, 0.0]), 300.0))
++
++    assert dtemp_dv[0] == pytest.approx(dtemp_dv[1])
++    assert dtemp_dv[0] > 0

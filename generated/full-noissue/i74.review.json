@@ -1,0 +1,86 @@
+{
+  "issue": 74,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 115649,
+    "cached_input_tokens": 98688,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3258,
+    "reasoning_output_tokens": 1581
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,300p' PharmaPy/Drying_Model.py && sed -n '1,320p' PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc 'rg -n \"def (unit_model|energy_balance|material_balance)|class Filter|rho_liq|dx_liq|dS|dSdt\" PharmaPy/Drying_Model.py PharmaPy/SolidLiquidSep.py'",
+    "/bin/bash -lc \"sed -n '307,630p' PharmaPy/Drying_Model.py && sed -n '650,800p' PharmaPy/SolidLiquidSep.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i74_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Liquid component mass balances imply the mass-fraction rate and saturation rate relations only when the liquid composition used by the balance is normalized.",
+      "equation_latex": "\\frac{dx_i}{dt}=\\frac{w_i-x_iW}{S W}\\frac{dS}{dt},\\qquad \\frac{dS}{dt}=-\\frac{W}{\\varepsilon\\rho_l},\\qquad \\rho_l=\\left(\\sum_i\\frac{x_i}{\\rho_i}\\right)^{-1}",
+      "symbols": "x_i: liquid mass fraction of volatile i; S: saturation; w_i: mass drying rate of volatile i; W=\\sum_i w_i: total volatile mass drying rate; \\varepsilon: porosity; \\rho_l: liquid mixture density; \\rho_i: pure-liquid density.",
+      "assumptions": [
+        "The liquid mass fractions used in the material balance sum to one.",
+        "Mixture volume is additive, as in the model's density calculation.",
+        "There is no liquid convection term in this balance."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.unit_model and Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The candidate's expected rates use the original x_in and calculate density from it. But unit_model executes `x_liq[:, -2] = 0` before calculating density and calling material_balance. With the supplied two-component x_liq, that zeros its first component, so the code uses a different, unnormalized composition. Its dx rates therefore need not sum to zero, and the candidate's expected dS and dx do not describe the code's actual input to material_balance. The stated balance is conditional on normalized composition, which this call does not preserve.",
+      "problems": [
+        "The supplied x_in rows sum to one, but unit_model zeros the first component of each row before evaluating the balances.",
+        "The candidate computes rho_mix and dx_exp from x_in, whereas the code computes rho_liq and the balance from the mutated x_liq.",
+        "The assertion that the returned component rates sum to zero does not hold for this call after the composition slot is reset."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (species continuity equations); none confident for this exact drying-cake formulation."
+    },
+    {
+      "file": "i74_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For constant-pressure filtration with the Ruth relation implemented by Filter.material_balance, the filtrate mass rate is the reciprocal time-volume slope converted from volume to mass; the upstream liquid mass rate is its negative.",
+      "equation_latex": "t(V)=\\frac{\\mu}{\\Delta P}\\left(\\frac{\\alpha c V^2}{2A^2}+\\frac{R_m V}{A}\\right),\\qquad \\frac{dm_f}{dt}=\\frac{\\rho}{dt/dV}\\bigg|_{V=m_f/\\rho},\\qquad \\frac{dm_f}{dt}+\\frac{dm_{up}}{dt}=0",
+      "symbols": "t: filtration time; V: filtrate volume; m_f: filtrate mass; m_up: upstream liquid mass; \\rho: liquid density; \\mu: liquid viscosity; \\Delta P: pressure drop; \\alpha: specific cake resistance; c: dry cake mass per filtrate volume; R_m: filter-medium resistance; A: filter area.",
+      "assumptions": [
+        "Pressure drop, liquid density, viscosity, cake resistance, and cake concentration are constant during the rate evaluation.",
+        "Cake and medium resistances act in series under Darcy flow.",
+        "The batch balance has no liquid feed or source."
+      ],
+      "code_under_test": "PharmaPy.SolidLiquidSep.Filter.material_balance",
+      "exercises_change": true,
+      "reasoning": "Differentiating the stated Ruth time-volume relation gives the same cake and medium terms used in material_balance. Since V=m_f/rho, dm_f/dt=rho/(dt/dV). The code returns that rate and its negative, so the closure is independently derived and directly exercised at several filtrate masses.",
+      "problems": [
+        "The candidate sets the required Filter attributes directly; the check depends on these manual values being consistent with the selected parameters.",
+        "The candidate uses a constant-pressure, incompressible-liquid model, as assumed by the stated law."
+      ],
+      "reference": "McCabe, Smith & Harriott, Unit Operations of Chemical Engineering (constant-pressure filtration and the Ruth equation)."
+    },
+    {
+      "file": "i74_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Under the model's local thermal-equilibrium condensed-phase energy balance, the sensible heat capacity per bed volume times the condensed temperature rate equals gas-to-condensed convective heat input minus the volatile-species latent heat load.",
+      "equation_latex": "\\left[\\rho_s(1-\\varepsilon)c_{p,s}+\\varepsilon S\\rho_l c_{p,l}\\right]\\frac{dT_c}{dt}=h a_V(T_g-T_c)-\\sum_{i\\in\\mathrm{vol}}w_i\\Delta H_i^{\\mathrm{vap}}",
+      "symbols": "\\rho_s: solid density; \\varepsilon: porosity; c_{p,s}: solid mass heat capacity; S: saturation; \\rho_l: liquid density; c_{p,l}: liquid mass heat capacity; T_c: condensed-phase temperature; T_g: gas temperature; h: gas-to-condensed heat-transfer coefficient; a_V: interfacial area per bed volume; w_i: volatile mass drying rate per bed volume; \\Delta H_i^{\\mathrm{vap}}: species mass-basis latent heat.",
+      "assumptions": [
+        "Solid and liquid share a local condensed-phase temperature.",
+        "The condensed phase has no wall heat loss in this model.",
+        "Latent heat is evaluated at the condensed temperature and paired with each volatile's mass rate.",
+        "The property callbacks return the constant values supplied by the candidate."
+      ],
+      "code_under_test": "PharmaPy.Drying_Model.Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "energy_balance constructs the condensed heat capacity from the solid and saturated liquid contributions, computes heat_transf=h_T_j*a_V*(temp_gas-temp_sol), pairs each volatile drying rate with its corresponding mass-basis latent heat, and divides their net power by the capacity. The candidate independently evaluates that equation for nonzero drying rates and temperature differences.",
+      "problems": [
+        "The check stubs property callbacks and supplies rho_liq directly, so it validates the balance equation and species pairing rather than property-calculation behavior.",
+        "The law applies to this model's condensed-phase balance with local thermal equilibrium and zero condensed-phase wall loss."
+      ],
+      "reference": "Mujumdar, Handbook of Industrial Drying (drying heat and mass transfer); Bird, Stewart & Lightfoot, Transport Phenomena (energy balances)."
+    }
+  ]
+}

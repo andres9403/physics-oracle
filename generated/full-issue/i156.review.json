@@ -1,0 +1,83 @@
+{
+  "issue": 156,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 103270,
+    "cached_input_tokens": 73088,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2564,
+    "reasoning_output_tokens": 1209
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class SolidPhase|def updatePhase|class SolidStream|mass_flow|mole_flow|class Slurry\" PharmaPy/Phases.py PharmaPy/Streams.py PharmaPy/MixedPhases.py'",
+    "/bin/bash -lc \"sed -n '812,1055p' PharmaPy/Phases.py && sed -n '215,270p' PharmaPy/Streams.py && sed -n '1,140p' PharmaPy/MixedPhases.py && sed -n '430,540p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"rg -n \\\"def frac_to_frac|def getDensity|def getMoments|def getDistribution\\\" PharmaPy/Phases.py && sed -n '1050,1135p' PharmaPy/Phases.py && sed -n '200,242p' PharmaPy/Streams.py && rg -n \\\"def updatePhase\\\" PharmaPy/MixedPhases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i156_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For unchanged solid composition, the amount of substance is the mass in grams divided by the mixture molar mass.",
+      "equation_latex": "n_{\\mathrm{solid}} = 1000\\,m_{\\mathrm{solid}}\\sum_i \\frac{w_i}{M_i}",
+      "symbols": "n_solid is solid amount [mol]; m_solid is mass [kg]; w_i is species i mass fraction [-]; M_i is species i molar mass [g/mol].",
+      "assumptions": [
+        "A mass-only update preserves composition.",
+        "Molar masses are constant, and mass fractions describe the solid mixture."
+      ],
+      "code_under_test": "PharmaPy.Phases.SolidPhase.__init__ and SolidPhase.updatePhase(mass=...).",
+      "exercises_change": true,
+      "reasoning": "For a mixture, 1/M_avg = sum_i(w_i/M_i), so n = 1000 m/M_avg when mass is in kg and molar mass is in g/mol. The candidate computes the expected amount from fixed input composition and database molar masses, then checks both an increase and a decrease through updatePhase. It directly exercises the stale-moles path described in the issue.",
+      "problems": [
+        "The test assumes it is run from the repository root because the compound database path is relative.",
+        "The zero-fraction epsilon substitution is implementation-specific, though its effect on this expected value is negligible at the stated tolerance."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material balances and molecular-weight conversion (chapter not confidently identified)."
+    },
+    {
+      "file": "i156_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For unchanged solid composition, the amount of substance after a distribution or mass update is the resulting solid mass in grams divided by the mixture molar mass.",
+      "equation_latex": "n_{\\mathrm{solid}} = 1000\\,m_{\\mathrm{solid}}\\sum_i \\frac{w_i}{M_i}",
+      "symbols": "n_solid is solid amount [mol]; m_solid is the resulting solid mass [kg]; w_i is species i mass fraction [-]; M_i is species i molar mass [g/mol].",
+      "assumptions": [
+        "The distribution updates tested do not change the solid composition.",
+        "When distribution and explicit mass are passed together, explicit mass takes precedence, as documented by SolidPhase.updatePhase.",
+        "Molar masses are constant."
+      ],
+      "code_under_test": "PharmaPy.Phases.SolidPhase.updatePhase(distrib=...) and updatePhase(distrib=..., mass=...).",
+      "exercises_change": true,
+      "reasoning": "The mixture conversion is dimensionally consistent. The distribution-only case checks that moles track the resulting mass after a distribution-derived inventory change; the combined case checks the documented explicit-mass precedence. Expected moles come from the independently specified composition and molar masses, rather than from the implementation's moles calculation.",
+      "problems": [
+        "The distribution-only expected value uses the mass reported by the same update path, so it checks mole/mass synchronization but does not independently validate the distribution-to-mass calculation.",
+        "The test assumes the repository-root working directory for its relative database path.",
+        "It does not exercise the separate moments-only update path."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material balances and molecular-weight conversion (chapter not confidently identified)."
+    },
+    {
+      "file": "i156_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For unchanged solid-stream composition, molar flow is mass flow in grams per second divided by the mixture molar mass.",
+      "equation_latex": "\\dot n_{\\mathrm{solid}} = 1000\\,\\dot m_{\\mathrm{solid}}\\sum_i \\frac{w_i}{M_i}",
+      "symbols": "dot n_solid is solid molar flow [mol/s]; dot m_solid is solid mass flow [kg/s]; w_i is species i mass fraction [-]; M_i is species i molar mass [g/mol].",
+      "assumptions": [
+        "Reassigning mass_flow preserves stream composition.",
+        "Direct mass_flow assignment is intended to be a supported synchronization path, consistent with the issue's acceptance criteria."
+      ],
+      "code_under_test": "PharmaPy.Streams.SolidStream construction and subsequent mass_flow assignments.",
+      "exercises_change": true,
+      "reasoning": "The conversion has consistent units and the candidate tests construction plus asymmetric reassignment values against an independently calculated mixture conversion. It exercises the SolidStream state whose mass_flow and mole_flow can become inconsistent after assignment.",
+      "problems": [
+        "The test checks direct SolidStream assignment but does not exercise the two Slurry update paths in PharmaPy/MixedPhases.py that also assign Solid_1.mass_flow.",
+        "The test assumes the repository-root working directory for its relative database path."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material balances and molecular-weight conversion (chapter not confidently identified)."
+    }
+  ]
+}

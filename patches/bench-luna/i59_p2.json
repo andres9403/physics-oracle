@@ -1,0 +1,51 @@
+{
+  "issue": 59,
+  "patch": "i59_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "1dd85bcf38",
+  "error": null,
+  "usage": {
+    "input_tokens": 1264216,
+    "cached_input_tokens": 1184640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 9027,
+    "reasoning_output_tokens": 3151
+  },
+  "duration_s": 216.1,
+  "files": [
+    "PharmaPy/Distillation.py",
+    "tests/test_distillation_activity_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Distillation.py"
+  ],
+  "test_files": [
+    "tests/test_distillation_activity_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"getKeqVLE|gamma_model|bubble|dew\" PharmaPy/Distillation.py tests'",
+    "/bin/bash -lc \"sed -n '170,265p' PharmaPy/Distillation.py && sed -n '650,715p' PharmaPy/Distillation.py && sed -n '1200,1250p' PharmaPy/Distillation.py && sed -n '1380,1440p' PharmaPy/Distillation.py && rg -n \\\"Distillation|distillation\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1400,1430p' PharmaPy/Distillation.py && sed -n '1,150p' tests/test_distillation.py && sed -n '1,120p' tests/conftest.py && sed -n '1,180p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getBubblePoint|def getDewPoint|def getKeqVLE\\\" PharmaPy && sed -n '215,310p' tests/test_thermo_routing_mixing.py && sed -n '1,130p' tests/test_distillation_shortcut_design.py\"",
+    "/bin/bash -lc \"sed -n '590,645p' PharmaPy/Phases.py && sed -n '1255,1325p' PharmaPy/Phases.py && sed -n '825,885p' PharmaPy/ThermoModule.py && rg -n \\\"class DynamicDistillation|def __init__|def material_balances|def get_alpha\\\" PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '1,90p' tests/test_thermo_routing_mixing.py && sed -n '938,1035p' PharmaPy/Distillation.py && sed -n '175,220p' PharmaPy/Distillation.py && sed -n '1190,1250p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '1430,1505p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '230,330p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '1240,1285p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation_activity_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation_activity_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation_activity_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation_activity_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation_activity_model.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Distillation.py tests/test_distillation_activity_model.py && git status --short'",
+    "/bin/bash -lc 'rg -n -A2 -B1 \"getKeqVLE|getBubblePoint|getDewPoint\" PharmaPy/Distillation.py'",
+    "/bin/bash -lc \"sed -n '1305,1360p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc 'git diff --check'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation_activity_model.py -q'"
+  ],
+  "summary": "The VLE calls in distillation were silently using ideal activity coefficients because they omitted the configured model. I passed `gamma_model` and the relevant liquid composition through volatility ordering, dynamic balances, and vapor-profile retrieval, and passed the model to bubble-point calls, including dynamic initialization.\n\nAdded regression coverage in [test_distillation_activity_model.py](/tmp/patch-i59_p2-t2542jrz/PharmaPy/tests/test_distillation_activity_model.py). All 4 focused tests pass; `git diff --check` is clean."
+}

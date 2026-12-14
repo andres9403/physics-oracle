@@ -1,0 +1,165 @@
+diff --git a/PharmaPy/SolidLiquidSep.py b/PharmaPy/SolidLiquidSep.py
+index 9ae8552..da61b7e 100644
+--- a/PharmaPy/SolidLiquidSep.py
++++ b/PharmaPy/SolidLiquidSep.py
+@@ -503,19 +503,29 @@ class DeliquoringStep:
+         q_liq = -k_rl * dpliq_dz  # Non-dimensional liquid flux
+ 
+         sinf = self.sat_inf
+-        sat_fun = (1 - sinf) / (sat_star*(1 - sinf) + sinf)
+-        advection_vel = q_liq * sat_fun
+-
+-        conc_bound = conc_star[0]  # dC/dt|_{z=0} = 0
+         flux_sat = upwind_fvm(q_liq, boundary_cond=0)
+-        flux_conc = upwind_fvm(conc_star, boundary_cond=conc_bound)
+-
+-        numerical_fluxes = np.column_stack((flux_sat, flux_conc))
+-
+-        dstates_dtheta = -np.diff(numerical_fluxes, axis=0).T / self.delta_z
+-        dstates_dtheta[1:] = dstates_dtheta[1:] * advection_vel
+-
+-        return dstates_dtheta.T.ravel()
++        sat_derivative = -np.diff(flux_sat) / self.delta_z
++        saturation = sat_star * (1 - sinf) + sinf
++
++        # The concentration state is an affine, reduced representation of
++        # physical species concentration. Evolve it from the conservative
++        # balance for saturation * concentration, including the saturation
++        # derivative so the discrete inventory change is exactly the flux
++        # divergence.
++        concentration_scale = self.rho_j - self.conc_mean_init
++        concentration = (conc_star * concentration_scale
++                         + self.conc_mean_init)
++        flux_conc = upwind_fvm(q_liq[:, None] * concentration,
++                               boundary_cond=np.zeros(concentration.shape[1]))
++        species_derivative = -np.diff(flux_conc, axis=0) / self.delta_z[:, None]
++        species_derivative -= (concentration * (1 - sinf)
++                               * sat_derivative[:, None])
++        concentration_derivative = np.divide(
++            species_derivative, saturation[:, None] * concentration_scale,
++            out=np.zeros_like(species_derivative),
++            where=concentration_scale != 0)
++
++        return np.column_stack((sat_derivative, concentration_derivative)).ravel()
+ 
+     def initialize_states(self, span_rtol: float = 1e-9) -> np.ndarray:
+         """Remap cake fields and construct the reduced deliquoring state.
+@@ -739,13 +749,11 @@ class DeliquoringStep:
+         ``liquid_removed`` [kg] and ``liquid_removed_mass_frac`` [-] measure
+         species inventory decreases from the REMAPPED initial field to the
+         final field. ``result.mass_liquid_removed`` [kg] starts at zero.
+-        Only roundoff-sized negative removals are floored at zero. The
+-        existing nonconservative transport defect in
+-        https://github.com/PharmaPy-org/PharmaPy/issues/29 can increase discrete
+-        species inventories. Such runs warn and set removal_diagnostics_valid
+-        to False; liquid_removed_species and total/history retain signed
+-        decreases, while liquid_removed_mass_frac becomes NaN. This exposes
+-        invalid removal accounting without claiming that transport is repaired.
++        Only roundoff-sized negative removals are floored at zero. A negative
++        species removal beyond roundoff warns and sets
++        removal_diagnostics_valid to False; liquid_removed_species and
++        total/history retain signed decreases, while
++        liquid_removed_mass_frac becomes NaN.
+ 
+         Linear remapping is not conservative. The signed difference between
+         attached inlet species masses and remapped initial species masses is
+@@ -802,9 +810,8 @@ class DeliquoringStep:
+         self.removal_diagnostics_valid = bool(np.all(removed_by_time >= -removal_roundoff))
+         if not self.removal_diagnostics_valid:
+             warnings.warn(
+-                "Deliquoring removal diagnostics are invalid: nonconservative "
+-                "species transport increased an inventory (known #29, "
+-                "https://github.com/PharmaPy-org/PharmaPy/issues/29). "
++                "Deliquoring removal diagnostics are invalid: species "
++                "transport increased an inventory. "
+                 "Signed removals are retained; removal mass fractions are NaN.",
+                 RuntimeWarning, stacklevel=2)
+         roundoff_only = (removed_by_time < 0) & (removed_by_time >= -removal_roundoff)
+diff --git a/tests/test_deliquoring_conservation.py b/tests/test_deliquoring_conservation.py
+new file mode 100644
+index 0000000..61c5c78
+--- /dev/null
++++ b/tests/test_deliquoring_conservation.py
+@@ -0,0 +1,45 @@
++"""Discrete species-inventory regressions for deliquoring."""
++
++import numpy as np
++
++from PharmaPy.SolidLiquidSep import DeliquoringStep
++
++
++def test_deliquoring_species_balance_telescopes_to_boundary_flux():
++    """The saturation-weighted species inventory changes by face fluxes."""
++    unit = DeliquoringStep.__new__(DeliquoringStep)
++    unit.sat_inf = 0.1  # [-]
++    unit.delta_z = np.array([0.2, 0.3, 0.5])  # [-], control-volume widths
++    unit.p_gas = 1.0  # [-], arbitrary consistent pressure scale
++    unit.p_thresh = 1.0  # [-]
++    unit.rho_j = np.array([1.0, 1.0])  # [kg/m**3], pure-component references
++    unit.conc_mean_init = np.full((3, 2), 0.5)  # [kg/m**3]
++
++    saturation_reduced = np.array([0.9, 0.7, 0.5])  # [-]
++    concentration_reduced = np.array([
++        [0.2, 0.8],
++        [0.5, 0.3],
++        [0.9, 0.1],
++    ])  # [-]
++    derivative = unit.material_balance(0.0, saturation_reduced,
++                                       concentration_reduced).reshape(3, 3)
++
++    saturation = saturation_reduced * (1 - unit.sat_inf) + unit.sat_inf
++    saturation_derivative = derivative[:, 0] * (1 - unit.sat_inf)
++    concentration = (concentration_reduced * 0.5
++                     + unit.conc_mean_init)
++    concentration_derivative = derivative[:, 1:] * 0.5
++
++    p_liq = (unit.p_gas - unit.p_thresh *
++             np.append(saturation_reduced, saturation_reduced[-1]) ** (-1 / 5)) / unit.p_thresh
++    q_liq = -saturation_reduced ** 3.4 * np.diff(p_liq)
++    species_flux = np.vstack((np.zeros(2), q_liq[:, None] * concentration))
++    expected_inventory_rate = -(species_flux[-1] - species_flux[0])
++    actual_inventory_rate = np.sum(
++        unit.delta_z[:, None] *
++        (saturation[:, None] * concentration_derivative
++         + concentration * saturation_derivative[:, None]),
++        axis=0)
++
++    np.testing.assert_allclose(actual_inventory_rate, expected_inventory_rate,
++                               rtol=1e-13, atol=1e-13)
+diff --git a/tests/test_separation_spatial_handoff.py b/tests/test_separation_spatial_handoff.py
+index 86095b3..071f666 100644
+--- a/tests/test_separation_spatial_handoff.py
++++ b/tests/test_separation_spatial_handoff.py
+@@ -899,14 +899,8 @@ def test_washing_bulk_concentrations_close_species_inventory(separation_phases,
+ 
+ @pytest.mark.assimulo
+ @pytest.mark.integration
+-def test_nonconservative_deliquoring_surfaces_invalid_removal(data_path):
+-    """Expose the unresolved species-advection defect in #29 during accounting.
+-
+-    The synthetic 1 Pa wash creates a nonuniform field that makes the existing
+-    deliquoring equation increase a species inventory. Once
+-    https://github.com/PharmaPy-org/PharmaPy/issues/29 is repaired, replace this
+-    provisional invalid-diagnostic expectation with valid, nonnegative removal.
+-    """
++def test_deliquoring_conservative_transport_has_valid_removal(data_path):
++    """A heterogeneous wash field does not gain species during deliquoring."""
+     pytest.importorskip('assimulo')
+     from PharmaPy.Phases import LiquidPhase, SolidPhase
+     path = str(data_path['flowsheet'] / 'compound_database.json')
+@@ -920,11 +914,10 @@ def test_nonconservative_deliquoring_surfaces_invalid_removal(data_path):
+     washer.solve_unit(deltaP=1., wash_ratio=.1, dynamic=False)  # [Pa], [-]
+     unit = DeliquoringStep(num_nodes=4, diam_unit=.1)  # [m]
+     unit.Phases = washer.Outlet
+-    with pytest.warns(RuntimeWarning, match='nonconservative.*#29'):
+-        unit.solve_unit(deltaP=5e4, runtime=.03, verbose=False)  # [Pa], [s]
+-    assert not unit.removal_diagnostics_valid
+-    assert np.any(unit.liquid_removed_species < 0)
+-    assert np.isnan(unit.liquid_removed_mass_frac).all()
++    unit.solve_unit(deltaP=5e4, runtime=.03, verbose=False)  # [Pa], [s]
++    assert unit.removal_diagnostics_valid
++    assert np.all(unit.liquid_removed_species >= 0)
++    np.testing.assert_allclose(unit.liquid_removed_mass_frac.sum(), 1., rtol=1e-12)
+     assert unit.liquid_removed == pytest.approx(unit.liquid_removed_species.sum(), rel=1e-12)
+     assert unit.result.mass_liquid_removed[-1] == pytest.approx(unit.liquid_removed, rel=1e-12)
+     assert unit.result.mass_liquid_removed[0] == 0

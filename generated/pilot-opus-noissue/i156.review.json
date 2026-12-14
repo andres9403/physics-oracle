@@ -1,0 +1,106 @@
+{
+  "issue": 156,
+  "run": "pilot-opus-noissue",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 143894,
+    "cached_input_tokens": 104192,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3990,
+    "reasoning_output_tokens": 1310
+  },
+  "commands": [
+    "/bin/bash -lc pwd",
+    "/bin/bash -lc 'rg -n \"class (Slurry|Cake|SolidPhase|SolidStream)|def (getFractions|getSolidsConcentr|updatePhase|__init__)\" PharmaPy/MixedPhases.py PharmaPy/Phases.py PharmaPy/Streams.py'",
+    "/bin/bash -lc \"rg --files -g AGENTS.md -g '*compound_database*' -g '*test*solid*' -g '*test*slurry*'\"",
+    "/bin/bash -lc \"sed -n '1,325p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc 'cat tests/Flowsheet/data/compound_database.json'",
+    "/bin/bash -lc \"sed -n '215,250p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '812,1150p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,85p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '564,790p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc \"sed -n '1,170p' tests/test_solid_phase_moles.py\"",
+    "/bin/bash -lc \"sed -n '1,180p' tests/test_solid_phase_update_shape_factor.py\"",
+    "/bin/bash -lc \"sed -n '1140,1235p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,170p' tests/test_solid_stream_mole_flow.py\"",
+    "/bin/bash -lc \"rg --files tests | rg '(cake|slurry|moment)'\"",
+    "/bin/bash -lc 'rg -n \"def (trapezoidal_rule|frac_to_frac|getDensityMix)|mw_av|def classify_phases\" PharmaPy/Commons.py PharmaPy/ThermoModule.py PharmaPy/Phases.py'",
+    "/bin/bash -lc \"nl -ba PharmaPy/MixedPhases.py | sed -n '143,158p;265,302p;625,640p'\"",
+    "/bin/bash -lc \"sed -n '395,435p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Streams.py | sed -n '225,240p'\"",
+    "/bin/bash -lc \"nl -ba PharmaPy/Phases.py | sed -n '931,949p;1021,1040p;1108,1132p'\"",
+    "/bin/bash -lc \"sed -n '665,695p' PharmaPy/Commons.py\"",
+    "/bin/bash -lc \"sed -n '275,325p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i156_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Additive liquid\u2013solid volume closure and solid mass per slurry volume.",
+      "equation_latex": "\\phi_s=k_v\\mu_3,\\qquad V_s=\\phi_s V,\\qquad V_\\ell+V_s=V,\\qquad C_s=\\rho_s\\phi_s",
+      "symbols": "V: slurry volume; V_s and V_ell: solid and liquid volumes; mu_3: third moment per slurry volume, using metre-based particle sizes; k_v: volumetric shape factor; phi_s: solid volume fraction; rho_s: solid density; C_s: solid mass per slurry volume.",
+      "assumptions": [
+        "Liquid and solid occupy additive volumes, as implemented by Slurry.",
+        "The supplied third moment is volume-specific and satisfies 0 < k_v*mu_3 < 1.",
+        "Pure A has density 1230 kg/m^3, confirmed in the fixture database."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py: Slurry.Phases setter, getFractions, getSolidsConcentr; PharmaPy/Phases.py: LiquidPhase.updatePhase, SolidPhase constructor/updatePhase/getDensity.",
+      "exercises_change": true,
+      "reasoning": "The setter explicitly accepts volume-specific, metre-based moments. Expected liquid volume and concentration follow from the supplied third moment, geometric volume accounting, and an independently specified database density. No quadrature convention is imposed. Nonunit shape factors make omitted-kv defects detectable, and 1e-8 is reasonable for these algebraic comparisons.",
+      "problems": [
+        "Closure uses an independently calculated solid volume rather than Solid_1.vol. It therefore misses stale stored solid volume or mass: the moments-only SolidPhase.updatePhase branch updates moments without refreshing those inventories.",
+        "The fractions-sum assertion alone is weak because getFractions constructs complementary fractions; the independently expected solid fraction provides the meaningful check.",
+        "Assumes additive phase volumes; acceptable because this is the implemented slurry model."
+      ],
+      "reference": "Randolph, A. D., and Larson, M. A., Theory of Particulate Processes, for population moments and their relation to particle volume."
+    },
+    {
+      "file": "i156_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Packed-cake solid-volume closure; conditional cancellation of a common scalar shape factor from normalized resistance weights.",
+      "equation_latex": "(1-\\varepsilon)V_c=k_v\\mu_3,\\qquad \\mu_3=\\int n(L)L^3\\,dL,\\qquad \\alpha=\\frac{\\int a(L)n(L)k_vL^3\\,dL}{\\int n(L)k_vL^3\\,dL}",
+      "symbols": "epsilon: cake porosity; V_c: cake volume; k_v: common volumetric shape factor; mu_3: total-population third moment; n(L): number distribution per unit size; L: particle size in metres; a(L): local specific resistance; alpha: volume-weighted specific cake resistance.",
+      "assumptions": [
+        "The supplied distribution represents total particle number per micrometre.",
+        "Density, porosity, particle-size coordinate, and local resistance remain fixed when k_v changes.",
+        "The distribution is nonzero and porosity lies strictly between zero and one."
+      ],
+      "code_under_test": "PharmaPy/MixedPhases.py: Cake.Phases setter and get_alpha; PharmaPy/Phases.py: SolidPhase constructor, getMoments, getPorosity, getDensity; PharmaPy/Commons.py: trapezoidal_rule.",
+      "exercises_change": true,
+      "reasoning": "The volume identity is physically valid, and scalar-kv cancellation holds in this implementation because porosity and local resistance do not change with the supplied kv. However, the expected third moment reproduces exactly the trapezoidal rule used by SolidPhase.getMoments. Physics fixes the moment integral, not this quadrature choice. The combined residual would reject a legitimate alternative integration method at its 1e-8 threshold.",
+      "problems": [
+        "The supposedly independent third moment duplicates the implementation's trapezoidal quadrature, including endpoint weights.",
+        "The round-off-only tolerance assumes that particular quadrature; it does not accommodate legitimate discretization differences.",
+        "Comparing alpha values only across kv cannot detect an incorrect common resistance magnitude or unit conversion.",
+        "Resistance independence is conditional on fixed packing and local resistance, not a general physical invariance under changes of particle shape."
+      ],
+      "reference": "Carman, P. C. (1937), Fluid flow through granular beds, for packed-bed resistance; Randolph, A. D., and Larson, M. A., Theory of Particulate Processes, for population moments."
+    },
+    {
+      "file": "i156_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "Particle-volume and mass accounting, linear population scaling, and conversion between mass and molar flow.",
+      "equation_latex": "V_s=k_v\\int n(L)L^3\\,dL,\\qquad m_s=\\rho_sV_s,\\qquad N_s=\\frac{1000m_s}{M},\\qquad V_s[sn]=sV_s[n],\\qquad \\dot N=1000\\dot m\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "V_s: solid volume in m^3; n(L): total-population number distribution per unit size; L: particle size in metres; k_v: volumetric shape factor; rho_s: density in kg/m^3; m_s: mass in kg; N_s: amount in mol; M and M_i: molecular weights in g/mol; s: population scale factor; dot m: mass flow in kg/s; dot N: molar flow in mol/s; w_i: species mass fractions; 1000: grams per kilogram.",
+      "assumptions": [
+        "Density and composition remain fixed during population scaling.",
+        "The zero-mass SolidPhase constructor interprets distrib as a total-population number distribution.",
+        "A stream distribution must instead represent a particle-number rate per unit size."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: SolidPhase constructor, getDistribution, getMoments, updatePhase, getDensity; PharmaPy/Streams.py: SolidStream constructor; PharmaPy/Commons.py: trapezoidal_rule.",
+      "exercises_change": true,
+      "reasoning": "Volume\u2013mass accounting, linear scaling, and the independently derived binary-mixture result of 30 mol/s are sound. Nevertheless, the absolute inventory expectations require the same trapezoidal moment calculation used internally. Because all checks enter one maximum residual, the valid subchecks do not remove this forbidden quadrature dependency. The stream branch additionally compares quantities labelled as inventories against flow rates without specifying a time basis.",
+      "problems": [
+        "The expected third moment duplicates SolidPhase.getMoments' trapezoidal formula; a legitimate quadrature change could violate the 1e-8 threshold.",
+        "The stream input is labelled #/um, while a flow-based distribution requires #/(um*s). Its expected mass and moles are labelled inventories but compared with kg/s and mol/s outputs.",
+        "Moles are checked only at construction. The candidate misses stale moles after updatePhase changes mass, a limitation documented in SolidPhase."
+      ],
+      "reference": "Randolph, A. D., and Larson, M. A., Theory of Particulate Processes; Felder, R. M., and Rousseau, R. W., Elementary Principles of Chemical Processes, for mass, mole, composition, and flow conversions."
+    }
+  ]
+}

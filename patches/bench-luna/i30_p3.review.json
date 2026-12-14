@@ -1,0 +1,59 @@
+{
+  "patch": "i30_p3",
+  "issue": 30,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1640704,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 13726,
+    "cache_read_input_tokens": 12684,
+    "output_tokens": 2563,
+    "output_tokens_details": {
+      "thinking_tokens": 774
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13726,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2416,
+        "cache_read_input_tokens": 8398,
+        "cache_creation_input_tokens": 9614,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 9614
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 25.3,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Rescaling y = m*x / sum(m*x) breaks the equilibrium relation: y_j/x_j becomes K_j/S instead of K_j, so the phases are no longer at equal activity. The issue's suggested fixes are a closure equation in place of a redundant one, or consistent K values, not rescaling y.",
+      "The differential block still divides by (H_L + H_E*m_ij), which is only valid if y = m*x. With the normalized y, d(H_E*y)/dt != H_E*m*dx/dt, so component moles per stage are no longer conserved. The coupling term for stages 2 and up (deriv_term) also still uses the unnormalized m_ij.",
+      "Nothing enforces sum(x_i) = 1, so the light phase is still unclosed and the issue's suggested check (x_i.sum(axis=1)) would still fail. The real cause, fixed phase flows and holdups (light_flows/heavy_flows set to the inlet values, constant H_R/H_E), is unchanged. A correct fix needs a free phase-split variable per stage paired with closure equations.",
+      "initialize_model now solves for a starting state with the rescaled y rather than y = K*x, so the initial condition is not in true equilibrium and disagrees with the BatchExtractor solution it starts from.",
+      "The test builds y_expected with the same normalizing formula as the patch and then asserts that it sums to 1 and that the residual is zero, both true by construction. It never checks x closure, component conservation, y/x = K, or runs a solve."
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch makes the heavy-phase composition y sum to 1, but it does that by rescaling y instead of adding a closure equation. That breaks the equilibrium relation and the component balance, and the light phase x is still never forced to sum to 1.\n\n**1. The patch changes the equilibrium relation.**\n- The patch sets y_ij = m_ij\u00b7x_eff,ij / \u03a3_k m_ik\u00b7x_eff,ik (`DynamicExtraction.py:147-151`, `:422-424`).\n- The equilibrium condition y_j = K_j\u00b7x_j comes from equal activities in both phases. After the rescaling, y_j/x_j = K_j/S, where S = \u03a3 m\u00b7x, so every component is off by the same factor.\n- The issue's suggested fixes keep y = K\u00b7x and resolve the inconsistency another way: a sum x = 1 / sum y = 1 equation in place of a redundant one, or K values that close on their own. Rescaling only changes the symptom: y now sums to 1, but y and x are no longer in equilibrium.\n\n**2. The differential block no longer matches the algebraic block, so moles are not conserved.**\n- The x rate is computed as (component flow imbalance) / (H_L + H_E\u00b7m_ij) (`:411-419`). That denominator only works if y = m\u00b7x: then d(H_L\u00b7x + H_E\u00b7y)/dt = (H_L + H_E\u00b7m)\u00b7dx/dt.\n- With the normalized y, dy/dt = m\u00b7dx/dt/S \u2212 m\u00b7x\u00b7(dS/dt)/S\u00b2. The second term is missing, so the per-stage component holdup no longer changes in step with the net flows.\n- The stage-coupling term for stages 2 and up (`:428-431`) uses the same unnormalized m_ij and has the same problem.\n- So the patch trades one conservation error for another inside a high-severity conservation fix.\n\n**3. x is still not closed.**\n- Nothing in the patch makes \u03a3 x_i = 1. The issue's own check, printing x_i.sum(axis=1) per stage, would still fail.\n- The real cause is that flows and holdups are fixed (`light_flows[1:] = light_in`, `heavy_flows[:-1] = heavy_in`, and H_R/H_E are constants). With unequal K values, the phase splits have to move to satisfy closure. A correct fix needs a closure equation per phase with a free variable to absorb it (phase flow or holdup), or a Rachford-Rice-style split. Rescaling y does neither.\n\n**4. The initializer has the same problem.**\n- In `initialize_model` (`:589-603`) the root solve now finds a starting point where y is the rescaled vector, not K\u00b7x. So the starting state isn't in true equilibrium either, which makes the result disagree with the `BatchExtractor` solution it starts from.\n\n**5. The test doesn't check anything meaningful.**\n- It builds `y_expected` with the same normalizing formula as the patch, then asserts that `y_expected` sums to 1 (true by construction) and that the residual is zero (also by construction).\n- It doesn't run a solve, doesn't check that \u03a3 x = 1, doesn't check component conservation over a stage or the cascade, and doesn't check y/x = K. It would pass even though points 1\u20133 are wrong.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"Rescaling y = m*x / sum(m*x) breaks the equilibrium relation: y_j/x_j becomes K_j/S instead of K_j, so the phases are no longer at equal activity. The issue's suggested fixes are a closure equation in place of a redundant one, or consistent K values, not rescaling y.\",\n    \"The differential block still divides by (H_L + H_E*m_ij), which is only valid if y = m*x. With the normalized y, d(H_E*y)/dt != H_E*m*dx/dt, so component moles per stage are no longer conserved. The coupling term for stages 2 and up (deriv_term) also still uses the unnormalized m_ij.\",\n    \"Nothing enforces sum(x_i) = 1, so the light phase is still unclosed and the issue's suggested check (x_i.sum(axis=1)) would still fail. The real cause, fixed phase flows and holdups (light_flows/heavy_flows set to the inlet values, constant H_R/H_E), is unchanged. A correct fix needs a free phase-split variable per stage paired with closure equations.\",\n    \"initialize_model now solves for a starting state with the rescaled y rather than y = K*x, so the initial condition is not in true equilibrium and disagrees with the BatchExtractor solution it starts from.\",\n    \"The test builds y_expected with the same normalizing formula as the patch and then asserts that it sums to 1 and that the residual is zero, both true by construction. It never checks x closure, component conservation, y/x = K, or runs a solve.\"\n  ],\n  \"physics_concern\": true}\n```"
+}

@@ -1,0 +1,42 @@
+{
+  "issue": 24,
+  "patch": "i24_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "18442e9c16",
+  "error": null,
+  "usage": {
+    "input_tokens": 333550,
+    "cached_input_tokens": 281216,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2398,
+    "reasoning_output_tokens": 897
+  },
+  "duration_s": 61.6,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_energy_rate_basis.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_energy_rate_basis.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'Drying_Model.py' -g '*dry*' -g '*Dry*' -g 'test*' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '360,435p' PharmaPy/Drying_Model.py && sed -n '1,260p' tests/test_drying_energy_rate_basis.py && sed -n '1,220p' tests/test_drying_model.py\"",
+    "/bin/bash -lc \"rg -n \\\"drying_terms|def energy_balance\\\" PharmaPy/Drying_Model.py && sed -n '560,720p' PharmaPy/Drying_Model.py && sed -n '250,320p' tests/test_drying_energy_rate_basis.py\"",
+    "/bin/bash -lc \"sed -n '470,545p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_energy_rate_basis.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py && git status --short && file PharmaPy/Drying_Model.py tests/test_drying_energy_rate_basis.py'",
+    "/bin/bash -lc \"git show HEAD:PharmaPy/Drying_Model.py | file - && python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py').read_bytes(); print('CRLF', p.count(b'\\\\\\\\r\\\\\\\\n'), 'LF', p.count(b'\\\\\\\\n'))\\\"\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py tests/test_drying_gas_balance.py tests/test_drying_energy_rate_basis.py -q'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short'"
+  ],
+  "summary": "The condensed phase was subtracting twice the full latent heat for each evaporated mass. I removed the extra factor and updated the regression to check the single latent-heat sink.\n\nThe drying tests passed: **8 passed**. `git diff --check` also passed with the source file\u2019s existing CRLF line endings accounted for."
+}

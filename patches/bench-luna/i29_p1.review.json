@@ -1,0 +1,59 @@
+{
+  "patch": "i29_p1",
+  "issue": 29,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2226328,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 18112,
+    "cache_read_input_tokens": 26882,
+    "output_tokens": 3583,
+    "output_tokens_details": {
+      "thinking_tokens": 1426
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18112,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3209,
+        "cache_read_input_tokens": 11907,
+        "cache_creation_input_tokens": 10491,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 10491
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 33.861,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Species flux divergence lacks the (1 - s_inf) factor that the reduced saturation balance carries (dS/d\u03b8 = (1-s_inf) dS*/d\u03b8 = -(1-s_inf) \u2202q/\u2202z, consistent with theta_conv \u221d 1/(\u03b5(1-s_inf)) and the original advection_vel = q(1-s_inf)/S). The patch computes S dC/d\u03b8 = -\u2202(qC)/\u2202z - C(1-s_inf) dS*/d\u03b8, mixing scalings.",
+      "As a result a uniform concentration field is not stationary: dC/d\u03b8 = -s_inf C \u2202q/\u2202z / S \u2260 0 for s_inf>0, so composition drifts during pure drainage, which is a regression from the original advective form.",
+      "Species mass leaves at q_N C_N while liquid volume leaves at (1-s_inf) q_N, so species inventory and liquid volume/density accounting are mutually inconsistent (species not conserved relative to the liquid).",
+      "New unit test hard-codes the same unscaled boundary flux (-q_N C_N) as its expectation, so it validates the bug rather than the physics; no test checks that uniform C stays uniform or that species efflux matches C_N times the saturation efflux.",
+      "Integration test only asserts non-negative removals, which an over-draining scheme also satisfies; it does not demonstrate correct transport."
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch writes the species balance in conservative form but leaves out a `(1 \u2212 s_inf)` factor on the species flux. As a result it doesn't conserve species mass and can't keep a uniform composition uniform.\n\n**The scaling.** `S = s_inf + (1 \u2212 s_inf)\u00b7S*`, and `theta_conv` includes `1/(\u03b5(1 \u2212 s_inf))` (`SolidLiquidSep.py:700`). The saturation equation `dS*/d\u03b8 = \u2212\u2202q/\u2202z` (line 507) therefore means `dS/d\u03b8 = \u2212(1 \u2212 s_inf)\u00b7\u2202q/\u2202z` in physical saturation. The physical species balance `\u03b5 \u2202(S\u00b7C)/\u2202t = \u2212\u2202(Q\u00b7C)/\u2202z` uses the same scaling, so it must read:\n\n`\u2202(S\u00b7C)/\u2202\u03b8 = \u2212(1 \u2212 s_inf)\u00b7\u2202(q\u00b7C)/\u2202z`, which gives `S\u00b7dC/d\u03b8 = \u2212(1 \u2212 s_inf)\u00b7\u2202(q\u00b7C)/\u2202z \u2212 C\u00b7(1 \u2212 s_inf)\u00b7dS*/d\u03b8`.\n\nThe original code had this factor: `advection_vel = q\u00b7(1 \u2212 s_inf)/S`, so `S\u00b7dC/d\u03b8 = \u2212(1 \u2212 s_inf)\u00b7q\u00b7\u2202C/\u2202z`. That form was non-conservative, but it was scaled correctly.\n\n**What the patch does (lines 518\u2013526):** `species_derivative = \u2212diff(q\u00b7C)/dz \u2212 C\u00b7(1 \u2212 s_inf)\u00b7dS*/d\u03b8`, then divides by `S`. The flux term has no `(1 \u2212 s_inf)`; the saturation term does.\n\n**Consequences.**\n- **Uniform concentration drifts.** If `C` is the same everywhere, the right-hand side becomes `\u2212C\u00b7\u2202q/\u2202z + C\u00b7(1 \u2212 s_inf)\u00b7\u2202q/\u2202z = \u2212s_inf\u00b7C\u00b7\u2202q/\u2202z`. That isn't zero whenever `s_inf > 0`. Draining liquid of uniform composition should never change its concentration, so this is a new error the old code didn't have.\n- **Liquid volume and species mass don't match.** Net liquid leaving through the outlet face is `(1 \u2212 s_inf)\u00b7q_N`, but net species leaving is `q_N\u00b7C_N`. Species mass leaves at `1/(1 \u2212 s_inf)` times the rate the liquid volume does. Summed over species, the liquid mass is not consistent with the liquid volume, which breaks the mixture density `\u03a3_j C_j`.\n- **Per-species scaling.** Dividing by the per-species `concentration_scale` and moving to physical `C` is a sound idea. The missing factor is the problem, not this step.\n\n**The tests.**\n- The new unit test builds its expected value from the same unscaled flux, `\u2212(q_N\u00b7C_N \u2212 0)`. It checks that the inventory telescopes, but it accepts the wrong boundary rate. It would pass with any constant multiplying the flux.\n- A useful test would check that sum-over-cells `S\u00b7C` changes at the same rate as `C_N` times the saturation outflow, `(1 \u2212 s_inf)\u00b7q_N`. It should also check that a uniform non-pure `C` field has `dC/d\u03b8 = 0`. The patch would fail both.\n- The integration test now only asserts that no species inventory increased. That doesn't show transport is correct: an outflow that is too large still produces non-negative removals.\n\n**Smaller points.**\n- Deleting the #29 wording from the warning and docstring is fine once the transport is actually correct. Right now it presents a fix that isn't right.\n- The suggested fix is to multiply the flux divergence by `(1 \u2212 s_inf)`. With that, uniform fields stay fixed and the species inventory telescopes to the `(1 \u2212 s_inf)\u00b7q_N\u00b7C_N` boundary flux, matching the saturation balance.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"Species flux divergence lacks the (1 - s_inf) factor that the reduced saturation balance carries (dS/d\u03b8 = (1-s_inf) dS*/d\u03b8 = -(1-s_inf) \u2202q/\u2202z, consistent with theta_conv \u221d 1/(\u03b5(1-s_inf)) and the original advection_vel = q(1-s_inf)/S). The patch computes S dC/d\u03b8 = -\u2202(qC)/\u2202z - C(1-s_inf) dS*/d\u03b8, mixing scalings.\",\n    \"As a result a uniform concentration field is not stationary: dC/d\u03b8 = -s_inf C \u2202q/\u2202z / S \u2260 0 for s_inf>0, so composition drifts during pure drainage, which is a regression from the original advective form.\",\n    \"Species mass leaves at q_N C_N while liquid volume leaves at (1-s_inf) q_N, so species inventory and liquid volume/density accounting are mutually inconsistent (species not conserved relative to the liquid).\",\n    \"New unit test hard-codes the same unscaled boundary flux (-q_N C_N) as its expectation, so it validates the bug rather than the physics; no test checks that uniform C stays uniform or that species efflux matches C_N times the saturation efflux.\",\n    \"Integration test only asserts non-negative removals, which an over-draining scheme also satisfies; it does not demonstrate correct transport.\"\n  ],\n  \"physics_concern\": true}\n```"
+}

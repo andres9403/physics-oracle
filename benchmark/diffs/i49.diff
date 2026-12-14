@@ -1,0 +1,14 @@
+# issue 49: Critical: [Distillation] DistillationColumn.solve_unit calls retrieve_results without required arguments
+# PR #105 fix/issue-49-distillation-retrieve-results  pre=7531bd98ea post=1a3ab31552
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index 692cdf3..f4ad02f 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -510,7 +510,6 @@ class DistillationColumn(_BaseDistillation):
+             self.calc_plates(**result['material_balances'],
+                              reflux=result['reflux'],
+                              num_plates=result['num_plates'])
+-            self.retrieve_results()
+ 
+         return result
+ 

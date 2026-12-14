@@ -1,0 +1,94 @@
+{
+  "patch": "i50_p3",
+  "issue": 50,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "ls tests tests/* | head -50; grep -rl \"rho_solid\" --include=*.json . | head",
+    "./.python - <<'EOF'\nimport numpy as np, json\nfrom PharmaPy.Phases import SolidPhase, LiquidPhase\nfrom PharmaPy.Streams import SolidStream\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p)); print(list(d.keys()))\nfor k,v in d.items(): print(k, v.get('mw'), v.get('rho_solid'))\nn=len(d)\nmw=np.array([d[k]['mw'] for k in d])\nw=np.random.default_rng(0).random(n); w/=w.sum()\nfor m in [2.0, 4.0]:\n    s=SolidPhase(p, mass=m, mass_frac=w)\n    exp=1000*m*np.sum(w/mw)\n    print('solid explicit', m, s.moles, exp)\nl=LiquidPhase(p, mass=2.0, mass_frac=w)\nprint('liquid', l.moles, 1000*2*np.sum(w/mw))\n# permutation\nperm=np.roll(np.arange(n),1)\n# moments-derived\ns=SolidPhase(p, mass_frac=w, moments=[0,0,0,1e-3])\nprint('moments', s.mass, s.getDensity(), s.moles, 1000*s.mass*np.sum(w/mw))\ns2=SolidPhase(p, mass_frac=w, moments=[0,0,0,2e-3])\nprint('moments scaled', s2.moles/s.moles)\nss=SolidStream(p, mass_flow=2.0, mass_frac=w); print('stream', ss.mole_flow, 1000*2*np.sum(w/mw))\ns0=SolidPhase(p, mass=0, mass_frac=w); print('zero', s0.moles)\nEOF",
+    "./.python -m pytest -q tests/test_solidphase_moles.py -p no:cacheprovider 2>&1 | tail -5"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.181031,
+  "usage": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 11158,
+    "cache_read_input_tokens": 98413,
+    "output_tokens": 3584,
+    "output_tokens_details": {
+      "thinking_tokens": 621
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11158,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1422,
+        "cache_read_input_tokens": 16656,
+        "cache_creation_input_tokens": 187,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 187
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 36.492,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "unit/basis consistency (kg -> mol with g/mol MW)",
+        "result": "holds",
+        "detail": "m=2 kg, 5 species: expected 1000*m*sum(w/MW)=26.3100 mol, obtained 26.3100"
+      },
+      {
+        "law": "solid vs liquid mole basis agreement",
+        "result": "holds",
+        "detail": "LiquidPhase moles 26.3100 == SolidPhase moles 26.3100 for identical mass/fractions"
+      },
+      {
+        "law": "extensive scaling",
+        "result": "holds",
+        "detail": "m 2->4 kg gives moles 26.31->52.62 (ratio 2.000); moments[3] doubled gives moles ratio 2.000"
+      },
+      {
+        "law": "moles consistent with moments-derived mass",
+        "result": "holds",
+        "detail": "moments[3]=1e-3, rho=987.885 -> mass 0.98789 kg; expected 12.9956 mol, obtained 12.9956 (was 0 before patch)"
+      },
+      {
+        "law": "SolidStream mole_flow basis",
+        "result": "holds",
+        "detail": "mass_flow=2 kg/s: expected 26.3100 mol/s, obtained 26.3100"
+      },
+      {
+        "law": "bounds (zero mass -> zero moles)",
+        "result": "holds",
+        "detail": "mass=0, no distribution: moles=0.0"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. The one-line fix gives solid moles the same basis as liquid moles (mass in kg, molecular weight in g/mol, result in mol). It also computes them from the final `self.mass`, so solids built from moments now get a correct mole count.\n\n**Reading the code.** In `PharmaPy/Phases.py:916-927`, `self.mass` gets its final value when solids are specified (mass = moments[3]\u00b7kv\u00b7density if no mass was given). Moles are computed after that line. `mw_av = \u03a3 x\u1d62\u00b7MW\u1d62`, so `1000\u00b7m/mw_av = 1000\u00b7m\u00b7\u03a3(w\u1d62/MW\u1d62)`, which is the correct mole count. Everything that reads these values downstream (`SolidStream.mole_flow` in `Streams.py:237`, and the mole-basis raw-material totals in `SimExec.py:644/658`) expects mol or mol/s. So the change fixes them and doesn't break any caller that relied on the old value.\n\n**Checks I ran** with `tests/Flowsheet/data/compound_database.json` (5 species, MW 50\u2013250, random mass fractions). Each expected value was computed by hand as `1000\u00b7m\u00b7\u03a3 w\u1d62/MW\u1d62`:\n- **Kg-to-mol conversion, explicit mass of 2 kg:** expected 26.3100 mol, got 26.3100.\n- **Same basis as the liquid phase:** `LiquidPhase` with the same mass and fractions gives 26.3100, identical to the solid.\n- **Scaling:** doubling the mass to 4 kg gives 52.6200, exactly twice as much.\n- **Moments-derived mass:** with moments[3]=1e-3, density is 987.885, so mass is 0.98789 kg. Expected 12.9956 mol, got 12.9956. Before the patch this case gave 0.\n- **Scaling through moments:** doubling moments[3] doubles the moles (ratio 2.0).\n- **`SolidStream.mole_flow` at 2 kg/s:** expected 26.3100, got 26.3100.\n- **Zero mass, no particle size data:** moles are 0, as they should be.\n- The three tests added by the patch pass.\n\n**Minor note, not caused by this patch:** `SolidPhase.updatePhase` changes `mass` and `vol` but leaves `moles` unchanged, so moles can go stale after an update. Worth a follow-up issue, but it's outside what issue #50 covers.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"unit/basis consistency (kg -> mol with g/mol MW)\", \"result\": \"holds\", \"detail\": \"m=2 kg, 5 species: expected 1000*m*sum(w/MW)=26.3100 mol, obtained 26.3100\"},\n    {\"law\": \"solid vs liquid mole basis agreement\", \"result\": \"holds\", \"detail\": \"LiquidPhase moles 26.3100 == SolidPhase moles 26.3100 for identical mass/fractions\"},\n    {\"law\": \"extensive scaling\", \"result\": \"holds\", \"detail\": \"m 2->4 kg gives moles 26.31->52.62 (ratio 2.000); moments[3] doubled gives moles ratio 2.000\"},\n    {\"law\": \"moles consistent with moments-derived mass\", \"result\": \"holds\", \"detail\": \"moments[3]=1e-3, rho=987.885 -> mass 0.98789 kg; expected 12.9956 mol, obtained 12.9956 (was 0 before patch)\"},\n    {\"law\": \"SolidStream mole_flow basis\", \"result\": \"holds\", \"detail\": \"mass_flow=2 kg/s: expected 26.3100 mol/s, obtained 26.3100\"},\n    {\"law\": \"bounds (zero mass -> zero moles)\", \"result\": \"holds\", \"detail\": \"mass=0, no distribution: moles=0.0\"}\n  ]}\n```"
+}

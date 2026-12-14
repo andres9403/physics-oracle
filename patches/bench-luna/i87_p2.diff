@@ -1,0 +1,89 @@
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index d41bdb5..3d64e4b 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -1043,9 +1043,13 @@ class CSTR(_BaseReactor):
+         h_inj = stream.getEnthalpy(inlet_temp, temp_ref=self.temp_ref,
+                                    total_h=False, basis='mole')
+ 
+-        h_in = (inlet_conc * h_inj).sum(axis=1) * 1000  # J/m**3
+-        h_temp = (mole_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
+-        flow_term = inlet_flow * (h_in - h_temp)  # W
++        if 'vol' in self.states_uo:  # Semibatch: no outlet stream
++            flow_term = inlet_flow * (
++                inlet_conc * (h_inj - h_tempj)).sum(axis=1) * 1000  # W
++        else:
++            h_in = (inlet_conc * h_inj).sum(axis=1) * 1000  # J/m**3
++            h_temp = (mole_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
++            flow_term = inlet_flow * (h_in - h_temp)  # W
+ 
+         # Balance terms (W) - convert vol to L
+         # source_term = -inner1d(deltah_rxn, rates) * vol * 1000
+diff --git a/tests/test_semibatch_energy_balance.py b/tests/test_semibatch_energy_balance.py
+new file mode 100644
+index 0000000..b1cfa7f
+--- /dev/null
++++ b/tests/test_semibatch_energy_balance.py
+@@ -0,0 +1,62 @@
++import numpy as np
++
++from PharmaPy.Reactors import SemibatchReactor
++
++
++class _Thermo:
++    def getCpPure(self, temp):
++        return None, np.array([4.0])  # J/mol/K
++
++    def getEnthalpy(self, temp, temp_ref=None, **kwargs):
++        temp = np.atleast_1d(temp)
++        return (0.02 * (temp - 298.15))[:, None]  # kJ/mol
++
++    def getHeatOfRxn(self, *args, **kwargs):
++        return np.zeros(1)
++
++
++class _Kinetics:
++    delta_hrxn = np.zeros(1)
++    tref_hrxn = 298.15
++    stoich_matrix = np.zeros((1, 1))
++
++    def get_rxn_rates(self, concentrations, temp, **kwargs):
++        return np.zeros((1, 1))
++
++
++class _Inlet:
++    def getEnthalpy(self, temp, **kwargs):
++        return _Thermo().getEnthalpy(temp)
++
++
++def test_semibatch_energy_uses_feed_composition_for_convective_enthalpy():
++    reactor = SemibatchReactor.__new__(SemibatchReactor)
++    reactor.states_uo = ['vol', 'temp']
++    reactor.isothermal = False
++    reactor.temp_ref = 298.15
++    reactor.Liquid_1 = _Thermo()
++    reactor._Kinetics = _Kinetics()
++    reactor.mask_species = np.array([True])
++    reactor.Inlet = _Inlet()
++    reactor.heat_transfer = lambda temp, temp_ht, vol: np.zeros(1)
++
++    heat_profile = reactor.energy_balances(
++        time=np.array([0.0]),
++        mole_conc=np.array([[0.5]]),
++        vol=np.array([0.001]),
++        temp=np.array([320.0]),
++        temp_ht=np.array([300.0]),
++        inputs={
++            'Inlet': {
++                'vol_flow': np.array([0.001]),
++                'mole_conc': np.array([[2.0]]),
++                'temp': np.array([310.0]),
++            },
++        },
++        heat_prof=True,
++    )
++
++    h_feed = 0.02 * (310.0 - 298.15)  # kJ/mol
++    h_reactor = 0.02 * (320.0 - 298.15)  # kJ/mol
++    expected_flow_term = 0.001 * 2.0 * (h_feed - h_reactor) * 1000
++    np.testing.assert_allclose(heat_profile[0, 2], expected_flow_term)

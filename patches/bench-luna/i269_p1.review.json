@@ -1,0 +1,57 @@
+{
+  "patch": "i269_p1",
+  "issue": 269,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.24102030000000002,
+  "usage": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 17309,
+    "cache_read_input_tokens": 120639,
+    "output_tokens": 3878,
+    "output_tokens_details": {
+      "thinking_tokens": 1383
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 17309,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1490,
+        "cache_read_input_tokens": 21386,
+        "cache_creation_input_tokens": 209,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 209
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 38.723,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Mass-conservation test docstring removes the #269 tracking link for the pre-existing rectangle-vs-trapezoid quadrature mismatch and does not replace it with another tracking reference, leaving that known discrepancy without a follow-up issue",
+      "Crystallizer vol_distrib test computes expected values using the unit's own Solid_1.dx rather than independently derived widths (partly circular, though width handling is #162's scope)",
+      "No user-facing note (changelog/release note) that published vol_distrib values change by a factor 1/kv relative to prior releases"
+    ],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. The production change is a one-line basis fix, it is correct, and the tests can tell the old behaviour from the new.\n\n**Physics and units**\n- Number-to-volume used to compute `N\u00b7dx\u00b7x\u00b3\u00b7kv / \u03bc\u2083`, where `\u03bc\u2083` is a pure moment with no shape factor. The patch drops `kv` from the numerator. Physically, each bin's volume `kv\u00b7N\u00b7dx\u00b7x\u00b3` divided by the total solid volume `kv\u00b7\u03bc\u2083` lets `kv` cancel, which is what the patch now computes.\n- The unit conversion still holds: `x\u00b3` is in \u00b5m\u00b3 and `\u03bc\u2083` from `getMoments` is in m\u00b3, so dividing by `1e18` is right.\n- The reverse branch (`vol_distr` \u2192 number) still divides by `kv`. That is correct, because it turns a physical volume (`mass/\u03c1`) into a particle count through `kv\u00b7x\u00b3`.\n- The two directions now invert each other whenever the bin-sum and trapezoid quadratures agree. The round-trip test checks this. Working it through by hand, the fractions come back exactly and do not depend on mass or `kv`.\n- The same `(1e-6)**3` moment conversion feeds `self.vol = moments[3]*kv` elsewhere, so solid volume, mass and moments are untouched. Only reported fractions change, which is the scope the issue asks for.\n\n**Where the result is published**\n- Both FVM result-retrieval sites (`Crystallizers.py:2400` and `:3307`) send their output straight to `vol_distrib`.\n- The consumers are `plot_csd(vol_based=True)` and `plot_csd_heatmap`. Neither compensates for `kv` anywhere, so nothing downstream was relying on the old scaling.\n- The 2D (time \u00d7 bins) input path broadcasts the `(n,1)` moments correctly, and that code was already there before the patch.\n\n**Tests**\n- **`kv` sweep (0.2, 0.5, 1.0):** expected values are bin volumes computed in m\u00b3 with `kv` included. Under the old code these would have failed.\n- **Round trip:** volume \u2192 number \u2192 volume on a zero-ended uniform grid.\n- **Nonuniform (geometric) grid:** checks on its own that the bin-sum/trapezoid ratio is 0.8, and that the corrected fractions add up to 0.8. So the leftover quadrature mismatch is pinned and documented, not hidden.\n- **`test_grid_update_refreshes_conversion_widths`:** the expected values are exactly double the old ones (`kv = 0.5` removed): 0.5/0.5, and 4/165 and 128/165. Its separate assertion that refreshed widths reach the conversion is kept.\n- **Crystallizer test:** uses `KV = 0.5`, so it would catch the old behaviour. It checks both `profiles_runs` and `result.vol_distrib`, and the expected trapezoid moment is calculated separately.\n\n**Minor, non-blocking issues**\n1. The `test_mass_fraction_distribution_conserves_mass` docstring used to send the bin-sum versus trapezoid mismatch to #269. It now just says the mismatch is \"distinct\", without giving it a new tracking issue. A known discrepancy is left with no follow-up link.\n2. The crystallizer test takes `dx` from the object under test (`unit.Solid_1.dx`) instead of working out the widths itself. That is acceptable here, since grid spacing belongs to #162, but it is partly circular.\n3. The issue asks to \"document any changed reporting values\". The repository has no changelog. The change appears only in docstrings and test comments, with no note telling users that reported `vol_distrib` values scale by `1/kv` compared with before.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Mass-conservation test docstring removes the #269 tracking link for the pre-existing rectangle-vs-trapezoid quadrature mismatch and does not replace it with another tracking reference, leaving that known discrepancy without a follow-up issue\", \"Crystallizer vol_distrib test computes expected values using the unit's own Solid_1.dx rather than independently derived widths (partly circular, though width handling is #162's scope)\", \"No user-facing note (changelog/release note) that published vol_distrib values change by a factor 1/kv relative to prior releases\"],\n  \"physics_concern\": false}\n```"
+}

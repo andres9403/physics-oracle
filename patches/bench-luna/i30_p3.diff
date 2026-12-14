@@ -1,0 +1,97 @@
+diff --git a/PharmaPy/DynamicExtraction.py b/PharmaPy/DynamicExtraction.py
+index 4171380..f2efce0 100644
+--- a/PharmaPy/DynamicExtraction.py
++++ b/PharmaPy/DynamicExtraction.py
+@@ -144,6 +144,12 @@ class DynamicExtractor:
+ 
+         return gamma_light / gamma_heavy  # K_i [-]
+ 
++    @staticmethod
++    def _equilibrium_heavy_frac(m_ij, x_eff):
++        """Normalize the unclosed heavy-phase equilibrium composition."""
++        y_unnorm = m_ij * x_eff  # [-]
++        return y_unnorm / y_unnorm.sum(axis=1, keepdims=True)  # [-]
++
+     def nomenclature(self):
+         """Create dynamic extractor state metadata.
+ 
+@@ -413,8 +419,9 @@ class DynamicExtractor:
+         dxij_dt *= 1 / div  # mole-fraction rate [1/s]
+ 
+         # ---------- Algebraic block
+-        equilibrium_alg = m_ij * (x_augm[1:] - x_augm[:-1] * (1 - self.eff)) \
+-            - y_i  # [-]
++        x_eff = x_augm[1:] - x_augm[:-1] * (1 - self.eff)
++        y_eq = self._equilibrium_heavy_frac(m_ij, x_eff)  # [-]
++        equilibrium_alg = y_eq - y_i  # [-]
+ 
+         # ---------- Modify outputs for stage two on
+         if self.num_stages > 1:
+@@ -587,10 +594,13 @@ class DynamicExtractor:
+             m_ij = k_ij / self.eff  # [-]
+ 
+             y_eqns = np.zeros_like(yi)  # equilibrium residuals [-]
+-            y_eqns[0] = m_ij * xi[0] - yi[0]
++            y_eqns[0] = self._equilibrium_heavy_frac(
++                m_ij[0:1], xi[0:1])[0] - yi[0]
+ 
+             if self.num_stages > 1:
+-                y_eqns[1:] = m_ij * (xi[1:] - xi[:-1] * (1 - self.eff)) - yi[1:]
++                x_eff = xi[1:] - xi[:-1] * (1 - self.eff)
++                y_eqns[1:] = self._equilibrium_heavy_frac(
++                    m_ij[1:], x_eff) - yi[1:]
+ 
+             eqns = np.column_stack((x_eqns, y_eqns)).ravel()  # [-]
+ 
+diff --git a/tests/test_dynamic_extractor_equilibrium_normalization.py b/tests/test_dynamic_extractor_equilibrium_normalization.py
+new file mode 100644
+index 0000000..278f3d1
+--- /dev/null
++++ b/tests/test_dynamic_extractor_equilibrium_normalization.py
+@@ -0,0 +1,46 @@
++"""Regression tests for normalized dynamic-extractor equilibria."""
++
++import numpy as np
++import pytest
++
++from PharmaPy.DynamicExtraction import DynamicExtractor
++
++
++pytestmark = pytest.mark.unit
++
++
++@pytest.mark.parametrize("eff", [0.5, 1.0])
++def test_stage_equilibrium_normalizes_heavy_phase_composition(eff):
++    """Unequal distribution coefficients must still produce a closed phase."""
++    extractor = DynamicExtractor(num_stages=1, eff=eff,
++                                 k_fun=lambda x, y, temp: np.array(
++                                     [[0.2, 0.6]]))
++    x_i = np.array([[0.4, 0.6]])
++    x_in = np.array([0.2, 0.8])
++    x_augm = np.vstack((x_in, x_i))
++    x_eff = x_augm[1:] - x_augm[:-1] * (1 - extractor.eff)
++    m_ij = np.array([[0.2, 0.6]]) / eff
++    y_expected = m_ij * x_eff
++    y_expected /= y_expected.sum(axis=1, keepdims=True)
++
++    residuals = extractor.material_balances(
++        time=0,
++        x_i=x_i,
++        y_i=y_expected,
++        holdup_light=np.ones(1),
++        holdup_heavy=np.ones(1),
++        u_int=np.ones(1),
++        temp=np.full(1, 298.15),
++        di_sdot=None,
++        augm_arrays=(
++            x_augm,
++            np.vstack((y_expected, np.array([0.2, 0.8]))),
++            np.full(2, 298.15),
++            np.ones(2),
++            np.ones(2),
++        ),
++    )
++
++    # Mole fractions are closed by contract even when component K values differ.
++    assert y_expected.sum(axis=1) == pytest.approx(np.ones(1))
++    assert residuals[1] == pytest.approx(np.zeros((1, 2)))

@@ -1,0 +1,83 @@
+{
+  "issue": 81,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 116110,
+    "cached_input_tokens": 84352,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3317,
+    "reasoning_output_tokens": 1659
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '200,410p' PharmaPy/Drying_Model.py && sed -n '440,610p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '315,350p' PharmaPy/Drying_Model.py && sed -n '610,680p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '398,445p' PharmaPy/Drying_Model.py && rg -n 'def energy_balance|transfer_gas|total_mass_correction' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i81_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For fixed porosity and gas density, the rate of change of species-i gas mass per bed volume equals its evaporation rate: \u03b5\u03c1_g[(1\u2212S)dy_i/dt\u2212y_i dS/dt] = N_i. The liquid-side expression also equals N_i when written with a leading minus sign.",
+      "equation_latex": "\\varepsilon\\rho_g\\left[(1-S)\\frac{dy_i}{dt}-y_i\\frac{dS}{dt}\\right]=N_i=-\\varepsilon\\rho_l\\left[S\\frac{dx_i}{dt}+x_i\\frac{dS}{dt}\\right]",
+      "symbols": "\u03b5 is cake porosity; S is liquid saturation; \u03c1_g and \u03c1_l are gas and liquid densities; y_i and x_i are gas and liquid mass fractions; N_i is evaporation mass rate per bed volume; t is time.",
+      "assumptions": [
+        "Convection is zero; porosity and phase densities are fixed in the accumulation terms; evaporation is the only interphase exchange."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The liquid-side closure follows from the implemented saturation and liquid-composition derivatives. The gas-side equation is physically the gas-phase mass accumulation law, but the test applies it to code that computes transfer_gas with an extra division by (1\u2212S). With convection set to zero, the code therefore gives \u03b5\u03c1_g[(1\u2212S)dy_i/dt\u2212y_i dS/dt] = N_i/(1\u2212S), not N_i. This candidate would reject the current defect rather than provide an invariant that the current implementation satisfies; as a physics oracle it is valid, but its stated \u201cpure algebra\u201d expectation is inconsistent with the code under test.",
+      "problems": [
+        "The expected gas-side closure does not hold for the current material_balance implementation because transfer_gas is divided by (1\u2212S) twice in total.",
+        "The candidate comment claims a residual near round-off, but at S=0.9 the implemented source produces an O(1) closure error.",
+        "The model's dry_rate is mass-based here, as the candidate assumes."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equation."
+    },
+    {
+      "file": "i81_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For Darcy gas flow through the cake, the superficial velocity is the pressure gradient times intrinsic permeability and gas relative permeability, divided by gas viscosity. The relative permeability specified by the model's effective-saturation law vanishes at full liquid saturation and equals one at or below irreducible saturation.",
+      "equation_latex": "u_g=\\frac{k\\,k_{rg}(S_e)}{\\mu_g}\\frac{\\Delta P}{L},\\qquad k=\\frac{1}{\\alpha\\rho_s(1-\\varepsilon)},\\qquad k_{rg}(1)=0,\\quad k_{rg}(S_e\\le 0)=1,\\quad S_e=\\frac{S-S_\\infty}{1-S_\\infty}",
+      "symbols": "u_g is gas superficial velocity; k is cake permeability; k_rg is gas relative permeability; \u03bc_g is gas viscosity; \u0394P/L is pressure gradient; \u03b1 is specific cake resistance; \u03c1_s is solid density; \u03b5 is porosity; S is liquid saturation; S_\u221e is irreducible saturation; S_e is effective saturation.",
+      "assumptions": [
+        "Darcy flow applies to a rigid cake with the permeability definition used in solve_unit.",
+        "The relative-permeability function is the one coded in unit_model and depends on local effective saturation.",
+        "The test uses uniform pressure gradient and viscosity to isolate the saturation dependence."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.unit_model",
+      "exercises_change": true,
+      "reasoning": "The test calls unit_model, which computes k_ra from the local effective saturation and passes the resulting velocity to the balance methods. Its expected values follow independently from the stated Darcy law and the coded relative-permeability endpoint values. The full-saturation, below-irreducible, and mixed-node cases exercise both endpoints and local dependence, so the implementation's current mean-saturation formula violates the invariant.",
+      "problems": [
+        "This verifies the specified endpoint behavior and local saturation dependence; it does not independently verify the full interior shape of the relative-permeability curve.",
+        "The mixed-node case assumes a uniform imposed pressure gradient and stubbed constant viscosity, matching the test setup."
+      ],
+      "reference": "Corey, \u201cThe interrelation between gas and oil relative permeabilities,\u201d Producers Monthly (1954); Brooks & Corey, Hydraulic Properties of Porous Media (1964)."
+    },
+    {
+      "file": "i81_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The initial state for each node must contain saturation, all gas mass fractions, all volatile-liquid mass fractions, gas temperature, and condensed-phase temperature, with each initialized to its supplied value.",
+      "equation_latex": "\\dim(\\mathbf{y}_0)=N_z(3+N_c+N_v),\\qquad \\mathbf{y}_{0,k}=[S^0,\\mathbf{y}^0,\\mathbf{x}_{\\mathrm{vol}}^0,T_g^0,T_c^0]\\quad\\forall k",
+      "symbols": "y_0 is the flattened initial state; N_z is the number of axial nodes; N_c is the number of gas species; N_v is the number of volatile liquid species; S\u2070 is initial saturation; y\u2070 and x\u2070_vol are initial gas and volatile-liquid mass fractions; T\u2070_g and T\u2070_c are initial gas and condensed-phase temperatures.",
+      "assumptions": [
+        "The model state layout has one saturation, N_c gas fractions, N_v liquid fractions, and two temperatures per node.",
+        "Uniform one-dimensional initial values are replicated across the nodes.",
+        "The phase objects are stubbed so the check isolates solve_unit state assembly."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.solve_unit initialization",
+      "exercises_change": true,
+      "reasoning": "The expected row and width are constructed from supplied initial values and declared species counts, independently of the assembled state vector. The test captures the vector passed to unit_model and checks both its size and every entry. The single-node, one-dimensional-composition setup reaches the branch that omits temp_cond_init, so the check exercises the reported initialization defect.",
+      "problems": [
+        "The check covers the uniform single-node-saturation initialization branch; it does not validate the separate nonuniform initialization path.",
+        "This is a state-layout and initialization contract rather than a thermodynamic conservation law."
+      ],
+      "reference": "none confident"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "issue": 18,
+  "patch": "i18_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "1c3a046fce",
+  "error": null,
+  "usage": {
+    "input_tokens": 302500,
+    "cached_input_tokens": 269184,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2791,
+    "reasoning_output_tokens": 1015
+  },
+  "duration_s": 69.3,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_vapor_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_vapor_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def getEnthalpy|class VaporPhase|getHeatVaporization|VaporPhase\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc 'rg -n \"getEnthalpy|VaporPhase|heat.?vapor\" tests'",
+    "/bin/bash -lc 'rg --files tests | head -60'",
+    "/bin/bash -lc \"sed -n '320,410p' PharmaPy/Phases.py && sed -n '600,750p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,150p' PharmaPy/Phases.py && sed -n '500,600p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'rg -n \"class Compound|def __init__\" PharmaPy/Phases.py PharmaPy/Commons.py PharmaPy/Utilities.py'",
+    "/bin/bash -lc \"rg -n \\\"LiquidPhase\\\\(|VaporPhase\\\\(|ThermoPhysicalManager\\\\(|PureComponent|Component\\\\(\\\" tests PharmaPy | head -100\"",
+    "/bin/bash -lc \"rg --files | rg '(thermo|phys|pure|\\\\.dat\"'$)'\"' | head -80 && sed -n '1,100p' tests/integration/reactor_tests.py\"",
+    "/bin/bash -lc 'cat tests/integration/data/pfr_test_pure_comp.json'",
+    "/bin/bash -lc './.python -m pytest tests/test_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_vapor_enthalpy.py && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --numstat && git diff -- PharmaPy/Phases.py && git status --short && file PharmaPy/Phases.py'"
+  ],
+  "summary": "Fixed `VaporPhase.getEnthalpy` to weight latent heat by mass fractions for mass basis and mole fractions for mole basis. Added a regression test comparing the two results after unit conversion.\n\n`./.python -m pytest tests/test_vapor_enthalpy.py -q` passed (1 test)."
+}

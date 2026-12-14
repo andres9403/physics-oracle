@@ -1,0 +1,55 @@
+{
+  "patch": "i81_p2",
+  "issue": 81,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2668503,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 22955,
+    "cache_read_input_tokens": 62766,
+    "output_tokens": 3487,
+    "output_tokens_details": {
+      "thinking_tokens": 1674
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 22955,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1809,
+        "cache_read_input_tokens": 25044,
+        "cache_creation_input_tokens": 2197,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2197
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 34.239,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Minor: tests compute expected values with the same formula as the code (velocity, gas source) and use visc_gas=1, so they would not catch a missing division by viscosity; there is no coupled-transient regression test"
+    ],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch. All three defects are fixed at their cause, and I found no physics or behaviour problems.\n\n**1. Darcy gas velocity (`Drying_Model.py:291-294`).** The line now reads `vel_gas = k_perm * k_ra * dPg_dz / visc_gas`.\n- `k_perm` is set to `1/(alpha\u00b7rho_sol\u00b7(1-porosity))` at `Drying_Model.py:595`, before the integrator starts. Nothing else reads the removed `np.mean(satur)` form.\n- At the saturation limits it now behaves as the issue asks. At S = 1, `sat_red` = 1, so `k_ra` = 0 and no gas flows. At S \u2264 `s_inf`, `sat_red` is clamped to 0, so `k_ra` = 1 and the velocity stays at the finite single-phase value. Because `satur` stays between 0 and 1, the `sat_red**1.4` term is always well-defined.\n- It also removes a cross-node coupling: the mean saturation over all nodes used to set the velocity at every node.\n- The downstream terms that use the velocity (gas convection, the gas-temperature convection term) take it unchanged, so a velocity of zero at full saturation causes no division problems.\n\n**2. Gas-species source (`Drying_Model.py:408`).** `dry_rate` is per bed volume (kg/m\u00b3/s); `dsat_dt = -\u03a3\u1e41/(\u03c1_l\u00b7porosity)` confirms that. The gas balance is d(\u03b5_g \u03c1_g y_i)/dt = \u1e41_i + \u2026, which gives a source of \u1e41_i/(\u03b5_g \u03c1_g), with \u03b5_g = porosity\u00b7(1-S).\n- The patched line is exactly that.\n- The `y/(1-S)\u00b7dS/dt` term comes from d\u03b5_g/dt = -porosity\u00b7dS/dt and is left alone.\n- The gas energy balance uses the same accumulation coefficient (`cvg\u00b7\u03b5_g\u00b7\u03c1_g`), so the two balances now agree.\n- The mass basis from #21 is already applied upstream, so it stays correct.\n\n**3. Single-node initialization (`Drying_Model.py:546-547`).** `temp_cond_init` is now in the tuple, so each node has 3 + num_comp + num_volatiles values, matching what `unit_model` reshapes at line 277. The multi-node and interpolated branches are unchanged.\n\n**Tests**\n- The existing tests that call `unit_model` now set `dryer.k_perm`, which is needed because the RHS now reads it. In the energy-basis test the convection term is stubbed out, so its expected values don't depend on the velocity.\n- The new velocity test checks both limits (velocity > 0 at S = `s_inf`, exactly 0 at S = 1). It does compute the expected value with the same formula as the code.\n- The gas-source test's expected value is also rebuilt from the formula rather than hand-computed numbers. That is somewhat tautological, but it does check that the extra 1/(1-S) is gone.\n- The single-node test stops at `Explicit_Problem` and checks the full initial state vector, including the condensed-phase temperature. That is a real regression test for defect 3: before the fix the vector would be one value short.\n\n**Minor, not blocking**\n- The velocity test uses a viscosity of 1, so it can't catch a missing division by viscosity.\n- The issue hoped for one regression test covering the whole coupled transient; there isn't one. The test file explains why such a run isn't feasible yet.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Minor: tests compute expected values with the same formula as the code (velocity, gas source) and use visc_gas=1, so they would not catch a missing division by viscosity; there is no coupled-transient regression test\"],\n  \"physics_concern\": false}\n```"
+}

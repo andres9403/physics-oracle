@@ -1,0 +1,85 @@
+{
+  "issue": 80,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 103276,
+    "cached_input_tokens": 66816,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3869,
+    "reasoning_output_tokens": 2266
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,300p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc 'rg -n \"def (get_augmented_arrays|material_balances|energy_balances)|Murphree|equilibrium|di_sdot\" PharmaPy/DynamicExtraction.py'",
+    "/bin/bash -lc \"sed -n '318,580p' PharmaPy/DynamicExtraction.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i80_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For each independent species, the light- and heavy-phase accumulation rates implied by the constant-efficiency relation equal the net convective inflow.",
+      "equation_latex": "H_R\\dot{x}_{ij}+H_E\\dot{y}_{ij}=Lx_{i,j-1}+Ey_{i,j+1}-Lx_{ij}-Ey_{ij},\\qquad \\dot{y}_{ij}=\\frac{K_i}{\\eta}\\left(\\dot{x}_{ij}-(1-\\eta)\\dot{x}_{i,j-1}\\right)",
+      "symbols": "H_R and H_E are light- and heavy-phase holdups [mol]; x_ij and y_ij are stage mole fractions; L and E are constant light and heavy molar flows [mol/s]; K_i is the constant distribution coefficient; eta is light-phase Murphree efficiency; a dot denotes a time derivative.",
+      "assumptions": [
+        "Constant holdups and interstage flows equal to their respective inlet flows.",
+        "K_i and eta are constant in time and across stages.",
+        "Inlet compositions are constant in time, so the stage-0 light-phase derivative is zero.",
+        "The check covers only the first num_comp-1 species; the final species is closed by normalization."
+      ],
+      "code_under_test": "PharmaPy/DynamicExtraction.py: DynamicExtractor.get_augmented_arrays and DynamicExtractor.material_balances",
+      "exercises_change": true,
+      "reasoning": "The code computes component flow imbalance, divides by the effective holdup, and forward-substitutes the interstage derivative coupling. Substituting that recurrence into H_R*dx + H_E*dy gives the independently assembled convective net for each checked species. The oracle assembles the flow terms from the test states and inlet data rather than reusing the implementation's balance calculation.",
+      "problems": [
+        "The random stage compositions need not satisfy the equilibrium residuals; this checks the balance closure under the stated derivative relation, rather than a trajectory constrained to the equilibrium manifold.",
+        "The final-indexed species balance is not checked because the implementation closes that component by normalization."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (staged-cascade material balances and Murphree efficiency)."
+    },
+    {
+      "file": "i80_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Stage internal-energy accumulation equals net enthalpy inflow, and the model's algebraic temperature relation sets stage internal energy to the holdup-weighted phase enthalpy sum.",
+      "equation_latex": "\\frac{dU_j}{dt}=Lh(x_{j-1},T_{j-1})+Eh(y_{j+1},T_{j+1})-Lh(x_j,T_j)-Eh(y_j,T_j),\\qquad U_j=H_Eh(y_j,T_j)+H_Rh(x_j,T_j)",
+      "symbols": "U_j is stage internal energy [J]; h(z,T) is molar liquid enthalpy [J/mol]; x_j and y_j are light- and heavy-phase mole fractions; T_j is stage temperature [K]; L and E are constant light and heavy molar flows [mol/s]; H_R and H_E are light- and heavy-phase holdups [mol].",
+      "assumptions": [
+        "Interstage flows are constant and equal to inlet flows.",
+        "The two phases share the stage temperature.",
+        "The model treats liquid internal energy as the holdup-weighted molar enthalpy sum and includes no external heat or work terms.",
+        "The stub enthalpy model is used consistently for both the implementation and independently assembled expected flow terms."
+      ],
+      "code_under_test": "PharmaPy/DynamicExtraction.py: DynamicExtractor.get_augmented_arrays and DynamicExtractor.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The expected enthalpy-flow balance is assembled directly from inlet and stage states, then compared with energy_balances output. The second check independently sums the holdup-weighted phase enthalpies and compares that with u_int as encoded by the temperature residual. The stand-in makes the enthalpy model explicit while still testing the production method's flow and holdup assembly.",
+      "problems": [
+        "The internal-energy relation is the model's liquid enthalpy approximation, not a general identity for liquids with non-negligible pressure-volume effects or other energy storage terms.",
+        "Because the stub enthalpy model is also used by the method under test, this does not test errors in the enthalpy-property calculation itself."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (MESH equations and staged energy balances)."
+    },
+    {
+      "file": "i80_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "The light-phase Murphree efficiency relation is algebraically equivalent to the stated equilibrium residual being zero for each independent species.",
+      "equation_latex": "x_{ij}-x_{i,j-1}=\\eta\\left(\\frac{y_{ij}}{K_i}-x_{i,j-1}\\right)\\quad\\Longleftrightarrow\\quad \\frac{K_i}{\\eta}\\left(x_{ij}-(1-\\eta)x_{i,j-1}\\right)-y_{ij}=0",
+      "symbols": "x_ij and y_ij are light- and heavy-phase mole fractions on stage j; x_i,j-1 is the entering light-phase mole fraction; K_i is the distribution coefficient; eta is light-phase Murphree efficiency.",
+      "assumptions": [
+        "K_i is positive and constant, and eta is nonzero.",
+        "Only the first num_comp-1 species have equilibrium residuals in the implementation; the final heavy-phase component is closed by normalization."
+      ],
+      "code_under_test": "PharmaPy/DynamicExtraction.py: DynamicExtractor.material_balances",
+      "exercises_change": true,
+      "reasoning": "The algebraic equivalence is valid, and the check calls the production equilibrium residual. However, it constructs x by applying the relation to random normalized y values without ensuring the resulting x sums to one. For unequal K_i, the resulting x rows generally are not mole-fraction vectors, so the test evaluates the code on nonphysical states and does not establish the claimed law for valid compositions.",
+      "problems": [
+        "The constructed x rows are generally not normalized: sum_i x_ij need not equal one when K_i differ, even though x is described as a mole-fraction composition.",
+        "The test builds its inputs directly from the same relation it then checks, so it only probes the residual's algebraic implementation and does not test the law on physically valid stage compositions."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (Murphree stage efficiency)."
+    }
+  ]
+}

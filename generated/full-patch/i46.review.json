@@ -1,0 +1,88 @@
+{
+  "issue": 46,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 133523,
+    "cached_input_tokens": 111744,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4638,
+    "reasoning_output_tokens": 2911
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class MSMPR|def material_balances|def energy_balances|kron_jtg|transf_term|rho_sol\" PharmaPy/Crystallizers.py'",
+    "/bin/bash -lc \"sed -n '1852,2090p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"def method_of_moments|def fvm_method|def __init__.*_BaseCryst|mass_frac|kron_jtg\" PharmaPy/Crystallizers.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '450,530p' PharmaPy/Crystallizers.py && sed -n '150,220p' PharmaPy/Crystallizers.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i46_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a closed MSMPR with constant liquid density, crystallization changes the liquid composition while preserving the sum of liquid-phase mass concentrations.",
+      "equation_latex": "\\frac{dc_j}{dt}=\\frac{J}{\\phi}(w_j-\\delta_{jt}),\\qquad w_j=\\frac{c_j}{\\rho_L},\\qquad \\sum_j\\frac{dc_j}{dt}=0",
+      "symbols": "c_j is liquid mass concentration of species j; w_j is its liquid mass fraction; rho_L is the constant liquid density; J is the crystallization mass rate per slurry volume; phi is the liquid volume fraction; delta_jt selects the crystallizing species.",
+      "assumptions": [
+        "No inlet or outlet flow.",
+        "The liquid density is constant, so sum_j c_j = rho_L and sum_j w_j = 1.",
+        "Only the target species crystallizes; the stated J expression additionally assumes zero-size nucleation and zero dissolution."
+      ],
+      "code_under_test": "Calls MSMPR.material_balances with no inlet flow, a fixed liquid density, zero-size nucleation, and stubbed kinetics. It independently computes J from the supplied density, shape factor, growth rate, and second moment, then compares the returned liquid derivatives with the balance law and checks their sum.",
+      "exercises_change": true,
+      "reasoning": "The revised balance uses the liquid density in the concentration correction. With zero flow, the resulting derivative is J(w_j-delta_jt)/phi. Summing over species gives zero because the mass fractions sum to one and exactly one component is selected for crystallization. The expected derivative is constructed from the physical inputs rather than by rerunning the implementation formula.",
+      "problems": [
+        "The stated law requires constant liquid density and a closed tank; it does not apply to general flow or variable-density cases.",
+        "The numerical setup uses c.sum() as rho_L, so it enforces the assumed concentration sum by construction; the derivative comparison still tests the balance law meaningfully.",
+        "The reference does not identify a section confidently."
+      ],
+      "reference": "none confident"
+    },
+    {
+      "file": "i46_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed liquid state, liquid density, liquid volume fraction, and crystallization mass rate, the liquid-composition derivatives do not depend separately on crystal density and growth rate.",
+      "equation_latex": "\\left.\\frac{dc_j}{dt}\\right|_{\\rho_s,G}=\\left.\\frac{dc_j}{dt}\\right|_{2\\rho_s,G/2},\\qquad J=3\\rho_s k_v G\\mu_2=\\mathrm{constant}",
+      "symbols": "c_j is liquid mass concentration of species j; rho_s is crystal density; G is crystal growth rate; k_v is the crystal volume shape factor; mu_2 is the second crystal-size moment; J is the crystallization mass rate per slurry volume.",
+      "assumptions": [
+        "The growth rate is the only nonzero contribution to the transfer rate; nucleation and dissolution contributions are zero.",
+        "The compared runs have the same liquid state, liquid density, volume fraction, inlet, and moments.",
+        "The liquid balance depends on the solid only through the mass transfer rate, as it does in the MSMPR composition balance."
+      ],
+      "code_under_test": "Runs MSMPR.material_balances twice with crystal density doubled and growth rate halved, then compares the returned liquid-composition derivatives. The supplied zero-radius nucleation and zero dissolution make the mass transfer rate invariant under that change.",
+      "exercises_change": true,
+      "reasoning": "The composition balance uses the crystallization transfer rate, not crystal density and growth independently. Under the specified zero-nucleation, zero-dissolution conditions, doubling rho_s while halving G leaves the transfer rate unchanged. The code then receives the same liquid and flow terms, so the derivatives must match. Comparing outputs for related inputs is a valid metamorphic check.",
+      "problems": [
+        "The relation is restricted to the specified kinetics: nonzero nucleation at a nonzero radius or nonzero dissolution would add transfer terms not preserved by the stated density-growth scaling.",
+        "The candidate comment describes J as 3 rho_s k_v G mu_2, which omits those other possible terms; the test's stubs make that simplification valid.",
+        "The reference does not identify a section confidently."
+      ],
+      "reference": "none confident"
+    },
+    {
+      "file": "i46_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With a feed matching the tank slurry and constant liquid density, convection leaves liquid composition unchanged; crystallization changes liquid mass fractions according to the concentration balance divided by liquid density.",
+      "equation_latex": "\\frac{dw_j}{dt}=\\frac{J(w_j-\\delta_{jt})}{\\rho_L\\phi},\\qquad \\sum_j\\frac{dw_j}{dt}=0",
+      "symbols": "w_j is liquid mass fraction of species j; J is the crystallization mass rate per slurry volume; rho_L is constant liquid density; phi is liquid volume fraction; delta_jt selects the crystallizing species.",
+      "assumptions": [
+        "Tank and inlet have the same liquid composition and liquid/solid volume fractions, so the convective composition term cancels.",
+        "Liquid density is constant and only the target species crystallizes.",
+        "Nucleation is at zero size and dissolution is zero, so J has the stated growth-only form."
+      ],
+      "code_under_test": "Calls MSMPR.material_balances in mass-fraction basis with matching tank and inlet concentrations and matching moments/volume fractions. It independently computes the growth-only transfer rate and compares the returned fraction derivatives with the balance law, including the zero-sum check.",
+      "exercises_change": true,
+      "reasoning": "The matched-feed setup cancels the flow term in the liquid balance. The mass-concentration derivative from crystallization is J(w_j-delta_jt)/phi; converting it to a mass-fraction derivative divides by the constant liquid density. Summing the resulting derivatives gives zero. The candidate calculates the expected values from the stubs and supplied state, not from the balance implementation.",
+      "problems": [
+        "The law applies only to the matched-feed, constant-density case; unmatched inlet composition or volume fractions introduce a convective term.",
+        "The candidate supplies mass concentrations and separately forms w=c/rho_L, so the law depends on the code's mass-fraction basis conversion being interpreted as concentration derivative divided by liquid density.",
+        "The reference does not identify a section confidently."
+      ],
+      "reference": "none confident"
+    }
+  ]
+}

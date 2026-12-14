@@ -1,0 +1,87 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index 7d6c772..db69b94 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -914,10 +914,10 @@ class DistillationColumn(_BaseDistillation):
+ 
+         path = self.Inlet.path_data
+         self.OutletDistillate = LiquidStream(path, temp=dist_result['T'][0],
+-                                             mole_conc=dist_result['x_dist'],
++                                             mole_frac=dist_result['x_dist'],
+                                              mole_flow=dist_result['dist_flowrate'])
+         self.OutletBottom = LiquidStream(path, temp=dist_result['T'][-1],
+-                                         mole_conc=dist_result['x_bot'],
++                                         mole_frac=dist_result['x_bot'],
+                                          mole_flow=dist_result['bot_flowrate'])
+         self.Outlet = self.OutletBottom
+ 
+diff --git a/tests/test_distillation.py b/tests/test_distillation.py
+index c97e83d..22e4618 100644
+--- a/tests/test_distillation.py
++++ b/tests/test_distillation.py
+@@ -1,8 +1,12 @@
+ """Distillation solve-unit regressions."""
+ 
++import json
++
++import numpy as np
+ import pytest
+ 
+ from PharmaPy.Distillation import DistillationColumn
++from PharmaPy.Streams import LiquidStream
+ 
+ 
+ pytestmark = pytest.mark.unit
+@@ -110,3 +114,52 @@ def test_steady_state_solve_uses_calc_plates_results():
+         "reflux": 1.8,  # [-]
+         "num_plates": 7,  # [-]
+     }]
++
++
++def test_steady_state_outlets_use_mole_fractions(tmp_path):
++    """Steady-state outlet compositions are fractions, not concentrations."""
++    thermo = {
++        "light": {
++            "mw": 18.0,  # [g/mol]
++            "t_crit": 650.0,  # [K]
++            "rho_liq": 1000.0,  # [kg/m**3]
++            "cp_liq": [75.0],  # [J/mol/K]
++            "p_vap": [8.0, 1500.0, -40.0],
++            "delta_hvap": 40000.0,  # [J/mol]
++            "tref_hvap": 350.0,  # [K]
++        },
++        "heavy": {
++            "mw": 100.0,  # [g/mol]
++            "t_crit": 700.0,  # [K]
++            "rho_liq": 900.0,  # [kg/m**3]
++            "cp_liq": [150.0],  # [J/mol/K]
++            "p_vap": [8.0, 1800.0, -40.0],
++            "delta_hvap": 60000.0,  # [J/mol]
++            "tref_hvap": 350.0,  # [K]
++        },
++    }
++    path = tmp_path / "thermo.json"
++    path.write_text(json.dumps(thermo))
++    feed = LiquidStream(str(path), mole_frac=[0.5, 0.5], mole_flow=3.0)
++    column = DistillationColumn(
++        pres=101325.0, q_feed=1.0, LK="light", HK="heavy",
++        perc_LK=95.0, perc_HK=5.0,
++    )
++    column.Inlet = feed
++
++    x_dist = np.array([0.9, 0.1])  # [-]
++    x_bottom = np.array([0.1, 0.9])  # [-]
++    column.retrieve_results(
++        num_plates=2,
++        x=np.array([[0.9, 0.1], [0.1, 0.9]]),
++        y=np.array([[0.95, 0.05], [0.05, 0.95]]),
++        T=np.array([350.0, 360.0]),  # [K]
++        bot_flowrate=2.0, dist_flowrate=1.0, reflux=1.5,
++        num_feed=1, x_dist=x_dist, x_bot=x_bottom,
++        min_reflux=1.0, N_min=1.0,
++    )
++
++    np.testing.assert_allclose(column.OutletDistillate.mole_frac, x_dist)
++    np.testing.assert_allclose(column.OutletBottom.mole_frac, x_bottom)
++    assert not np.allclose(column.OutletDistillate.mole_conc, x_dist)
++    assert not np.allclose(column.OutletBottom.mole_conc, x_bottom)

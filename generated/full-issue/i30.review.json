@@ -1,0 +1,83 @@
+{
+  "issue": 30,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 80572,
+    "cached_input_tokens": 51456,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 1892,
+    "reasoning_output_tokens": 722
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,340p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc \"sed -n '340,510p' PharmaPy/DynamicExtraction.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i30_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Each phase\u2019s mole-fraction vector sums to one, regardless of whether the model enforces that constraint.",
+      "equation_latex": "\\sum_{j=1}^{N_c} x_j = 1,\\qquad \\sum_{j=1}^{N_c} y_j = 1",
+      "symbols": "x_j and y_j are the light- and heavy-phase mole fractions of component j; N_c is the number of components.",
+      "assumptions": [
+        "The inlet compositions are normalized as stated.",
+        "A converged steady state is found for the supplied single-stage inputs.",
+        "The returned x_i and y_i are interpreted as complete phase mole-fraction vectors."
+      ],
+      "code_under_test": "Calls DynamicExtractor.nomenclature and DynamicExtractor.unit_model, which calls material_balances and energy_balances; unpacks the resulting x_i and y_i for the closure check.",
+      "exercises_change": true,
+      "reasoning": "Mole fractions are normalized composition variables by definition. The source declares full num_comp vectors for x_i and y_i, and the equilibrium residual imposes y_i = (k_ij/eff) x_i when eff=1 without adding a closure equation. The candidate checks the returned vectors against the independent physical normalization law.",
+      "problems": [
+        "The solver success flag is not checked, although the residual-size and finite-value checks provide a useful convergence guard.",
+        "The fallback that completes an nc-1 vector would make closure automatic for that reduced representation; in the inspected source, the states have dimension num_comp, so that branch does not run."
+      ],
+      "reference": "none confident"
+    },
+    {
+      "file": "i30_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "In every stage, each phase\u2019s complete mole-fraction vector sums to one and each mole fraction lies between zero and one.",
+      "equation_latex": "\\sum_j x_{n,j}=1,\\qquad \\sum_j y_{n,j}=1,\\qquad 0\\le x_{n,j}\\le1,\\quad 0\\le y_{n,j}\\le1",
+      "symbols": "x_{n,j} and y_{n,j} are the light- and heavy-phase mole fractions of component j in stage n.",
+      "assumptions": [
+        "The inlet compositions are normalized as stated.",
+        "A converged steady state is found for the supplied three-stage inputs.",
+        "The returned x_i and y_i are interpreted as complete phase mole-fraction vectors."
+      ],
+      "code_under_test": "Calls DynamicExtractor.nomenclature and DynamicExtractor.unit_model, which calls material_balances and energy_balances; unpacks x_i and y_i and checks closure and bounds in every stage.",
+      "exercises_change": true,
+      "reasoning": "Both normalization and component bounds follow from the definition of mole fraction. The inspected model stores full num_comp composition vectors in every stage and computes equilibrium residuals componentwise without an explicit normalization constraint, so the check can expose nonphysical stage compositions.",
+      "problems": [
+        "The solver success flag is not checked, although the residual-size and finite-value checks provide a useful convergence guard.",
+        "The fallback that completes an nc-1 vector would make closure automatic for that reduced representation; in the inspected source, the states have dimension num_comp, so that branch does not run."
+      ],
+      "reference": "none confident"
+    },
+    {
+      "file": "i30_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Each physical phase composition sums to one, including when the stage efficiency is below one.",
+      "equation_latex": "\\sum_j x_{n,j}=1,\\qquad \\sum_j y_{n,j}=1\\quad(n=1,2)",
+      "symbols": "x_{n,j} and y_{n,j} are the light- and heavy-phase mole fractions of component j in stage n.",
+      "assumptions": [
+        "The inlet compositions are normalized as stated.",
+        "A converged steady state is found for the supplied two-stage inputs.",
+        "The efficiency parameter changes the equilibrium relation but does not change the meaning of phase mole fractions."
+      ],
+      "code_under_test": "Calls DynamicExtractor.nomenclature and DynamicExtractor.unit_model, which calls material_balances and energy_balances; unpacks x_i and y_i for the stagewise closure check.",
+      "exercises_change": true,
+      "reasoning": "Efficiency affects the componentwise equilibrium residual in material_balances, but it cannot change the normalization required of a physical phase composition. The candidate checks the complete composition vectors returned by the model.",
+      "problems": [
+        "The solver success flag is not checked, although the residual-size and finite-value checks provide a useful convergence guard.",
+        "The fallback that completes an nc-1 vector would make closure automatic for that reduced representation; in the inspected source, the states have dimension num_comp, so that branch does not run."
+      ],
+      "reference": "none confident"
+    }
+  ]
+}

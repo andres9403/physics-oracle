@@ -1,0 +1,88 @@
+{
+  "issue": 51,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 192439,
+    "cached_input_tokens": 162560,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2939,
+    "reasoning_output_tokens": 1185
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '850,985p' PharmaPy/Phases.py && rg -n \\\"distrib_type|vol_perc|moments\\\\[3\\\\]|def updatePhase|class SolidPhase\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'pwd && rg --files | head -30'",
+    "/bin/bash -lc \"rg --files | rg '(\"'^|/)Phases'\"\\\\.py\"'$|phase'\"'\"",
+    "/bin/bash -lc \"sed -n '850,985p' PharmaPy/Phases.py && rg -n \\\"distrib_type|vol_perc|moments\\\\[3\\\\]|def updatePhase|class SolidPhase\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n -C 12 'class SolidPhase|def updatePhase|moments\\\\[3\\\\]' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '880,1010p' PharmaPy/Phases.py && rg -n -C 8 'def getMoments|def getDensity' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1010,1105p' PharmaPy/Phases.py && sed -n '1,120p' tests/test_mixedphases_shape_factor.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i51_c1.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "After a distribution update, crystal volume is the shape factor times the third number-distribution moment, and mass is density times volume.",
+      "equation_latex": "V_s = k_v\\int n(x)x^3\\,dx,\\qquad m_s=\\rho_sV_s",
+      "symbols": "V_s: crystal volume; k_v: volumetric shape factor; n(x): number density per unit size; x: crystal size; m_s: crystal mass; \\rho_s: solid density.",
+      "assumptions": [
+        "Crystals share a constant shape factor and size-independent solid density.",
+        "The distribution is number-based, with size in micrometres; the moment is converted to cubic metres.",
+        "The expected moment uses the trapezoidal rule on the supplied size grid."
+      ],
+      "code_under_test": "SolidPhase construction and updatePhase(distrib=...), followed by getMoments() and getDensity().",
+      "exercises_change": true,
+      "reasoning": "The physical closure is appropriate, and the independently written trapezoidal sum would detect the missing k_v: the supplied distribution is passed directly to updatePhase, which recomputes the third moment. However, the expected moment uses the same trapezoidal convention as getMoments(). The quadrature convention is not fixed by physics, so a correct change to another numerical convention could be rejected.",
+      "problems": [
+        "The expected moment shares the implementation's trapezoidal quadrature convention; this is convention-sensitive despite being computed separately.",
+        "The check assumes the supplied distribution remains number-based and uses the stated micrometre-to-metre conversion."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, 2nd ed. (population-balance moments and particle volume shape factor)."
+    },
+    {
+      "file": "i51_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed crystal size distribution and density, crystal volume and mass scale linearly with the volumetric shape factor.",
+      "equation_latex": "\\frac{V_s(k_v=k)}{V_s(k_v=1)}=\\frac{m_s(k_v=k)}{m_s(k_v=1)}=k",
+      "symbols": "V_s: crystal volume after the update; m_s: crystal mass after the update; k_v: volumetric shape factor; k: tested shape factor (0.35).",
+      "assumptions": [
+        "Both phases have the same composition, temperature, size grid, and updated number distribution, so their density is equal.",
+        "Each crystal's volume is proportional to k_v at fixed size."
+      ],
+      "code_under_test": "SolidPhase construction and updatePhase(distrib=...), returning mass and volume for two shape factors.",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic relation: changing only k_v must scale crystal volume and, at unchanged density, mass by the same factor. The two cases use a non-unit factor and a nonzero distribution. The current update path drops the factor, so it can violate the asserted relation.",
+      "problems": [
+        "The ratio assumes both computed masses and volumes are nonzero; the chosen distributions make them nonzero.",
+        "It checks scaling, rather than the absolute magnitude of the third moment."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, 2nd ed. (particle volume shape factor and population-balance moments)."
+    },
+    {
+      "file": "i51_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Converting a specified solid mass to a volume-fraction distribution and back to a number distribution must preserve the mass and give the corresponding solid volume.",
+      "equation_latex": "m_s^{\\mathrm{after}}=M,\\qquad V_s^{\\mathrm{after}}=\\frac{M}{\\rho_s}",
+      "symbols": "M: specified solid mass; m_s^{after}: mass after updating from the phase's number distribution; V_s^{after}: volume after the update; \\rho_s: solid density.",
+      "assumptions": [
+        "Each crystal has volume k_v x^3 for constant k_v.",
+        "The size grid is uniform, and the volume-fraction values at both endpoints are zero; with the code's trapezoidal moment calculation, the reconstructed third moment then equals the normalized interior bin sum.",
+        "Density depends on composition and temperature, which remain fixed during the update.",
+        "The initial distribution is interpreted as volume fractions and the update receives the resulting number distribution."
+      ],
+      "code_under_test": "SolidPhase construction with distrib_type='vol_perc', mass, and kv, then updatePhase(distrib=sp.distrib).",
+      "exercises_change": true,
+      "reasoning": "The constructor's conversion uses the specified mass, density, k_v, size, and spacing to form a number distribution. On the selected uniform grid, zero endpoint weights make the trapezoidal third moment equal the normalized interior-bin sum, so the updated phase should recover M and M/rho. Omitting k_v in the update breaks both expected closures for k_v=0.3.",
+      "problems": [
+        "The exact round-trip relies on the uniform-grid and zero-endpoint assumptions; changing those inputs can introduce a quadrature discrepancy.",
+        "The density is obtained from the phase's thermo database and is assumed unchanged through the update."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, 2nd ed. (population-balance moments and particle volume shape factor)."
+    }
+  ]
+}

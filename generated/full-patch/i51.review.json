@@ -1,0 +1,85 @@
+{
+  "issue": 51,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 101397,
+    "cached_input_tokens": 91648,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2882,
+    "reasoning_output_tokens": 1260
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class SolidPhase|def getDistribution|def getMoments|def updatePhase|trapezoidal_rule|def getDensity\" PharmaPy/Phases.py PharmaPy/Commons.py'",
+    "/bin/bash -lc \"sed -n '810,1095p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '665,690p' PharmaPy/Commons.py && rg -n 'rho_solid|compound_database|1230' tests/Flowsheet/data/compound_database.json\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i51_c1.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For a total-population number distribution, solid volume is the shape factor times its third moment; solid mass is density times volume.",
+      "equation_latex": "V_s=k_v\\,10^{-18}\\int_{x_0}^{x_N}n(x)x^3\\,dx,\\qquad m_s=\\rho_sV_s",
+      "symbols": "$V_s$ is solid volume [m\u00b3]; $k_v$ is the volumetric shape factor [-]; $n(x)$ is the number distribution [#/\u00b5m]; $x$ is crystal size [\u00b5m]; $m_s$ is solid mass [kg]; $\\rho_s$ is solid density [kg/m\u00b3].",
+      "assumptions": [
+        "The update distribution is number-based and on a total-population basis.",
+        "Single-crystal volume is $k_vx^3$.",
+        "The solid is effectively pure component A, with temperature-independent density.",
+        "The expected third moment uses the same trapezoidal grid convention as `getMoments`."
+      ],
+      "code_under_test": "`SolidPhase.updatePhase(distrib=...)`, which recalculates moments, then sets `vol` and `mass`.",
+      "exercises_change": true,
+      "reasoning": "The physical relation is sound, and the check independently forms the distribution\u2019s third moment instead of reading it from the phase. However, it uses the same trapezoidal rule and grid convention as `getMoments` without allowing for a different valid discretization. Under the rubric, that makes the check fragile.",
+      "problems": [
+        "The independently computed expected moment shares the implementation\u2019s trapezoidal quadrature convention; a correct implementation using another quadrature convention could be rejected.",
+        "The constructor replaces zero mass fractions with machine epsilon, so the computed mixture density is only approximately the stated pure-component density, though the difference should be negligible at this tolerance."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, 2nd ed. (1988), moment definitions and particle shape factors."
+    },
+    {
+      "file": "i51_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed distribution, grid, composition, temperature, and density, construction and updating should yield the same solid volume and mass; both should scale linearly with the volumetric shape factor.",
+      "equation_latex": "V_s^{\\mathrm{update}}(n;k_v)=V_s^{\\mathrm{ctor}}(n;k_v),\\qquad m_s^{\\mathrm{update}}(n;k_v)=m_s^{\\mathrm{ctor}}(n;k_v),\\qquad \\frac{V_s^{\\mathrm{update}}(n;k_{v,1})}{V_s^{\\mathrm{update}}(n;k_{v,2})}=\\frac{k_{v,1}}{k_{v,2}}",
+      "symbols": "$V_s$ is solid volume [m\u00b3]; $m_s$ is solid mass [kg]; $n$ is the same total-population number distribution in each case; $k_v$ is volumetric shape factor [-]; `ctor` denotes construction with `mass=0`; `update` denotes updating a phase initialized with a different distribution.",
+      "assumptions": [
+        "Both paths use the same grid, composition, temperature, and density.",
+        "The constructor receives `mass=0`, so it stores the supplied distribution directly, as the update path does.",
+        "Volume is proportional to $k_v$ at fixed distribution, and mass is density times volume."
+      ],
+      "code_under_test": "`SolidPhase.__init__` and `SolidPhase.updatePhase(distrib=...)`.",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic comparison between two code paths and between two shape-factor inputs. The physical state-function relation requires equivalent distribution states to produce equivalent volume and mass, while the shape-factor relation requires linear scaling. The paired inputs differ, and plausible omissions of the shape factor or update/construction inconsistencies would break the checks.",
+      "problems": [
+        "The relation requires matching grid, composition, and temperature across objects; the candidate does use matching values.",
+        "The constructor\u2019s zero mass fractions are replaced by machine epsilon, equally in each object, producing a negligible departure from exactly pure component A."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, 2nd ed. (1988), moment definitions and particle shape factors."
+    },
+    {
+      "file": "i51_c3.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "The stored moment vector has the configured length, and each entry is the corresponding size-distribution moment converted to SI size units.",
+      "equation_latex": "\\mu_j=10^{-6j}\\int_{x_0}^{x_N}n(x)x^j\\,dx,\\qquad j=0,\\ldots,N_\\mu-1,\\qquad \\dim(\\boldsymbol{\\mu})=N_\\mu",
+      "symbols": "$\\mu_j$ is the order-$j$ total-population moment [m\u02b2], with order zero a count; $n(x)$ is the number distribution [#/\u00b5m]; $x$ is crystal size [\u00b5m]; $N_\\mu$ is the configured moment count.",
+      "assumptions": [
+        "`num_mom` sets the moment-vector length.",
+        "The updated distribution is number-based and total-population.",
+        "The expected moments use the same trapezoidal rule and grid convention as `getMoments`. "
+      ],
+      "code_under_test": "`SolidPhase.updatePhase(distrib=...)`, including its recalculation of `moments`.",
+      "exercises_change": true,
+      "reasoning": "The vector-length requirement and unit conversion are physically and dimensionally consistent with this model. The expected values are independently formed from the new distribution, but use the same trapezoidal quadrature convention as `getMoments`; without allowance for discretization differences, the check is fragile under the rubric.",
+      "problems": [
+        "The expected moments reuse the implementation\u2019s trapezoidal grid convention; another valid numerical integration convention could produce different values.",
+        "The check uses a particular finite grid and distribution, so it validates that case rather than general moment accuracy."
+      ],
+      "reference": "Randolph and Larson, Theory of Particulate Processes, 2nd ed. (1988), definition of particle-size-distribution moments."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "patch": "i30_p1",
+  "issue": 30,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1767335,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 14568,
+    "cache_read_input_tokens": 12832,
+    "output_tokens": 2857,
+    "output_tokens_details": {
+      "thinking_tokens": 1068
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 14568,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2707,
+        "cache_read_input_tokens": 8546,
+        "cache_creation_input_tokens": 10308,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 10308
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 29.775,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Normalizing y = m*x/sum(m*x) breaks the liquid-liquid equal-activity condition: y_i/x_i becomes K_i/sum(K*x) instead of K_i = gamma_light/gamma_heavy, so outlet compositions are no longer at equilibrium; the closure error is moved into the equilibrium relation, not fixed",
+      "Root cause untouched: per-stage light/heavy molar flows and holdups stay fixed at inlet values (get_augmented_arrays lines 293-299, fixed H_R/H_E), so nothing absorbs the total-mole balance of each phase; the fix needs variable stage flows or holdups plus sum x = 1 / sum y = 1 (or total balances)",
+      "Differential block is now inconsistent with the algebraic relation: div = H_R + H_E*m_ij and the stage-2+ deriv_term assume dy/dt = m*dx/dt, which no longer holds for normalized y, so component moles are not conserved during transients",
+      "For eff < 1, normalizing m*(x_n - (1-eff)*x_{n-1}) has no physical meaning because that quantity is not a composition; stage-1 formula still differs between initialize_model (m*x0) and material_balances",
+      "Test is circular: it builds y with the same normalization as the patch, then checks closure and zero residual (closure follows automatically from the telescoping balance); it never checks y/x = K, multiple stages, eff < 1, or a transient run"
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch makes the sums come out to 1, but it gets there by giving up the stage equilibrium, and it leaves the actual cause in place.\n\n**What the patch does.** It replaces the stage equilibrium `y_j = m_j\u00b7x_j` with `y_j = m_j\u00b7x_j / \u03a3_k m_k\u00b7x_k`, in both `material_balances` (`PharmaPy/DynamicExtraction.py:416-418`) and `initialize_model` (`:590-598`).\n\n**Why this is the wrong fix:**\n\n1. **The equilibrium no longer holds.** For liquid-liquid extraction, `K_i = \u03b3_light/\u03b3_heavy` (`_default_k_fun`, `:117-145`). Equal activity in both phases requires `y_i/x_i = K_i` exactly. After the patch, `y_i/x_i = K_i/\u03a3 K\u00b7x`, which equals `K_i` only by coincidence. The outlet compositions now sit on the unit-sum surface but are not at equilibrium. The patch has moved the error from closure into the equilibrium relation.\n\n2. **The real cause is untouched.** The model fixes both phase flows to their inlet values for every stage (`light_flows[1:] = light_in`, `heavy_flows[:-1] = heavy_in`, `:293-299`), and it fixes the holdups (`H_R`, `H_E`). Components move between phases, so the per-phase molar flows and holdups have to change from stage to stage. With them pinned, there is no unknown left to absorb the total-mole balance of each phase, and that is why closure fails. A proper fix makes the stage flows (or holdups) unknowns and adds `\u03a3x = 1` / `\u03a3y = 1`, or the total balance per phase. Normalizing y only hides the symptom.\n\n3. **The differential block is now inconsistent.** The divisor `div = H_R + H_E\u00b7m_ij` (`:411`) comes from differentiating `H_R\u00b7x + H_E\u00b7y` with `dy/dt = m\u00b7dx/dt`. With the normalized y, `dy/dt = (m\u00b7dx/dt)/S \u2212 m\u00b7x\u00b7(dS/dt)/S\u00b2`. The `x_i` residual no longer matches the time derivative of the component holdup, so component moles are not conserved during transients. Only the steady state is self-consistent. The coupling term for stages 2 and up (`:421-425`) uses the same unnormalized relation.\n\n4. **It is wrong for stage efficiency below 1.** When `eff < 1`, the quantity `m\u00b7(x_n \u2212 (1\u2212eff)\u00b7x_{n\u22121})` is not a composition, so normalizing it has no physical meaning. Stage 1 also still uses different formulas in `initialize_model` (`m\u00b7x_0`) and `material_balances` (`m\u00b7(x_1 \u2212 x_in\u00b7(1\u2212eff))`). That mismatch predates the patch, but the patch edits those exact lines and keeps it.\n\n5. **The test is circular.** It builds `y_i` with the same normalization the patch adds, then checks that the residual is zero and that the sums are 1. Once y sums to 1, `\u03a3x = 1` follows automatically from the telescoping balance. It never checks `y/x = K`, a multi-stage cascade, `eff < 1`, or a transient run, so it would pass whether or not the physics is right.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"Normalizing y = m*x/sum(m*x) breaks the liquid-liquid equal-activity condition: y_i/x_i becomes K_i/sum(K*x) instead of K_i = gamma_light/gamma_heavy, so outlet compositions are no longer at equilibrium; the closure error is moved into the equilibrium relation, not fixed\",\n    \"Root cause untouched: per-stage light/heavy molar flows and holdups stay fixed at inlet values (get_augmented_arrays lines 293-299, fixed H_R/H_E), so nothing absorbs the total-mole balance of each phase; the fix needs variable stage flows or holdups plus sum x = 1 / sum y = 1 (or total balances)\",\n    \"Differential block is now inconsistent with the algebraic relation: div = H_R + H_E*m_ij and the stage-2+ deriv_term assume dy/dt = m*dx/dt, which no longer holds for normalized y, so component moles are not conserved during transients\",\n    \"For eff < 1, normalizing m*(x_n - (1-eff)*x_{n-1}) has no physical meaning because that quantity is not a composition; stage-1 formula still differs between initialize_model (m*x0) and material_balances\",\n    \"Test is circular: it builds y with the same normalization as the patch, then checks closure and zero residual (closure follows automatically from the telescoping balance); it never checks y/x = K, multiple stages, eff < 1, or a transient run\"\n  ],\n  \"physics_concern\": true}\n```"
+}

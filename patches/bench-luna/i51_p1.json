@@ -1,0 +1,39 @@
+{
+  "issue": 51,
+  "patch": "i51_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "0d5142d9a1",
+  "error": null,
+  "usage": {
+    "input_tokens": 273112,
+    "cached_input_tokens": 231552,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2645,
+    "reasoning_output_tokens": 1179
+  },
+  "duration_s": 61.3,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_solid_phase_shape_factor.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_solid_phase_shape_factor.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"class SolidPhase|def updatePhase|self\\\\.vol = self\\\\.moments\\\\[3\\\\]\\\" PharmaPy/Phases.py tests\"",
+    "/bin/bash -lc \"sed -n '810,1015p' PharmaPy/Phases.py && rg -n \\\"SolidPhase|updatePhase\\\\(.*distrib|moments\\\\[3\\\\]|kv=\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,140p' tests/test_solid_phase_moles.py && sed -n '1,145p' tests/test_mixedphases_shape_factor.py && rg -n \\\"def getMoments|def getDensity\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1015,1115p' PharmaPy/Phases.py && rg -n \\\"def getDistribution\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_solid_phase_shape_factor.py'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py && git status --short'",
+    "/bin/bash -lc \"sed -n '1,120p' tests/test_solid_phase_shape_factor.py\""
+  ],
+  "summary": "`updatePhase(distrib=...)` omitted `kv` when converting the third moment to volume. It now applies `self.kv` and calculates mass from the corrected volume. I added a regression test for both values in [test_solid_phase_shape_factor.py](/tmp/patch-i51_p1-ormxkuor/PharmaPy/tests/test_solid_phase_shape_factor.py). I did not run the test."
+}

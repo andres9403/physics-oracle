@@ -1,0 +1,86 @@
+{
+  "issue": 59,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 124201,
+    "cached_input_tokens": 87296,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3640,
+    "reasoning_output_tokens": 1623
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '150,280p' PharmaPy/Distillation.py && sed -n '1200,1465p' PharmaPy/Distillation.py && rg -n \\\"def getBubblePoint|def getKeqVLE|thermo_method|gamma_model\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '590,655p' PharmaPy/Phases.py && sed -n '820,930p' PharmaPy/ThermoModule.py && sed -n '1,130p' PharmaPy/Distillation.py && sed -n '980,1110p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '930,1070p' PharmaPy/ThermoModule.py && sed -n '1110,1210p' PharmaPy/Distillation.py && sed -n '1,80p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i59_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At a specified liquid composition and temperature, relative volatility to the heavy key is the ratio of the species\u2019 equilibrium ratios. Shortcut volatility evaluated at the column-model bubble point must use that same activity model for both the bubble point and K-values.",
+      "equation_latex": "\\alpha_i=\\frac{K_i(x,T_b,P)}{K_{HK}(x,T_b,P)}=\\frac{\\gamma_i(x,T_b)P_i^{sat}(T_b)}{\\gamma_{HK}(x,T_b)P_{HK}^{sat}(T_b)},\\qquad \\sum_i x_i\\gamma_i(x,T_b)P_i^{sat}(T_b)=P",
+      "symbols": "\\alpha_i: relative volatility of species i to the heavy key; K_i: vapor-liquid equilibrium ratio; \\gamma_i: liquid activity coefficient; P_i^{sat}: saturation pressure; T_b: bubble-point temperature at pressure P; x_i: liquid mole fraction; P: total pressure; HK: heavy-key species.",
+      "assumptions": [
+        "Modified Raoult\u2019s law applies: ideal vapor, liquid activity coefficients, and no Poynting correction.",
+        "Both species are below their critical temperatures, so the code uses Antoine saturation pressures rather than its Henry-law branch.",
+        "The test\u2019s equal UNIQUAC size and surface parameters make its independently coded combinatorial contribution vanish; its residual expression corresponds to the code\u2019s UNIQUAC model under those inputs."
+      ],
+      "code_under_test": "DistillationColumn.get_alpha, which obtains a bubble point and then calls getKeqVLE; the patch under review passes gamma_model to both equilibrium calculations.",
+      "exercises_change": true,
+      "reasoning": "The reference computes the bubble point from the modified-Raoult summation equation and computes K-values from the resulting temperature and UNIQUAC activity coefficients. It then forms the heavy-key-normalized ratio. This independently checks both that the bubble point uses the selected activity model and that the returned volatility uses it at that temperature. The pre-patch get_alpha uses the default ideal bubble point, so the check can detect the mismatch addressed by the patch.",
+      "problems": [
+        "The oracle is specialized to its synthetic binary and stated UNIQUAC parameter choices; it does not validate other activity models or database parameter sets.",
+        "The candidate\u2019s custom bubble solver uses a fixed 300\u20131200 K bracket, which is suitable only for its chosen inputs."
+      ],
+      "reference": "J. M. Prausnitz, R. N. Lichtenthaler, and E. Gomes de Azevedo, Molecular Thermodynamics of Fluid-Phase Equilibria, sections on activity coefficients and vapor-liquid equilibrium; J. M. Smith, H. C. Van Ness, and M. M. Abbott, Introduction to Chemical Engineering Thermodynamics, chapter on vapor-liquid equilibrium."
+    },
+    {
+      "file": "i59_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At the feed bubble point, species volatility ordering for key classification must be determined from the equilibrium ratios of the selected activity model at the feed composition and temperature.",
+      "equation_latex": "K_i=\\frac{\\gamma_i(z,T_b)P_i^{sat}(T_b)}{P},\\qquad \\sum_i z_iK_i=1,\\qquad \\text{volatility order}=\\operatorname{rank}_{\\downarrow}(K_i)",
+      "symbols": "K_i: equilibrium ratio of species i; \\gamma_i: activity coefficient at feed composition z and bubble temperature T_b; P_i^{sat}: saturation pressure; z_i: feed mole fraction; P: total pressure; rank downward: ordering from largest K-value to smallest.",
+      "assumptions": [
+        "Modified Raoult\u2019s law applies with an ideal vapor phase and no Poynting correction.",
+        "Both species remain below their critical temperatures, so their K-values use Antoine saturation pressures.",
+        "The test\u2019s synthetic UNIQUAC parameters produce a sufficiently separated ranking at the stated feed composition; the guard returns a failing residual if the independently computed margin is too small."
+      ],
+      "code_under_test": "DistillationColumn.global_material_bce, which computes the feed bubble point, K-values, and sorted_by_volatility; the patch under review passes feed composition and gamma_model to these calculations.",
+      "exercises_change": true,
+      "reasoning": "The reference independently computes the feed bubble point and K-values under UNIQUAC, then compares their ordering with the column\u2019s stored volatility order. A strong ranking margin avoids sensitivity to root-solver noise. The pre-patch method uses the default ideal bubble point and K-values, while the patch supplies the selected activity model and feed composition.",
+      "problems": [
+        "This is an absolute oracle comparison rather than a metamorphic relation, despite KIND being labeled metamorphic.",
+        "It tests one synthetic binary and one feed composition; it does not establish correct ranking for arbitrary mixtures or near-ties.",
+        "The specified synthetic feed is intentionally non-ideal, so its nominal light/heavy labels need not match the volatility order at that feed condition."
+      ],
+      "reference": "J. M. Prausnitz, R. N. Lichtenthaler, and E. Gomes de Azevedo, Molecular Thermodynamics of Fluid-Phase Equilibria, sections on activity coefficients and vapor-liquid equilibrium; J. D. Seader, E. J. Henley, and D. K. Roper, Separation Process Principles, section on vapor-liquid equilibrium ratios and shortcut distillation."
+    },
+    {
+      "file": "i59_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a liquid at its bubble-point temperature and pressure, the vapor composition obtained from equilibrium ratios sums to one; equivalently, the temperature residual sum_i x_i K_i - 1 is zero.",
+      "equation_latex": "r_n=\\sum_i x_{n,i}K_i(x_n,T_n,P)-1=\\sum_i y_{n,i}-1=0,\\qquad T_n=T_b(x_n,P)",
+      "symbols": "r_n: bubble-point temperature residual on stage n; x_{n,i}: liquid mole fraction of species i on stage n; K_i: vapor-liquid equilibrium ratio; y_{n,i}: vapor mole fraction; T_n: stage temperature; T_b: bubble-point temperature; P: column pressure.",
+      "assumptions": [
+        "Each stage follows modified Raoult\u2019s law with ideal vapor and the stated liquid activity model.",
+        "Both species remain below their critical temperatures, so the code uses Antoine saturation pressures.",
+        "The supplied composition rows are normalized and the reference bubble-point solver finds the relevant root."
+      ],
+      "code_under_test": "DynamicDistillation.material_balances, which calculates K-values, forms the temperature residual as sum_i x_i(K_i-1), and returns it in the first column. The patch under review passes gamma_model to its K-value calculation.",
+      "exercises_change": true,
+      "reasoning": "The reference independently solves the bubble-point equation for each stage composition. The candidate then calls the dynamic material-balance method at those temperatures and checks its algebraic temperature residual. That residual is exactly sum_i x_i K_i - 1, so a mismatch in the activity model used by the column\u2019s K-value call is detectable. The pre-patch method uses ideal K-values, whereas the patch supplies the configured model.",
+      "problems": [
+        "The check isolates only the temperature residual column; it does not verify component material-balance derivatives or the full dynamic model.",
+        "It covers a synthetic binary and five chosen compositions, not all possible stage states.",
+        "The reference root is solved with a fixed 300\u20131200 K bracket, appropriate to the supplied synthetic parameters."
+      ],
+      "reference": "J. M. Smith, H. C. Van Ness, and M. M. Abbott, Introduction to Chemical Engineering Thermodynamics, chapter on vapor-liquid equilibrium and bubble-point calculations; J. D. Seader, E. J. Henley, and D. K. Roper, Separation Process Principles, section on MESH equations."
+    }
+  ]
+}

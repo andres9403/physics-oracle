@@ -1,0 +1,83 @@
+{
+  "issue": 87,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 79375,
+    "cached_input_tokens": 49920,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2856,
+    "reasoning_output_tokens": 1413
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1000,1085p' PharmaPy/Reactors.py && sed -n '1210,1310p' PharmaPy/Reactors.py\"",
+    "/bin/bash -lc 'rg -n \"def unit_model|def material_balances|def getEnthalpy|def getCpPure|mole_conc\" PharmaPy/Reactors.py PharmaPy/Phases.py PharmaPy/Streams.py | head -80'"
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i87_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal, nonreacting semibatch liquid with no heat transfer, the rate of change of holdup sensible enthalpy equals the sensible enthalpy carried in by the feed.",
+      "equation_latex": "\\frac{d}{dt}\\left(V\\sum_i C_i h_i(T)\\right)=F\\sum_i C_{in,i}h_i(T_{in})",
+      "symbols": "V is liquid holdup volume; C_i and C_{in,i} are holdup and feed concentrations; h_i is species sensible molar enthalpy; T and T_{in} are holdup and feed temperatures; F is feed volumetric flow.",
+      "assumptions": [
+        "Ideal liquid mixture with no excess enthalpy; constant pressure and negligible kinetic, potential, and shaft-work terms.",
+        "One feed stream and no outlet; reaction and heat transfer are negligible.",
+        "The independently integrated heat-capacity polynomial matches the database species ordering and property basis."
+      ],
+      "code_under_test": "SemibatchReactor.unit_model, including inherited CSTR.energy_balances and semibatch material_balances; independently reconstructs the enthalpy derivative from returned state derivatives.",
+      "exercises_change": true,
+      "reasoning": "The check evaluates the derivative of total holdup sensible enthalpy using the returned concentration, volume, and temperature derivatives, then compares it with feed enthalpy inflow computed independently from the database heat-capacity polynomials. With negligible reaction and zero jacket heat transfer, this is the appropriate balance. The current CSTR energy term subtracts holdup-composition enthalpy as though there were an outlet, so this check targets the reported inconsistency.",
+      "problems": [
+        "The independent property calculation assumes JSON database order matches the phase and inlet species-vector order.",
+        "The negligible-reaction assumption is implemented with a very small rate constant; the check relies on that making reaction contributions negligible."
+      ],
+      "reference": "H. Scott Fogler, Elements of Chemical Reaction Engineering, chapter on nonisothermal reactor design, semibatch energy balances."
+    },
+    {
+      "file": "i87_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal, nonreacting semibatch liquid with no heat transfer, feeding material at the current holdup temperature causes no temperature change, regardless of feed composition.",
+      "equation_latex": "\\left(\\sum_i N_i c_{p,i}(T)\\right)\\frac{dT}{dt}=F\\sum_i C_{in,i}\\left[h_i(T_{in})-h_i(T)\\right]=0\\quad\\text{when }T_{in}=T",
+      "symbols": "N_i is holdup moles; c_{p,i} is species molar heat capacity; F is feed volumetric flow; C_{in,i} is feed concentration; h_i is species sensible molar enthalpy; T and T_{in} are holdup and feed temperatures.",
+      "assumptions": [
+        "Ideal liquid mixture with no excess enthalpy; constant pressure and negligible work and kinetic or potential energy terms.",
+        "Semibatch operation with no outlet; reaction and heat transfer are negligible.",
+        "The jacket and utility inlet are initialized at the holdup temperature so the heat-transfer term is zero."
+      ],
+      "code_under_test": "SemibatchReactor.unit_model, including inherited CSTR.energy_balances; checks the returned temperature derivative for equal feed and holdup temperatures.",
+      "exercises_change": true,
+      "reasoning": "At equal temperatures, incoming material has the same sensible enthalpy per species as material in the holdup. In a no-outflow reactor, changing feed composition changes inventory, not temperature, under the stated ideal-mixture and no-heat/no-reaction assumptions. The current code's holdup-weighted subtraction can leave a spurious temperature derivative when feed and holdup compositions differ.",
+      "problems": [
+        "The executable uses one feed composition that differs from the charge, so it demonstrates the law for that case rather than sweeping arbitrary compositions.",
+        "The reaction is suppressed with a very small rate constant rather than disabled exactly."
+      ],
+      "reference": "H. Scott Fogler, Elements of Chemical Reaction Engineering, chapter on nonisothermal reactor design, semibatch energy balances."
+    },
+    {
+      "file": "i87_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A physical temperature derivative is invariant to the arbitrary reference temperature chosen for sensible enthalpy when the material and energy balances are consistent.",
+      "equation_latex": "\\left.\\frac{dT}{dt}\\right|_{T_{ref}=T_1}=\\left.\\frac{dT}{dt}\\right|_{T_{ref}=T_2}",
+      "symbols": "T_{ref} is the sensible-enthalpy reference temperature; T is holdup temperature; T_{in} is feed temperature; dT/dt is the reactor temperature derivative.",
+      "assumptions": [
+        "Ideal liquid mixture with consistent species enthalpy references in feed and holdup.",
+        "Semibatch operation with no outlet; reaction and heat transfer are negligible or unchanged across the compared evaluations.",
+        "Changing the sensible-enthalpy reference does not change the physical state or other model inputs."
+      ],
+      "code_under_test": "SemibatchReactor.unit_model evaluated at identical physical states and inputs with different constructor temp_ref values; compares the returned temperature derivatives.",
+      "exercises_change": true,
+      "reasoning": "Changing the enthalpy zero adds a constant reference shift to each species enthalpy. In a consistent balance, that shift cancels through the material accumulation terms, leaving the physical temperature derivative unchanged. The current flow term combines feed enthalpy weighted by feed composition with a subtracted holdup enthalpy weighted by holdup composition, so its result can vary with temp_ref. The two related evaluations form a meaningful metamorphic check.",
+      "problems": [
+        "The check tests two reference temperatures and two physical states, so it samples rather than proves invariance over all inputs.",
+        "It assumes the tiny reaction rate and zero heat transfer remain negligible and unchanged across evaluations."
+      ],
+      "reference": "None confident."
+    }
+  ]
+}

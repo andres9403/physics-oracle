@@ -1,0 +1,57 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 6350b9b..c2415dd 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -299,10 +299,10 @@ class Drying:
+         # ----- Liquid phase
+         dens_liq = self.rho_liq
+         
+-        sum_dry = dry_rate.sum(axis=1)
+-        # sum_dry[sum_dry < eps] = 0
+-        
+-        dsat_dt = -sum_dry / dens_liq / self.porosity
++        mw_dry = self.Liquid_1.mw[self.idx_volatiles] / 1000  # g/mol to kg/mol
++        sum_dry_mass = (dry_rate[:, self.idx_volatiles] * mw_dry).sum(axis=1)
++
++        dsat_dt = -sum_dry_mass / dens_liq / self.porosity
+         
+         dxliq_dt = -1 / satur* \
+             (dry_rate.T[self.idx_volatiles] / dens_liq / self.porosity +
+diff --git a/tests/test_drying_material_balance.py b/tests/test_drying_material_balance.py
+new file mode 100644
+index 0000000..612e7a2
+--- /dev/null
++++ b/tests/test_drying_material_balance.py
+@@ -0,0 +1,32 @@
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++from PharmaPy.Drying_Model import Drying
++
++
++def test_saturation_balance_converts_molar_drying_rate_to_mass_rate():
++    drying = Drying.__new__(Drying)
++    drying.Liquid_1 = SimpleNamespace(mw=np.array([18.0, 46.0]))
++    drying.idx_volatiles = np.array([0, 1])
++    drying.rho_liq = np.array([1000.0])
++    drying.porosity = 0.5
++    drying.dz = 1.0
++
++    molar_drying_rate = np.array([[0.2, 0.1]])
++    dsat_dt, _, _ = drying.material_balance(
++        time=0.0,
++        satur=np.array([0.5]),
++        temp_gas=np.array([300.0]),
++        temp_sol=np.array([300.0]),
++        y_gas=np.array([[0.5, 0.5]]),
++        x_liq=np.array([[0.5, 0.5]]),
++        u_gas=np.array([0.0]),
++        dens_gas=np.array([1.0]),
++        dry_rate=molar_drying_rate,
++        inputs={'mass_frac': np.array([0.5, 0.5])},
++    )
++
++    expected_mass_rate = (molar_drying_rate * np.array([0.018, 0.046])).sum()
++    assert dsat_dt[0] == pytest.approx(-expected_mass_rate / 1000.0 / 0.5)

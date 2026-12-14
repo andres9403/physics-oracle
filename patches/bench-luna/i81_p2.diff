@@ -1,0 +1,205 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index c5ce47a..6111ce6 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -291,9 +291,7 @@ class Drying:
+         sat_red = (satur - self.s_inf) / (1 - self.s_inf)
+         sat_red = np.maximum(0, sat_red)
+         k_ra = (1 - sat_red)**2 * (1 - sat_red**1.4)
+-        # vel_gas = self.k_perm * k_ra * self.dPg_dz / visc_gas
+-        vel_gas = self.dPg_dz/ \
+-        (self.CakePhase.alpha * visc_gas * self.rho_sol * (1 - self.porosity))/ np.mean(satur)
++        vel_gas = self.k_perm * k_ra * self.dPg_dz / visc_gas
+         
+         # ---------- Drying rate term
+         mw_avg_gas = np.dot(y_gas, self.Vapor_1.mw)
+@@ -407,8 +405,7 @@ class Drying:
+ 
+         convection = -u_gas * dygas_dz / epsilon_gas  # [1/s]
+         # Transfer term
+-        transfer_gas = dry_rate.T / epsilon_gas / dens_gas / \
+-            (1 - satur)  # [1/s]
++        transfer_gas = dry_rate.T / epsilon_gas / dens_gas  # [1/s]
+         # Dynamic saturation correction term
+         total_mass_correction = y_gas.T / (1 - satur) * dsat_dt  # [1/s]
+ 
+@@ -546,7 +543,8 @@ class Drying:
+                 
+             else:
+                 
+-                states_tuple = (satur_init, y_gas_init, x_liq_init, temp_gas_init)
++                states_tuple = (satur_init, y_gas_init, x_liq_init,
++                                temp_gas_init, temp_cond_init)
+     
+                 states_stacked = np.hstack(states_tuple)
+                 states_prev = np.tile(states_stacked, (self.num_nodes, 1))
+diff --git a/tests/test_drying_energy_rate_basis.py b/tests/test_drying_energy_rate_basis.py
+index 0245c72..e105e10 100644
+--- a/tests/test_drying_energy_rate_basis.py
++++ b/tests/test_drying_energy_rate_basis.py
+@@ -34,6 +34,7 @@ def test_unit_model_uses_mass_drying_rate_in_energy_terms(monkeypatch):
+     dryer.cp_sol = 1000.0  # [J/kg/K]
+     dryer.s_inf = 0.1  # [-]
+     dryer.dPg_dz = 2.0  # [Pa/m]
++    dryer.k_perm = 1 / (1.2 * 1000.0 * (1 - dryer.porosity))  # [m**2/kg]
+     dryer.dz = np.ones(3)  # [m]
+     dryer.pres_gas = np.array([60000.0, 122000.0, 62000.0])  # [Pa]
+     dryer.CakePhase = SimpleNamespace(alpha=1.2)  # [m/kg]
+@@ -130,3 +131,61 @@ def test_unit_model_uses_mass_drying_rate_in_energy_terms(monkeypatch):
+     np.testing.assert_allclose(
+         derivatives[:, -1], expected_condensed_temperature_rate
+     )
++
++
++def test_unit_model_uses_gas_relative_permeability(monkeypatch):
++    """Darcy velocity is throttled by gas relative permeability."""
++    dryer = Drying(number_nodes=2, supercrit_names=["nitrogen"])
++    dryer.num_volatiles = 2
++    dryer.idx_volatiles = np.array([0, 2])
++    dryer.idx_supercrit = np.array([1])
++    dryer.porosity = 0.5
++    dryer.rho_sol = 1500.0
++    dryer.s_inf = 0.1
++    dryer.dPg_dz = 2.0
++    dryer.k_perm = 1 / (1.2 * dryer.rho_sol * (1 - dryer.porosity))
++    dryer.pres_gas = np.array([101325.0, 101000.0])
++    dryer.CakePhase = SimpleNamespace(alpha=1.2)
++    dryer.Liquid_1 = SimpleNamespace(
++        num_species=3,
++        mw=np.array([18.0, 28.0, 46.0]),
++        rho_liq=np.array([800.0, 850.0, 900.0]),
++    )
++    dryer.Vapor_1 = SimpleNamespace(
++        mw=np.array([18.0, 28.0, 46.0]),
++        getViscosity=lambda temp, mass_frac: np.ones(2),
++    )
++    dryer.get_inputs = lambda time: {
++        "Inlet": {"mass_frac": np.array([0.05, 0.90, 0.05])}
++    }
++    monkeypatch.setattr(
++        dryer,
++        "get_drying_rate",
++        lambda x_liq, temp_sol, y_gas, pres_gas: np.zeros((2, 3)),
++    )
++    captured = {}
++
++    def material_balance(*args, **kwargs):
++        captured["velocity"] = args[6].copy()
++        return [np.zeros(2), np.zeros((2, 3)), np.zeros((2, 2))]
++
++    monkeypatch.setattr(dryer, "material_balance", material_balance)
++    monkeypatch.setattr(
++        dryer,
++        "energy_balance",
++        lambda *args, **kwargs: [np.zeros(2), np.zeros(2)],
++    )
++
++    satur = np.array([0.1, 1.0])
++    states = np.array([
++        [satur[0], 0.1, 0.8, 0.1, 0.5, 0.5, 300.0, 299.0],
++        [satur[1], 0.2, 0.7, 0.1, 0.6, 0.4, 301.0, 300.0],
++    ])
++    dryer.unit_model(time=0.0, states=states.ravel())
++
++    sat_red = (satur - dryer.s_inf) / (1 - dryer.s_inf)
++    relative_permeability = (1 - sat_red)**2 * (1 - sat_red**1.4)
++    expected_velocity = dryer.k_perm * relative_permeability * dryer.dPg_dz
++    np.testing.assert_allclose(captured["velocity"], expected_velocity)
++    assert expected_velocity[0] > 0
++    assert expected_velocity[1] == 0
+diff --git a/tests/test_drying_model.py b/tests/test_drying_model.py
+index 0d304e7..e5514ed 100644
+--- a/tests/test_drying_model.py
++++ b/tests/test_drying_model.py
+@@ -11,6 +11,7 @@ import numpy as np
+ import pytest
+ 
+ pytest.importorskip("assimulo")
++import PharmaPy.Drying_Model as drying_module
+ from PharmaPy.Drying_Model import Drying
+ 
+ pytestmark = pytest.mark.assimulo
+@@ -88,6 +89,7 @@ def test_unit_model_converts_drying_rate_before_balance_equations(monkeypatch):
+     dryer.rho_sol = 1500.0  # [kg/m**3]
+     dryer.s_inf = 0.1  # [-]
+     dryer.dPg_dz = 2.0  # [Pa/m]
++    dryer.k_perm = 1 / (1.2 * dryer.rho_sol * (1 - dryer.porosity))  # [m**2/kg]
+     dryer.pres_gas = np.array([101325.0, 101000.0])  # [Pa]
+     dryer.CakePhase = SimpleNamespace(alpha=1.2)  # [m/kg]
+     dryer.Liquid_1 = SimpleNamespace(
+@@ -182,9 +184,71 @@ def test_material_balance_uses_mass_drying_rate_for_gas_species():
+         inputs=inputs,
+     )  # [1/s]
+ 
+-    expected_dygas_dt = np.array([
+-        [0.239912, -0.000704, 1.2265786666666665],
+-        [0.2877728, -0.0007952, 1.2265530666666665],
+-    ])  # [1/s]
++    transfer_gas = dry_rate / (dryer.porosity * (1 - satur[:, None])) \
++        / dens_gas[:, None]
++    total_mass_correction = y_gas / (1 - satur[:, None]) * dsat_dt[:, None]
++    expected_dygas_dt = transfer_gas + total_mass_correction  # [1/s]
+ 
+     np.testing.assert_allclose(dygas_dt, expected_dygas_dt)
++
++
++def test_single_node_initial_state_includes_condensed_temperature(monkeypatch):
++    """The one-node initialization has the same state columns as the RHS."""
++    dryer = Drying(number_nodes=1, supercrit_names=["nitrogen"])
++    liquid = SimpleNamespace(
++        mass_frac=np.array([0.8, 0.2]),
++        getDensity=lambda **kwargs: np.array([800.0]),
++        getSurfTension=lambda **kwargs: np.array([0.05]),
++    )
++    solid = SimpleNamespace(
++        temp=310.0,
++        getDensity=lambda: 1500.0,
++        getCp=lambda: 1000.0,
++        getMoments=lambda mom_num: np.array([1.0, 1.0, 1.0, 1.0, 1.0]),
++        x_distrib=np.array([1.0]),
++        distrib=np.array([1.0]),
++        moments=np.array([1.0]),
++    )
++    dryer.CakePhase = SimpleNamespace(
++        Liquid_1=liquid,
++        Solid_1=solid,
++        saturation=np.array([0.7]),
++        z_external=np.array([0.5]),
++        alpha=1.2,
++        porosity=0.4,
++    )
++    dryer.Liquid_1 = SimpleNamespace(
++        num_species=2,
++        name_species=["water", "nitrogen"],
++        mw=np.array([18.0, 28.0]),
++        rho_liq=np.array([800.0, 1000.0]),
++        getDensity=lambda **kwargs: np.array([800.0]),
++        getSurfTension=lambda **kwargs: np.array([0.05]),
++    )
++    dryer.Vapor_1 = SimpleNamespace(
++        mass_frac=np.array([0.1, 0.9]),
++        temp=300.0,
++    )
++    dryer.Solid_1 = solid
++    dryer.idx_supercrit = np.array([1])
++    dryer.names_states_in = ["temp", "mass_frac"]
++    dryer.cake_height = 1.0
++    dryer.z_centers = np.array([0.5])
++    dryer.elapsed_time = 0.0
++
++    class CapturedInitialState(Exception):
++        pass
++
++    captured = {}
++
++    def capture_problem(model, y0, t0):
++        captured["y0"] = y0.copy()
++        raise CapturedInitialState
++
++    monkeypatch.setattr(drying_module, "Explicit_Problem", capture_problem)
++    monkeypatch.setattr(drying_module, "get_sat_inf", lambda *args: 0.1)
++
++    with pytest.raises(CapturedInitialState):
++        dryer.solve_unit(deltaP=1000.0, runtime=1.0)
++
++    np.testing.assert_allclose(captured["y0"], [0.7, 0.1, 0.9, 0.8, 300.0, 310.0])

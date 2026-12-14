@@ -1,0 +1,45 @@
+{
+  "issue": 58,
+  "patch": "i58_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "61679f416f",
+  "error": null,
+  "usage": {
+    "input_tokens": 572517,
+    "cached_input_tokens": 509056,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3353,
+    "reasoning_output_tokens": 928
+  },
+  "duration_s": 85.0,
+  "files": [
+    "PharmaPy/Distillation.py",
+    "tests/test_distillation.py"
+  ],
+  "src_files": [
+    "PharmaPy/Distillation.py"
+  ],
+  "test_files": [
+    "tests/test_distillation.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'pwd && rg -n \"x_dist|x_bot|LiquidStream\" PharmaPy/Distillation.py tests'",
+    "/bin/bash -lc \"rg --files -g 'AGENTS.md' -g 'CONTRIBUTING*' && sed -n '880,940p' PharmaPy/Distillation.py && sed -n '1,180p' tests/test_distillation.py && sed -n '1,140p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc \"sed -n '880,940p' PharmaPy/Distillation.py && sed -n '1,180p' tests/test_distillation.py && sed -n '1,140p' PharmaPy/Streams.py && rg --files -g 'AGENTS.md'\"",
+    "/bin/bash -lc \"sed -n '1,180p' tests/test_distillation_shortcut_design.py && sed -n '1400,1455p' PharmaPy/Distillation.py && rg -n \\\"def mole_frac|mole_conc|class LiquidPhase\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,220p' PharmaPy/Distillation.py && sed -n '110,305p' PharmaPy/Phases.py && rg -n \\\"path_data|tests.*thermo|ThermoPhysicalManager\\\" tests/test_distillation* tests/conftest.py\"",
+    "/bin/bash -lc \"rg --files | rg 'thermo|\\\\.json\"'$|'\"\\\\.dat\"'$'\"' | head -60 && rg -n \\\"retrieve_results\\\\(\\\" tests/test_distillation_shortcut_design.py tests | head\"",
+    "/bin/bash -lc \"rg --files | rg 'compound_database|\\\\.json\"'$'\"' | head -100 && rg -n \\\"DistillationColumn\\\\(|OutletDistillate\\\" tests\"",
+    "/bin/bash -lc \"rg -n \\\"class DynamicResult\\\" PharmaPy/Results.py && sed -n '25,120p' PharmaPy/Results.py && sed -n '1,100p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '166,260p' PharmaPy/Results.py && rg -n \\\"def retrieve_results\\\" PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '860,895p' PharmaPy/Distillation.py && sed -n '1,35p' tests/test_distillation.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q && git diff --check && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Distillation.py tests/test_distillation.py'"
+  ],
+  "summary": "Steady state distillation passed dimensionless mole fractions as `mole_conc`, creating incorrect concentration values. The outlet streams now receive `mole_frac` in [Distillation.py](/tmp/patch-i58_p2-ahaaqh9d/PharmaPy/PharmaPy/Distillation.py:916), with a regression test in [test_distillation.py](/tmp/patch-i58_p2-ahaaqh9d/PharmaPy/tests/test_distillation.py:14).\n\nVerification: `./.python -m pytest tests/test_distillation.py -q` \u2014 **2 passed**; `git diff --check` passed."
+}

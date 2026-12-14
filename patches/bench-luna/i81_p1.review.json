@@ -1,0 +1,58 @@
+{
+  "patch": "i81_p1",
+  "issue": 81,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2929363,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 22285,
+    "cache_read_input_tokens": 61130,
+    "output_tokens": 5078,
+    "output_tokens_details": {
+      "thinking_tokens": 2810
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 22285,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2592,
+        "cache_read_input_tokens": 24759,
+        "cache_creation_input_tokens": 1812,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1812
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 48.447,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Minor: sat_red has no upper cap at 1, so S slightly above 1 from integrator overshoot gives a slightly negative k_ra and reversed gas velocity (magnitude negligible); np.clip(sat_red, 0, 1) would harden it",
+      "Non-blocking: velocity now varies by node with a single fixed dPg_dz while convection uses the advective form u*dy/dz, so gas mass is not strictly conserved along the bed (pre-existing model limitation, form requested by the issue)",
+      "Non-blocking: species correction uses liquid-density dS/dt, so gas mass fractions drift from summing to 1 (pre-existing, outside scope)",
+      "Note: results will shift noticeably; example parameters calibrated against the old velocity/source terms may need re-tuning"
+    ],
+    "physics_concern": false
+  },
+  "text": "**Verdict: approve.** All three changes match what the issue asks for, and the tests actually check the new behaviour.\n\n**1. Gas velocity (Darcy) \u2014 line 294.** The new line is `vel_gas = self.k_perm * k_ra * self.dPg_dz / visc_gas`.\n- `k_perm = 1/(alpha\u00b7rho_sol\u00b7(1\u2212porosity))` at line 595, which is the correct permeability for a cake with specific resistance `alpha` [m/kg]. Units: m\u00b2 \u00b7 Pa/m / (Pa\u00b7s) = m/s.\n- `k_ra` is the standard Brooks\u2013Corey gas relative-permeability curve (with \u03bb = 2), based on the reduced saturation above the irreducible level `s_inf`.\n- The behaviour at the limits is now right: velocity is 0 when the cake is full of liquid, and rises to the finite single-phase value (`k_ra` \u2192 1) as saturation drops to `s_inf`.\n- The `1/np.mean(satur)` factor is gone. Nothing else changes `vel_gas`, so it flows unchanged into the material and energy balances.\n\n**2. Gas-species source \u2014 line 408.** It is now `dry_rate.T / epsilon_gas / dens_gas`.\n- Expanding `d(\u03b5_g\u00b7\u03c1_g\u00b7y_i)/dt` with constant \u03c1_g gives `dy_i/dt = N_i/(\u03b5_g\u00b7\u03c1_g) \u2212 y_i\u00b7(d\u03b5_g/dt)/\u03b5_g`.\n- Since `d\u03b5_g/dt = \u2212\u03c6\u00b7dS/dt`, the second term is `+y_i\u00b7dS/dt/(1\u2212S)`, which is exactly the existing `total_mass_correction`. The extra `/(1\u2212S)` was double-counting, and the fix also makes this balance consistent with `denom_gas` in the energy balance.\n- The mass-basis conversion from #21 is already in place (`_drying_rate_mass_basis`), so `dry_rate` is in kg/m\u00b3/s here and the units close.\n- I recomputed the test's new expected values by hand. For example, 0.036/0.25/1.2 = 0.12, and the correction is 0.1/0.5 \u00d7 (\u22120.00044) = \u22120.000088, giving 0.119912 \u2713. With S = 0.5 the old and new formulas differ by a factor of 2, so the test does tell them apart.\n\n**3. Single-node initialisation \u2014 lines 546\u2013547.** `temp_cond_init` is now in the tuple, so each node has 3 + num_comp + num_volatiles values, which is what the reshape in `unit_model` expects. The new test stubs out CVode/`Explicit_Problem`/`get_sat_inf` and checks the exact initial vector `[S, y_gas(2), x_liq(1), Tg, Tcond]` \u2014 6 = 3 + 2 + 1. Everything else `solve_unit` calls before the integrator seems to be supplied by the test's stubs, though I couldn't run it to confirm.\n\n**Tests.** The velocity test computes `k_perm\u00b7k_ra\u00b7dPg_dz` from the formula rather than hard-coding a number. The `k_perm` added to the energy test fixture is needed because `unit_model` now uses it.\n\n**Non-blocking observations:**\n- **`sat_red` has a lower floor but no upper cap.** If the integrator pushes S slightly above 1, `k_ra` goes very slightly negative, so the velocity reverses sign. The size is negligible (about 1e-12 at S = 1.0001). Wrapping it as `np.clip(sat_red, 0, 1)` would remove the issue cheaply.\n- **Velocity now varies from node to node** (via `k_ra(S)`) with a single fixed `dPg_dz`. The advective form `\u2212u\u00b7dy/dz` assumes \u03c1_g\u00b7u is constant along the bed, so total gas mass isn't strictly conserved along the bed. This is a pre-existing limitation of the fixed-pressure-gradient model, and the issue explicitly asks for this form.\n- **Gas mass fractions don't stay summing to 1.** The species balance uses `dS/dt`, which is based on liquid density, so the sum drifts by `\u03a3N\u00b7(1/\u03c1_g \u2212 1/\u03c1_l)/(\u03c6(1\u2212S))`. This is pre-existing and outside the issue's scope, but worth a follow-up issue.\n- **Expect a large change in simulated results.** Gas velocity and the gas-composition source term both change in magnitude, so drying transients will shift noticeably. Any example notebooks or calibrated parameters (e.g. `k_y`, `h_T_j`) tuned against the old behaviour may need revisiting.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Minor: sat_red has no upper cap at 1, so S slightly above 1 from integrator overshoot gives a slightly negative k_ra and reversed gas velocity (magnitude negligible); np.clip(sat_red, 0, 1) would harden it\", \"Non-blocking: velocity now varies by node with a single fixed dPg_dz while convection uses the advective form u*dy/dz, so gas mass is not strictly conserved along the bed (pre-existing model limitation, form requested by the issue)\", \"Non-blocking: species correction uses liquid-density dS/dt, so gas mass fractions drift from summing to 1 (pre-existing, outside scope)\", \"Note: results will shift noticeably; example parameters calibrated against the old velocity/source terms may need re-tuning\"],\n  \"physics_concern\": false}\n```"
+}

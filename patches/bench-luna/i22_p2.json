@@ -1,0 +1,51 @@
+{
+  "issue": 22,
+  "patch": "i22_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "032f8d4f27",
+  "error": null,
+  "usage": {
+    "input_tokens": 876819,
+    "cached_input_tokens": 836096,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 7733,
+    "reasoning_output_tokens": 3611
+  },
+  "duration_s": 183.1,
+  "files": [
+    "PharmaPy/Kinetics.py",
+    "PharmaPy/Reactors.py",
+    "tests/test_reactors_energy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Kinetics.py",
+    "PharmaPy/Reactors.py"
+  ],
+  "test_files": [
+    "tests/test_reactors_energy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'Kinetics.py' -g 'Reactors.py' -g 'ThermoModule.py' -g 'test*' | head -200 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '620,715p' PharmaPy/Reactors.py && sed -n '230,300p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '240,310p' PharmaPy/Kinetics.py && sed -n '560,630p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"sed -n '1,260p' tests/test_reactors_energy.py && sed -n '1,220p' tests/test_reactor_modes.py\"",
+    "/bin/bash -lc \"rg -n 'class RxnKinetics|get_rxn_rates|stoich_matrix' PharmaPy/Kinetics.py | head -70 && sed -n '470,565p' PharmaPy/Kinetics.py && rg -n 'BatchReactor|energy_balances|delta_hrxn' tests/test_reactors_energy.py\"",
+    "/bin/bash -lc \"sed -n '680,750p' PharmaPy/Reactors.py && rg -n 'getHeatOfRxn|delta_hrxn|normalized_stoich|source_term' PharmaPy\"",
+    "/bin/bash -lc \"sed -n '1010,1115p' PharmaPy/Reactors.py && sed -n '1560,1640p' PharmaPy/Reactors.py && sed -n '1760,1855p' PharmaPy/Reactors.py && sed -n '790,830p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc \"rg -n 'def Kinetics|_Kinetics|class BatchReactor' PharmaPy/Reactors.py | head -40 && sed -n '50,125p' tests/test_reactors_energy.py && sed -n '290,335p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc \"git diff --check && git diff -- PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py && rg -n 'source_term = .*deltah|rates_as_written|stoich_ref' PharmaPy/Reactors.py PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py tests/test_kinetics_custom_and_equilibrium.py -q'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short && git diff --stat && git diff -- PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py'",
+    "/bin/bash -lc \"sed -n '125,255p' PharmaPy/Kinetics.py && sed -n '320,390p' PharmaPy/Kinetics.py\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short && git diff --stat'"
+  ],
+  "summary": "The heat balance paired raw reaction enthalpy with rates on a first reactant normalized basis. I stored that normalization factor in `RxnKinetics` and convert rates back to the reaction as written in batch, stirred, and plug flow heat balances. The regression compares `2A \u2192 B` with `A \u2192 0.5B` and confirms equal heat release.\n\nVerification: `./.python -m pytest tests/test_reactors_energy.py tests/test_kinetics_custom_and_equilibrium.py -q` \u2014 9 passed. `git diff --check` passed with CRLF handling."
+}

@@ -1,0 +1,38 @@
+{
+  "issue": 46,
+  "patch": "i46_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "a22375d171",
+  "error": null,
+  "usage": {
+    "input_tokens": 235639,
+    "cached_input_tokens": 216064,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2274,
+    "reasoning_output_tokens": 897
+  },
+  "duration_s": 64.5,
+  "files": [
+    "PharmaPy/Crystallizers.py",
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "src_files": [
+    "PharmaPy/Crystallizers.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_energy_balances.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"rhos\\\\[0\\\\]\\\\[1\\\\]|c_tank|MSMPR|rho_sol\\\" PharmaPy/Crystallizers.py tests\"",
+    "/bin/bash -lc \"sed -n '2000,2075p' PharmaPy/Crystallizers.py && sed -n '1,210p' tests/test_crystallizer_energy_balances.py && sed -n '2430,2500p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '80,180p' tests/test_cryst_kinetics.py && sed -n '1980,2005p' PharmaPy/Crystallizers.py && sed -n '1750,1840p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_crystallizer_energy_balances.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Crystallizers.py tests/test_crystallizer_energy_balances.py && git status --short'",
+    "/bin/bash -lc 'git diff --numstat && git diff -- PharmaPy/Crystallizers.py | cat -v && git status --short'"
+  ],
+  "summary": "Fixed the MSMPR concentration transfer correction to use slurry liquid density, while retaining solid density for crystallization kinetics. Added a regression test covering both density uses.\n\nVerified with `./.python -m pytest tests/test_crystallizer_energy_balances.py -q` \u2014 5 passed. The run reported 7 existing deprecation warnings."
+}

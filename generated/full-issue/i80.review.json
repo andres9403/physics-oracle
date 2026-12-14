@@ -1,0 +1,90 @@
+{
+  "issue": 80,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 166059,
+    "cached_input_tokens": 135168,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3083,
+    "reasoning_output_tokens": 1268
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,210p' PharmaPy/DynamicExtraction.py && sed -n '285,380p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc \"rg -n \\\"def energy_balances|energy_balances\\\\(\\\" PharmaPy/DynamicExtraction.py && sed -n '210,290p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc \"sed -n '519,610p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc 'rg -n \"def getEnthalpy|cp_liq\" PharmaPy/Phases.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '301,345p' PharmaPy/ThermoModule.py && sed -n '595,645p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i80_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an adiabatic stage with equal inlet and outlet compositions, constant phase flows, and both outlets at the same temperature, the zero-accumulation temperature satisfies the enthalpy-flow balance using each inlet\u2019s own temperature. This holds whichever physical stream is assigned the light phase.",
+      "equation_latex": "F_L\\left[h(z,T_L^{in})-h(z,T^*)\\right]+F_H\\left[h(z,T_H^{in})-h(z,T^*)\\right]=0,\\quad h(z,T)=\\sum_i z_i\\int_{T_{ref}}^T c_{p,i}(\\tau)\\,d\\tau",
+      "symbols": "F_L,F_H are light- and heavy-phase molar flows [mol/s]; z is their common mole-fraction vector; T_L^{in}, T_H^{in} are the respective inlet temperatures; T^* is the common stage outlet temperature; h is molar sensible enthalpy; c_{p,i} is component i's liquid molar heat capacity; T_ref is the enthalpy reference temperature.",
+      "assumptions": [
+        "Adiabatic stage with no heat of mixing; ideal liquid enthalpy is mole-fraction-weighted pure-component sensible enthalpy.",
+        "Phase flows are constant through the stage.",
+        "Both outlets have composition z and temperature T*.",
+        "Each inlet enthalpy uses that physical inlet's temperature.",
+        "The liquid internal-energy storage balance uses the enthalpy-flow approximation implemented by this model."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays and DynamicExtractor.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The zero-rate condition follows from the stage enthalpy-flow balance. The root temperature is computed independently from the supplied heat-capacity table, while the residual comes from the extraction energy-balance code. The two role assignments include the issue-triggering case where solvent is light and feed is heavy; the hardcoded feed/solvent temperature placement then mismatches the role-based inlet compositions and produces a nonzero residual.",
+      "problems": [
+        "The check assumes the compound database heat-capacity rows and their order match the five-component composition used to construct the LiquidPhase; that appears to be the intended test database contract.",
+        "The result applies to this deliberately equal-composition, constant-flow stage state, not arbitrary extraction stages."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, stage energy balances / MESH equations."
+    },
+    {
+      "file": "i80_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Relabeling the same two physical inlet streams while updating the light/heavy role assignments must leave the stage energy residuals and algebraic temperature residuals unchanged. Feed/solvent names do not enter the physical balance.",
+      "equation_latex": "\\left.\\frac{dU_j}{dt}\\right|_{L=S,\\,H=F}=\\left.\\frac{dU_j}{dt}\\right|_{L=S,\\,H=F}^{\\text{labels swapped}},\\qquad R_{T,j}=R_{T,j}^{\\text{labels swapped}}",
+      "symbols": "U_j is stage internal energy; R_{T,j} is the algebraic energy residual for stage j; S and F denote the same physical inlet streams, including their flow, temperature, and composition; L and H denote light and heavy phase roles. The superscript means the stream dictionary labels and corresponding role assignments have been exchanged.",
+      "assumptions": [
+        "The physical inlet streams and stage states are identical in both evaluations; only their feed/solvent dictionary labels change.",
+        "The light/heavy role assignments are updated to keep each physical stream in the same phase role.",
+        "Inlet temperature, composition, and flow belong to the physical stream, not its dictionary label."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays and DynamicExtractor.energy_balances",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic check: the physical inputs and role assignments are preserved while only labels change. The residuals are recomputed through the implementation, but the required invariance is independent of those calculations. The hardcoded feed/solvent temperature ordering makes the paired evaluations differ when the physical streams have different temperatures, so the check can expose the reported defect.",
+      "problems": [
+        "The comparison relies on pairing the same stage states and physical streams across both runs; the candidate does so.",
+        "The check tests label invariance for its selected unequal-temperature streams and states, not all possible operating conditions."
+      ],
+      "reference": "none confident."
+    },
+    {
+      "file": "i80_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Summing the stage enthalpy-flow balances across the cascade cancels interstage flows. The total energy accumulation is the inlet enthalpy flow at each physical inlet temperature minus the outlet enthalpy flows at their respective end-stage temperatures.",
+      "equation_latex": "\\sum_{j=1}^{N}\\frac{dU_j}{dt}=F_L h(x^{in},T_L^{in})+F_H h(y^{in},T_H^{in})-F_L h(x_N,T_N)-F_H h(y_1,T_1)",
+      "symbols": "U_j is stage internal energy; N is the number of stages; F_L,F_H are constant light- and heavy-phase molar flows; x^{in},T_L^{in} are light-inlet composition and temperature; y^{in},T_H^{in} are heavy-inlet composition and temperature; x_N,T_N are the light outlet composition and temperature at the last stage; y_1,T_1 are the heavy outlet composition and temperature at the first stage; h is molar liquid sensible enthalpy.",
+      "assumptions": [
+        "The cascade is adiabatic and uses ideal liquid enthalpy with no heat of mixing.",
+        "Light and heavy flows remain constant through every stage, as in the model approximation.",
+        "The light phase enters at stage 1 and exits stage N; the heavy phase enters at stage N and exits stage 1.",
+        "Each inlet enthalpy uses its own inlet temperature; outlet enthalpies use their stage temperatures.",
+        "The model's internal-energy rate is represented by the enthalpy-flow balance."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays and DynamicExtractor.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The expected total is independently calculated from the database heat-capacity coefficients and the physical inlet/outlet compositions and temperatures. Summing the code's per-stage rates should telescope the interstage terms. In the solvent-light/feed-heavy case, the expected inlet terms use each stream's own temperature, so the implementation's hardcoded temperature order causes a detectable discrepancy.",
+      "problems": [
+        "The check assumes the compound database heat-capacity rows are ordered consistently with the five-component compositions and the LiquidPhase species order.",
+        "The stated closure depends on the model's fixed-flow approximation; variable interstage flows would require a different total balance."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, stage energy balances / MESH equations."
+    }
+  ]
+}

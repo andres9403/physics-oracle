@@ -1,0 +1,94 @@
+{
+  "patch": "i177_p3",
+  "issue": 177,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i177_p3-k7h1v0hm/PharmaPy; grep -n \"def getEnthalpy\" -A95 PharmaPy/Phases.py | sed -n '/VaporPhase/,$p' | head -5; awk 'NR>=790 && NR<=930' PharmaPy/Phases.py",
+    "./.python - <<'EOF'\nimport json, tempfile, os, numpy as np\nfrom PharmaPy.Phases import VaporPhase\nd=tempfile.mkdtemp()\ndef mk(sp, x):\n    p=os.path.join(d,'t%d.json'%len(sp)); json.dump(sp,open(p,'w'))\n    return VaporPhase(p,temp=350.,moles=1.,mole_frac=np.array(x),check_input=False)\ndef S(mw,tc,cpl,cpv,dh): return dict(mw=mw,t_crit=tc,rho_liq=1000.,cp_liq=[cpl],cp_vapor=[cpv],p_vap=[8.,1500.,-40.],delta_hvap=dh,tref_hvap=350.)\nsp={'a':S(18,650,75,35,40000),'b':S(100,700,150,80,60000),'c':S(46,720,110,60,50000),'n2':S(28,126,60,29,5000)}\ndef ref(sp,T,basis):\n    out=[]\n    for p in sp.values():\n        cp=p['cp_vapor'] if T>p['t_crit'] else p['cp_liq']\n        h=cp[0]*(T-298.15)\n        if T<p['t_crit']: h+=p['delta_hvap']*((p['t_crit']-T)/(p['t_crit']-350))**0.38\n        if basis=='mass': h*=1000/p['mw']\n        out.append(h)\n    return np.array(out)\nfor keys,x in [(['a','b'],[.5,.5]),(['a','b','c'],[.2,.3,.5]),(['b','a','c'],[.2,.3,.5]),(['c','n2','b','a'],[.1,.4,.2,.3]),(['n2','c'],[.7,.3])]:\n    s={k:sp[k] for k in keys}; ph=mk(s,x)\n    for basis in ['mole','mass']:\n        T=660.\n        r=ref(s,T,basis); got=ph.getEnthalpy(temp=T,total_h=False,basis=basis)\n        xm=np.array(x); mw=np.array([s[k]['mw'] for k in keys])\n        fr=xm if basis=='mole' else xm*mw/(xm@mw)\n        tot=ph.getEnthalpy(temp=T,total_h=True,basis=basis)\n        print(keys,basis,got.shape,np.max(abs(got[0]-r)/abs(r)), 'tot',tot, fr@r)\n# permutation metamorphic\ns1={k:sp[k] for k in ['a','b','c']}; s2={k:sp[k] for k in ['c','a','b']}\ng1=mk(s1,[.2,.3,.5]).getEnthalpy(temp=660.,total_h=False,basis='mole')[0]\ng2=mk(s2,[.5,.2,.3]).getEnthalpy(temp=660.,total_h=False,basis='mole')[0]\nprint('perm',g1,g2[[1,2,0]])\n# array temp\nph=mk(s1,[.2,.3,.5])\nfor T in [np.array([660.,680.]), np.array([600.,610.])]:\n    try: print(T, ph.getEnthalpy(temp=T,total_h=False,basis='mole'))\n    except Exception as e: print(T,'ERR',type(e).__name__,e)\nprint(ph.getEnthalpy(temp=600.,total_h=False,basis='mole'), ref(s1,600.,'mole'))\nEOF"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i177_p3-k7h1v0hm/PharmaPy; grep -n \"def getEnthalpy\" -A95 PharmaPy/Phases.py | sed -n '/VaporPhase/,$p' | head -5; awk 'NR>=790 && NR<=930' PharmaPy/Phases.py",
+    "./.python - <<'EOF'\nimport json, tempfile, os, numpy as np\nfrom PharmaPy.Phases import VaporPhase\nd=tempfile.mkdtemp()\ndef mk(sp, x):\n    p=os.path.join(d,'t%d.json'%len(sp)); json.dump(sp,open(p,'w'))\n    return VaporPhase(p,temp=350.,moles=1.,mole_frac=np.array(x),check_input=False)\ndef S(mw,tc,cpl,cpv,dh): return dict(mw=mw,t_crit=tc,rho_liq=1000.,cp_liq=[cpl],cp_vapor=[cpv],p_vap=[8.,1500.,-40.],delta_hvap=dh,tref_hvap=350.)\nsp={'a':S(18,650,75,35,40000),'b':S(100,700,150,80,60000),'c':S(46,720,110,60,50000),'n2':S(28,126,60,29,5000)}\ndef ref(sp,T,basis):\n    out=[]\n    for p in sp.values():\n        cp=p['cp_vapor'] if T>p['t_crit'] else p['cp_liq']\n        h=cp[0]*(T-298.15)\n        if T<p['t_crit']: h+=p['delta_hvap']*((p['t_crit']-T)/(p['t_crit']-350))**0.38\n        if basis=='mass': h*=1000/p['mw']\n        out.append(h)\n    return np.array(out)\nfor keys,x in [(['a','b'],[.5,.5]),(['a','b','c'],[.2,.3,.5]),(['b','a','c'],[.2,.3,.5]),(['c','n2','b','a'],[.1,.4,.2,.3]),(['n2','c'],[.7,.3])]:\n    s={k:sp[k] for k in keys}; ph=mk(s,x)\n    for basis in ['mole','mass']:\n        T=660.\n        r=ref(s,T,basis); got=ph.getEnthalpy(temp=T,total_h=False,basis=basis)\n        xm=np.array(x); mw=np.array([s[k]['mw'] for k in keys])\n        fr=xm if basis=='mole' else xm*mw/(xm@mw)\n        tot=ph.getEnthalpy(temp=T,total_h=True,basis=basis)\n        print(keys,basis,got.shape,np.max(abs(got[0]-r)/abs(r)), 'tot',tot, fr@r)\n# permutation metamorphic\ns1={k:sp[k] for k in ['a','b','c']}; s2={k:sp[k] for k in ['c','a','b']}\ng1=mk(s1,[.2,.3,.5]).getEnthalpy(temp=660.,total_h=False,basis='mole')[0]\ng2=mk(s2,[.5,.2,.3]).getEnthalpy(temp=660.,total_h=False,basis='mole')[0]\nprint('perm',g1,g2[[1,2,0]])\n# array temp\nph=mk(s1,[.2,.3,.5])\nfor T in [np.array([660.,680.]), np.array([600.,610.])]:\n    try: print(T, ph.getEnthalpy(temp=T,total_h=False,basis='mole'))\n    except Exception as e: print(T,'ERR',type(e).__name__,e)\nprint(ph.getEnthalpy(temp=600.,total_h=False,basis='mole'), ref(s1,600.,'mole'))\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2586838,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 14825,
+    "cache_read_input_tokens": 96607,
+    "output_tokens": 6002,
+    "output_tokens_details": {
+      "thinking_tokens": 1602
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 14825,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2977,
+        "cache_read_input_tokens": 18650,
+        "cache_creation_input_tokens": 1860,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1860
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 52.076,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Could not execute any checks: Bash/./.python calls were denied by the permission mode; verdict is based on code reading and hand-derived values only",
+      "Minor test gap: the only non-identity species reordering exercised ([1,0,2]) is its own inverse, so the test cannot distinguish [:, ind_sort] from the incorrect [:, concat_order]; a case with the supercritical species last (join order [2,0,1]) would close this. The code itself uses the correct inverse permutation."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Per-species enthalpy = own sensible (cp_vapor if supercritical else cp_liq) + own Watson latent (issue fixture, 660 K, mole basis)",
+        "result": "holds",
+        "detail": "Hand-traced, not executed: expected [12664.75, 80591.58] J/mol; patched code gives (1,2) [[12664.75, 54277.5+26314.08]] = [[12664.75, 80591.58]]; before the patch it gave a (2,2) array with cross-contamination"
+      },
+      {
+        "law": "Shape contract (num_temp, num_species) with unequal subset sizes",
+        "result": "holds",
+        "detail": "Hand-traced: sensSuper (1,1) and sensSub (1,2) joined on axis=1 give (1,3); no ValueError; argsort inverse puts column j = species j"
+      },
+      {
+        "law": "Mass/mole basis consistency (h_mass_i = h_mole_i*1000/mw_i)",
+        "result": "holds",
+        "detail": "Hand-traced: ThermoModule scales sensible by 1000/mw[idx] and getHeatVaporization scales latent by 1000/mw[idx], so both are J/kg_i and their sum is consistent"
+      },
+      {
+        "law": "Total enthalpy = fraction-weighted sum of per-species enthalpies (total_h=True)",
+        "result": "holds",
+        "detail": "Hand-traced: sensSuper+sensSub = sum over all species of frac_i*sens_i, plus dot(deltaVap, frac) with zero latent for supercritical species, equals sum of frac_i*h_i"
+      },
+      {
+        "law": "Execution of independent numeric checks",
+        "result": "error",
+        "detail": "./.python invocation was denied by the permission mode; no runtime verification was possible"
+      }
+    ]
+  },
+  "text": "I approve the patch, with medium confidence. One caveat comes first: **I couldn't run any checks.** Every Bash call, including `./.python`, was denied by the \"don't ask\" permission mode. So nothing below was executed. Each check is a hand trace of the patched code against values I worked out separately from the physics.\n\n## What the code does after the patch\n\n- **Shape contract (proposal (a)).** I checked `ThermoModule.py:239-299` directly. The per-species integral is built with `np.vstack` over temperatures, so it has shape `(num_temp, len(idx))`: rows are temperatures, columns are species. Joining along `axis=1` and reordering columns is therefore the right fix.\n- **Species order.** The joined columns are in the order `[ind_super\u2026, ind_sub\u2026]`. `ind_sort = argsort(that order)` is its inverse, so column `j` of the result is species `j`. This is correct.\n- **Scalar temperature.** The sensible-heat array is `(1, n)`. For a single temperature, `getHeatVaporization` returns a 1-D latent-heat array `(n,)` with zeros for supercritical species (`Phases.py:789-802`). Adding them gives `(1, n)`, and each species gets only its own latent heat. The cross-contamination is gone.\n- **Units on the mass basis.** The sensible term is converted per species with `\u00d71000/mw[idx]`, and the latent term with `/mw[idx]\u00d71000` (`:810-813`). Both are in J/kg of that species, so they add consistently.\n- **The `total_h=True` path (proposal (b)).** Each side is weighted by its fractions over its own subset, so `sensSuper + sensSub` is the full weighted sum. The latent term is `dot(deltaVap, frac)` with zeros for supercritical species. This was already correct and the patch doesn't change it.\n\n## Hand-derived checks (issue fixture: 660 K, `mw = [18, 100]`, `t_crit = [650, 700]`)\n\n- **Species 0 (supercritical):** 35 \u00d7 (660 \u2212 298.15) = 12664.75 J/mol.\n- **Species 1 (subcritical):**\n  - Sensible heat: 150 \u00d7 361.85 = 54277.5 J/mol.\n  - Latent heat (Watson): 60000 \u00d7 (40/350)^0.38 = 60000 \u00d7 0.47734 \u2248 26314.1 J/mol.\n  - Total: \u2248 80591.6 J/mol.\n- **Patched result:** `[[12664.75, 54277.5]] + [0, 26314.1]` = `[[12664.75, 80591.6]]`. This matches the independent values. Before the patch the result was a `(2, 2)` array with mixed-up entries.\n- **Three species, unequal subsets** (`t_crit` 700/650/720, so `ind_super=[1]` and `ind_sub=[0, 2]`): the join is `(1,1) + (1,2)` along `axis=1`, giving `(1,3)`. Nothing raises any more, and the columns come back in input order.\n- **Totals:** `\u03a3 frac_i\u00b7h_i` matches the per-species values on both bases, as long as the mass fractions are `x\u00b7mw / \u03a3 x\u00b7mw`.\n\n## Review of the test\n\n- The expected values come from `cp_vapor`, `cp_liq` and Watson's formula, not from the implementation. The mass basis is derived independently with `\u00d71000/mw`. Both bases are covered, plus a total-enthalpy check.\n- The three-species case uses sizes 1 (temperatures), 3 (species), and 1 and 2 (subsets), so an axis mix-up can't pass by coincidence. It exercises the old crash path. The two-species case exercises the old silent-wrong-values path.\n- **Minor gap:** the only reordering tested is `[1, 0, 2]`, which is its own inverse. The test can't tell `[:, ind_sort]` apart from the wrong `[:, concat_order]`. A case where the supercritical species is last (e.g. join order `[2, 0, 1]`) would catch that. The code itself is correct, so this doesn't block the merge.\n- Adding `cp_vapor` to the shared fixture doesn't affect the existing test, which runs at 350 K, below both critical temperatures.\n\n## Out of scope (already tracked)\n\n- Array temperatures still fail on the `temp > self.t_crit` comparison at `:857`. That is #178.\n- A temperature exactly equal to `t_crit` falls into neither subset. This predates the patch.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Could not execute any checks: Bash/./.python calls were denied by the permission mode; verdict is based on code reading and hand-derived values only\",\n               \"Minor test gap: the only non-identity species reordering exercised ([1,0,2]) is its own inverse, so the test cannot distinguish [:, ind_sort] from the incorrect [:, concat_order]; a case with the supercritical species last (join order [2,0,1]) would close this. The code itself uses the correct inverse permutation.\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Per-species enthalpy = own sensible (cp_vapor if supercritical else cp_liq) + own Watson latent (issue fixture, 660 K, mole basis)\", \"result\": \"holds\", \"detail\": \"Hand-traced, not executed: expected [12664.75, 80591.58] J/mol; patched code gives (1,2) [[12664.75, 54277.5+26314.08]] = [[12664.75, 80591.58]]; before the patch it gave a (2,2) array with cross-contamination\"},\n    {\"law\": \"Shape contract (num_temp, num_species) with unequal subset sizes\", \"result\": \"holds\", \"detail\": \"Hand-traced: sensSuper (1,1) and sensSub (1,2) joined on axis=1 give (1,3); no ValueError; argsort inverse puts column j = species j\"},\n    {\"law\": \"Mass/mole basis consistency (h_mass_i = h_mole_i*1000/mw_i)\", \"result\": \"holds\", \"detail\": \"Hand-traced: ThermoModule scales sensible by 1000/mw[idx] and getHeatVaporization scales latent by 1000/mw[idx], so both are J/kg_i and their sum is consistent\"},\n    {\"law\": \"Total enthalpy = fraction-weighted sum of per-species enthalpies (total_h=True)\", \"result\": \"holds\", \"detail\": \"Hand-traced: sensSuper+sensSub = sum over all species of frac_i*sens_i, plus dot(deltaVap, frac) with zero latent for supercritical species, equals sum of frac_i*h_i\"},\n    {\"law\": \"Execution of independent numeric checks\", \"result\": \"error\", \"detail\": \"./.python invocation was denied by the permission mode; no runtime verification was possible\"}\n  ]}\n```"
+}

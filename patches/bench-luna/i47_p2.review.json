@@ -1,0 +1,59 @@
+{
+  "patch": "i47_p2",
+  "issue": 47,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.49551220000000007,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 42977,
+    "cache_read_input_tokens": 156879,
+    "output_tokens": 5967,
+    "output_tokens_details": {
+      "thinking_tokens": 2881
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 42977,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2273,
+        "cache_read_input_tokens": 38362,
+        "cache_creation_input_tokens": 8901,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8901
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 55.728,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "MSMPR.solve_steady_state docstring still says final_fn is [kg/kg/s] on mass_frac and that the derivative is also divided by rho_l (Crystallizers.py:2527-2528, 2559-2560, comment at 2935); after the patch final_fn is always [kg/m**3/s], so these docs mislead callers by a factor of rho_l",
+      "MSMPR.material_balances Returns docstring (Crystallizers.py:2979-2980) still says dcomp_dt is [1/s] when basis == 'mass_frac', contradicting the new concentration-state contract",
+      "SemibatchCryst.material_balances Notes (Crystallizers.py:3464-3466) still describe the deleted dead mass_frac rescaling as tracked in issue #47; the Batch equivalent was updated but this one was missed",
+      "New mass_frac Jacobian test compares only the target-concentration state column against finite differences, not the full analytical state Jacobian the acceptance criterion asks for",
+      "No mass_frac test of unit_model for SemibatchCryst or MSMPR checking that returned composition residuals and the phase handoff stay in kg/m**3 and kg/m**3/s"
+    ],
+    "physics_concern": false
+  },
+  "text": "I'm requesting changes: the code fix itself is right, but three docstrings still describe the old units and the new Jacobian test checks less than the issue asks for. I couldn't run anything, so the core and Assimulo test lanes are unverified.\n\n**What the patch gets right**\n- **Root cause.** It deletes the post-balance `dcomp_dt *= 1/rho_liq` in all three classes: Batch, Semibatch and MSMPR. In Batch and Semibatch that line did nothing, because it ran after `dcomp_dt` had already been copied into `dliq_dt`. In MSMPR it was live and wrongly rescaled the residual. All three composition residuals now stay in kg/m\u00b3/s, matching the declared `mass_conc` state, the `updatePhase(mass_conc=...)` handoff and the solver initialization. The volume derivatives are untouched and stay in m\u00b3/s.\n- **Kinetics input boundary.** `method_of_moments` (`Crystallizers.py:692-696`) and `fvm_method` (`:807-811`) are not touched, so kinetics still receive `mass_conc / rho_liq` when `basis='mass_frac'`.\n- **Analytical Batch Jacobians.** For `mass_frac` the kinetics input is `c/\u03c1`, so `d(c/\u03c1)/dc = 1/\u03c1` (density held fixed). The patch applies this factor to the target concentration column of `dfmu0_dconc`, `dfmun_dconc` and `dtr_dconc_tg`. It compares `comp_kin` against `c_sat` on the kinetics basis, and passes the kinetics-basis composition to `deriv_cryst`. The balance terms (`first_conc`, `second_conc`, the dilution columns) correctly stay on the concentration basis. Ignoring `d\u03c1/dw` follows an existing convention: the current `mass_conc` tests also set all component densities equal.\n- **Default basis unchanged.** With `basis='mass_conc'` the scale factor is 1, so the analytical Jacobian is unchanged.\n- **Relaxed sensitivity guard.** Allowing analytical sensitivities on `mass_frac` follows from the Jacobian acceptance criterion.\n- **MSMPR test updates.** The tolerance scales in `test_msmpr_steady_state_closure.py` now correctly use the kg/m\u00b3/s basis.\n\n**Problems**\n1. **`MSMPR.material_balances` docstring (`Crystallizers.py:2979-2980`)** still says `dcomp_dt` is \"[kg/m**3/s], or [1/s] when basis == 'mass_frac'\". That is the contract this issue removes.\n2. **`MSMPR.solve_steady_state` docstring.** `final_fn` is still described as \"[kg/m**3/s] or [kg/kg/s], according to the unit's basis\" (`:2527-2528`). The Notes still say \"The derivative divides this expression by phi, and also by rho_l for mass_frac\" (`:2559-2560`). The inline comment at `:2935` still says \"[configured composition unit/s]\". After this patch `final_fn` is always kg/m\u00b3/s, so a caller who follows these docs will misread the residual by a factor of \u03c1_l.\n3. **`SemibatchCryst.material_balances` Notes (`:3464-3466`)** still say the mass-fraction \"rescaling below acts on a copy and never reaches the returned array (tracked in issue #47)\". That code is gone, so the note now describes code that doesn't exist. The patch updated the equivalent Batch note but missed this one.\n4. **The new Jacobian test is too narrow.** It compares only one state column, `unit.num_distr` (the target concentration), against finite differences. The issue asks for the analytical state Jacobian to be compared on `basis='mass_frac'`; the full matrix (all moment, species and volume columns) should be compared, as the existing dissolution test already does.\n5. **No Semibatch or MSMPR `unit_model` test on `mass_frac`.** Nothing checks that the residuals returned through `unit_model` stay in kg/m\u00b3/s or that the phase handoff stays on concentration. Batch is the only class tested directly. MSMPR's residual units are covered only indirectly, through the steady-state tests.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"MSMPR.solve_steady_state docstring still says final_fn is [kg/kg/s] on mass_frac and that the derivative is also divided by rho_l (Crystallizers.py:2527-2528, 2559-2560, comment at 2935); after the patch final_fn is always [kg/m**3/s], so these docs mislead callers by a factor of rho_l\",\n    \"MSMPR.material_balances Returns docstring (Crystallizers.py:2979-2980) still says dcomp_dt is [1/s] when basis == 'mass_frac', contradicting the new concentration-state contract\",\n    \"SemibatchCryst.material_balances Notes (Crystallizers.py:3464-3466) still describe the deleted dead mass_frac rescaling as tracked in issue #47; the Batch equivalent was updated but this one was missed\",\n    \"New mass_frac Jacobian test compares only the target-concentration state column against finite differences, not the full analytical state Jacobian the acceptance criterion asks for\",\n    \"No mass_frac test of unit_model for SemibatchCryst or MSMPR checking that returned composition residuals and the phase handoff stay in kg/m**3 and kg/m**3/s\"\n  ],\n  \"physics_concern\": false}\n```"
+}

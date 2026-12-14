@@ -1,0 +1,108 @@
+diff --git a/PharmaPy/Drying_Model.py b/PharmaPy/Drying_Model.py
+index 6350b9b..f5fddcc 100644
+--- a/PharmaPy/Drying_Model.py
++++ b/PharmaPy/Drying_Model.py
+@@ -298,14 +298,22 @@ class Drying:
+ 
+         # ----- Liquid phase
+         dens_liq = self.rho_liq
+-        
+-        sum_dry = dry_rate.sum(axis=1)
++
++        # get_drying_rate returns molar rates; convert to kg/s/m**3 for the
++        # mass-based liquid density and mass-fraction balances. Molecular
++        # weights are stored in g/mol.
++        dry_rate_mass = np.zeros_like(dry_rate)
++        dry_rate_mass[:, self.idx_volatiles] = (
++            dry_rate[:, self.idx_volatiles] *
++            self.Liquid_1.mw[self.idx_volatiles] / 1000)
++
++        sum_dry_mass = dry_rate_mass.sum(axis=1)
+         # sum_dry[sum_dry < eps] = 0
+-        
+-        dsat_dt = -sum_dry / dens_liq / self.porosity
++
++        dsat_dt = -sum_dry_mass / dens_liq / self.porosity
+         
+         dxliq_dt = -1 / satur* \
+-            (dry_rate.T[self.idx_volatiles] / dens_liq / self.porosity +
++            (dry_rate_mass.T[self.idx_volatiles] / dens_liq / self.porosity +
+               x_liq.T * dsat_dt)
+             
+         # dxliq_dt = np.zeros([len(self.idx_volatiles), len(satur)])
+@@ -331,7 +339,8 @@ class Drying:
+ 
+         convection = -u_gas * dygas_dz / epsilon_gas
+         # Transfer term
+-        transfer_gas = dry_rate.T / epsilon_gas / dens_gas/ (1 - satur)
++        transfer_gas = (dry_rate_mass.T / epsilon_gas / dens_gas /
++                        (1 - satur))
+         # Dynamic saturation correction term
+         total_mass_correction = y_gas.T / (1 - satur) * dsat_dt
+ 
+@@ -370,7 +379,10 @@ class Drying:
+         cpl_mix = self.Liquid_1.getCp(temp=temp_sol, mass_frac=xliq_extended,
+                                       basis='mass')
+         temp_wb = 22+273
+-        sensible_heat = cpg_mix * (temp_gas - temp_wb) * dry_rate.sum(axis=1)
++        dry_rate_mass = (dry_rate[:, self.idx_volatiles] *
++                         self.Liquid_1.mw[self.idx_volatiles] / 1000)
++        sensible_heat = (cpg_mix * (temp_gas - temp_wb) *
++                         dry_rate_mass.sum(axis=1))
+         
+         heat_transf = self.h_T_j * self.a_V * (temp_gas - temp_sol)
+         drying_terms = rho_gas / self.rho_liq * cpg_mix
+@@ -399,7 +411,7 @@ class Drying:
+         # heat_loss_cond = self.h_T_loss * self.a_V * (temp_sol - self.T_ambient)
+         heat_loss_cond = self.h_T_loss * self.cake_height * (2*np.pi*1.5/2/100) *(temp_sol - self.T_ambient)
+         heat_loss_cond = 0
+-        drying_terms = (dry_rate[:, self.idx_volatiles] * latent_heat * 2).sum(axis=1)
++        drying_terms = (dry_rate_mass * latent_heat * 2).sum(axis=1)
+         denom_cond = self.rho_sol * (1 - self.porosity) * self.cp_sol + \
+             self.porosity * satur * cpl_mix * dens_liq
+ 
+diff --git a/tests/test_drying_model.py b/tests/test_drying_model.py
+new file mode 100644
+index 0000000..02c1709
+--- /dev/null
++++ b/tests/test_drying_model.py
+@@ -0,0 +1,39 @@
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++from PharmaPy.Drying_Model import Drying
++
++
++def test_material_balance_converts_molar_drying_rate_for_saturation():
++    drying = Drying.__new__(Drying)
++    drying.rho_liq = np.array([800.0])
++    drying.porosity = 0.4
++    drying.idx_volatiles = [0, 1]
++    drying.Liquid_1 = SimpleNamespace(mw=np.array([18.0, 100.0]))
++    drying.dz = np.array([1.0])
++
++    saturation = np.array([0.5])
++    gas_mass_frac = np.array([[0.5, 0.5]])
++    liquid_mass_frac = np.array([[0.5, 0.5]])
++    molar_drying_rate = np.array([[0.001, 0.002]])
++    inputs = {"mass_frac": np.array([0.5, 0.5])}
++
++    balances = drying.material_balance(
++        time=0.0,
++        satur=saturation,
++        temp_gas=np.array([300.0]),
++        temp_sol=np.array([300.0]),
++        y_gas=gas_mass_frac,
++        x_liq=liquid_mass_frac,
++        u_gas=np.array([0.0]),
++        dens_gas=np.array([1.0]),
++        dry_rate=molar_drying_rate,
++        inputs=inputs,
++    )
++
++    # Liquid MW values are stored in g/mol, so the kg-based saturation
++    # balance uses molar_rate * MW / 1000.
++    expected = -(0.001 * 18.0 + 0.002 * 100.0) / 1000 / 800.0 / 0.4
++    assert balances[0][0] == pytest.approx(expected)

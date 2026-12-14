@@ -1,0 +1,92 @@
+{
+  "issue": 177,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 239041,
+    "cached_input_tokens": 197248,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4406,
+    "reasoning_output_tokens": 2223
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class SolidPhase|class LiquidPhase|class VaporPhase|getHeatVaporization|def updatePhase|mole_conc|x_distrib|distrib|mass_frac|kv\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '86,300p' PharmaPy/Phases.py && sed -n '560,810p' PharmaPy/Phases.py && sed -n '968,1300p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '735,815p' PharmaPy/Phases.py && sed -n '1,95p' PharmaPy/Phases.py && rg -n '\\\"(name|mw|t_crit|delta_hvap|tref_hvap|density_solid|rho_solid|density_liquid)\\\"|\\\"name_species\\\"' tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc \"sed -n '292,394p' PharmaPy/Phases.py && rg -n \\\"def conc_to_frac|def getDensityMix|def frac_to_frac|def getDensity\\\" PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '328,370p' PharmaPy/ThermoModule.py && sed -n '445,515p' PharmaPy/ThermoModule.py && sed -n '1,90p' tests/Flowsheet/data/compound_database.json\"",
+    "/bin/bash -lc \"sed -n '515,575p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i177_c1.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For a number-based crystal-size distribution, solid volume is shape factor times its third moment; mass is volume times the ideal-mixture solid density; and amount is mass converted to grams divided by mixture-average molar mass.",
+      "equation_latex": "V_s = k_v\\,10^{-18}\\int n(L)L^3\\,dL,\\quad m_s=\\rho_sV_s,\\quad \\rho_s^{-1}=\\sum_i\\frac{w_i}{\\rho_i},\\quad N_s=1000m_s\\sum_i\\frac{w_i}{M_i}",
+      "symbols": "V_s: solid volume [m^3]; k_v: volumetric shape factor; n(L): number distribution [#/um]; L: crystal size [um]; m_s: solid mass [kg]; rho_s and rho_i: mixture and pure-solid densities [kg/m^3]; w_i: solid mass fraction; N_s: solid amount [mol]; M_i: molar mass [g/mol].",
+      "assumptions": [
+        "One crystal shape with volume k_v L^3.",
+        "Solid mixture volume is additive, as assumed by the code's harmonic mass-fraction density rule.",
+        "The distribution is on the total-population number basis for the constructor and update checks.",
+        "The grid moment uses the same trapezoidal quadrature as the implementation; that quadrature choice is numerical, not fixed by physics."
+      ],
+      "code_under_test": "PharmaPy.Phases.SolidPhase constructor, updatePhase, getMoments, and _reconcile_moles_from_mass.",
+      "exercises_change": true,
+      "reasoning": "The physical balance is sound and the check uses independently specified mixture properties and distribution data. However, its expected distribution volume uses the trapezoidal rule on the same grid as getMoments, with no allowance for differences if a correct implementation changes its quadrature convention. Under the rubric this is fragile.",
+      "problems": [
+        "The expected volume shares the implementation's trapezoidal quadrature convention, so a correct change in quadrature can fail the check.",
+        "The reference density and molar-mass vectors must remain aligned with the database species order.",
+        "Exact zero mass fractions are replaced by machine epsilon in SolidPhase; the check's expected values use exact zeros, though the resulting difference is negligible at this tolerance. "
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes, moment definitions; Felder & Rousseau, Elementary Principles of Chemical Processes, mass and mole conversion."
+    },
+    {
+      "file": "i177_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The Watson correlation gives each subcritical species' molar latent heat; the check requires supercritical species to return zero and converts the result to a mass basis using that species' molar mass.",
+      "equation_latex": "\\Delta h_i^{\\mathrm{mol}}(T)=\\Delta h_i(T_{\\mathrm{ref},i})\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{\\mathrm{ref},i}}\\right)^{0.38}\\quad(T<T_{c,i}),\\qquad \\Delta h_i^{\\mathrm{mol}}(T)=0\\quad(T\\ge T_{c,i}),\\qquad \\Delta h_i^{\\mathrm{mass}}=\\frac{1000\\Delta h_i^{\\mathrm{mol}}}{M_i}",
+      "symbols": "Delta h_i^mol: molar latent heat [J/mol]; Delta h_i(T_ref,i): tabulated latent heat [J/mol]; T_ref,i and T_c,i: reference and critical temperatures [K]; T: evaluation temperature [K]; M_i: molar mass [g/mol]; Delta h_i^mass: specific latent heat [J/kg].",
+      "assumptions": [
+        "Watson correlation exponent is 0.38 for the species and temperatures tested.",
+        "The model reports zero latent heat for species at or above their critical temperature.",
+        "Database arrays are aligned to the VaporPhase species order.",
+        "Temperature-array entries represent independent state points."
+      ],
+      "code_under_test": "PharmaPy.Phases.VaporPhase.getHeatVaporization.",
+      "exercises_change": true,
+      "reasoning": "The reference values are separately specified from the database, and the Watson evaluation and molar-to-mass conversion are compared against those values for scalar and multi-temperature inputs. The selected temperatures test both all-subcritical and partially supercritical species sets. No numerical convention is shared beyond ordinary floating-point arithmetic.",
+      "problems": [
+        "The multi-temperature inputs avoid a species crossing its critical temperature within the same array; the current implementation may raise for such mixed subcritical/supercritical cases.",
+        "The test's species property arrays must stay in database order."
+      ],
+      "reference": "Watson, \u201c\u71b1\u91cf of Vaporization,\u201d Industrial & Engineering Chemistry 35 (1943); Poling, Prausnitz & O\u2019Connell, The Properties of Gases and Liquids, vaporization-property correlations."
+    },
+    {
+      "file": "i177_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an ideal volume-additive liquid mixture with solvent concentration back-calculated from the volume balance, mole fractions follow molar concentrations; total moles and mass follow from volume times total molar and mass concentrations.",
+      "equation_latex": "\\sum_i c_i\\frac{M_i}{\\rho_i}=1,\\qquad x_i=\\frac{c_i}{\\sum_j c_j},\\qquad N=1000V\\sum_i c_i,\\qquad m=V\\sum_i c_iM_i",
+      "symbols": "c_i: molar concentration [mol/L]; M_i: molar mass [g/mol]; rho_i: pure-liquid density [kg/m^3], numerically equal to [g/L]; x_i: mole fraction; N: amount [mol]; V: volume [m^3]; m: mass [kg].",
+      "assumptions": [
+        "The liquid mixture uses ideal volume additivity with pure-species densities, as implemented by solvent back-calculation and mixture density.",
+        "The designated solvent concentration is calculated from the other concentrations; any supplied solvent entry is ignored.",
+        "The input concentrations are nonnegative and yield a valid positive solvent concentration.",
+        "The density values are treated as temperature-independent for these checks."
+      ],
+      "code_under_test": "PharmaPy.Phases.LiquidPhase constructor, updatePhase, __calcComposition, and __set_amounts; solvent concentration conversion is implemented in ThermoPhysicalManager.conc_to_frac.",
+      "exercises_change": true,
+      "reasoning": "The concentration closure and amount expectations are calculated from the given pure-component properties and input concentrations, not by calling the implementation's conversion routine. The volume, mass, and mole relations are dimensionally consistent under the stated ideal-mixture assumption. Checks cover initialization, concentration updates with an ignored solvent entry, and a subsequent mass update.",
+      "problems": [
+        "The check verifies mole fractions and amounts against the expected completed concentrations but does not directly compare the phase's stored mole_conc array with those concentrations.",
+        "The solvent species name and index are assumed to resolve to index 4 in the local database.",
+        "The law is conditional on ideal volume additivity; it would not apply to a nonideal liquid with excess volume."
+      ],
+      "reference": "Felder & Rousseau, Elementary Principles of Chemical Processes, material balances and composition relations for mixtures."
+    }
+  ]
+}

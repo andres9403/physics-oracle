@@ -1,0 +1,53 @@
+{
+  "patch": "i80_p1",
+  "issue": 80,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1559196,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13702,
+    "cache_read_input_tokens": 38395,
+    "output_tokens": 1910,
+    "output_tokens_details": {
+      "thinking_tokens": 256
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13702,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1052,
+        "cache_read_input_tokens": 14986,
+        "cache_creation_input_tokens": 3002,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3002
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 18.916,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false
+  },
+  "text": "I recommend approving this patch, with high confidence.\n\n**The fix addresses the root cause.** `get_augmented_arrays` (`PharmaPy/DynamicExtraction.py:336-347`) already chose the inlet compositions and flows by phase role (`target_states['light_phase']` / `['heavy_phase']`). Only `temp_augm` was hardcoded to the feed temperature at the top and the solvent temperature at the bottom. The patch now indexes `temp_in` by `light` and `heavy`, the same way as `x_in`, `y_in`, `light_in` and `heavy_in`. Each inlet's temperature now always travels with that inlet's composition and flow, whichever stream turns out to be heavy.\n\n**The physics now lines up.** In `energy_balances` (`:551-561`):\n- `h_light` is computed from `x_augm` and `temp_augm[:-1]`, so `x_augm[0]` (light inlet) is paired with `temp_augm[0]`, which is now the light inlet's temperature.\n- `h_heavy` is computed from `y_augm` and `temp_augm[1:]`, so `y_augm[-1]` (heavy inlet) is paired with `temp_augm[-1]`, which is now the heavy inlet's temperature.\n- The stage entries `temp_augm[1:-1]` are unchanged.\n\nBefore the fix, the `idx_raff == 0` case (light = solvent, heavy = feed) evaluated each inlet enthalpy at the other stream's temperature. That is a real energy-balance error, and the patch corrects it.\n\n**Existing behaviour is kept.** When light = feed and heavy = solvent, the new code builds exactly the same array as before. Units stay in K, and no other code path changes. I checked the rest of the module for feed/solvent name lookups: the ones at `:809-826` already go through `target_states`, and the `'feed'` density lookup at `:610` is correct because it is how the module identifies which phase the feed is.\n\n**The test is meaningful.** It runs both phase assignments. It checks that the inlet compositions and temperatures stay paired, using different feed and solvent temperatures (290 K and 320 K). The `(\"solvent\", \"feed\")` case would have failed before the fix (the temperatures would have come out as `[290, 300, 320]` instead of `[320, 300, 290]`). The constructor works without a `k_fun` because of the `_default_k_fun` fallback, so the test can create the extractor.\n\n**Minor points, not blocking:**\n- The test calls `get_augmented_arrays` directly rather than going through `energy_balances` or `solve_unit`. That is reasonable, because this function is where the bug was.\n- The new test is in a file named for normalization tests, which is a slightly odd home for it.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false}\n```"
+}

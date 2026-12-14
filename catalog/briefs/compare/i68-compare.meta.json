@@ -1,0 +1,20 @@
+{
+  "issue": 68,
+  "pre": "4e1ea8be5e",
+  "candidates": [
+    "i68_c1.py",
+    "i68_c2.py",
+    "i68_c3.py"
+  ],
+  "model": "opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "prompt_sha256": "b28b3185ad6e",
+  "is_error": false,
+  "cost_usd": 1.1287916999999998,
+  "duration_s": 194.204,
+  "num_turns": 18,
+  "problems": []
+}

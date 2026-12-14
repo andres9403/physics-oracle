@@ -1,0 +1,56 @@
+{
+  "patch": "i22_p1",
+  "issue": 22,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2968987,
+  "usage": {
+    "input_tokens": 18,
+    "cache_creation_input_tokens": 22772,
+    "cache_read_input_tokens": 153897,
+    "output_tokens": 4168,
+    "output_tokens_details": {
+      "thinking_tokens": 1376
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 22772,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1591,
+        "cache_read_input_tokens": 25438,
+        "cache_creation_input_tokens": 1620,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1620
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 41.138,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Regression test injects ref_stoich via a stub kinetics object, so it does not verify that RxnKinetics computes ref_stoich (abs of first-reactant coefficient) correctly; and only PlugFlowReactor.energy_steady is tested \u2014 Batch/CSTR/transient PFR energy balances (and q_rxn heat profile) have no invariance test.",
+      "get_rxn_rates docstring for overall_rates=False still does not state that per-reaction rates are on a first-reactant-normalized basis (i.e. not extents of the as-written reaction); worth documenting now that callers must divide by ref_stoich."
+    ],
+    "physics_concern": false
+  },
+  "text": "I've finished reviewing. I recommend approving: the fix is correct and consistent across every reactor energy balance, and the only gaps are in test coverage.\n\n**Is the cause fixed?** Yes.\n- `get_rxn_rates(overall_rates=False)` returns `r`, which is on a basis where the first reactant's coefficient is 1. That is how `normalized_stoich` is built (`Kinetics.py:287`), so species rates are `r \u00b7 \u03bd_raw/|\u03bd_ref|`.\n- The true extent rate on the as-written stoichiometry is therefore `\u03be = r/|\u03bd_ref|`.\n- `delta_hrxn` is documented as J/mol_rxn for the reaction as written (`Kinetics.py:204`). `getHeatOfRxn` also uses the raw `stoich_matrix` for its \u0394Cp correction. So the consistent heat source is `\u0394H_as_written \u00b7 \u03be`, and dividing the rates by `ref_stoich` is exactly the right correction.\n- In the issue's example, `2A \u2192 B` with \u0394H = -2000 and `A \u2192 0.5B` with \u0394H = -1000 now release the same heat per mole of A consumed.\n\n**Does it cover every place the bug occurs?** Yes. I checked every place that multiplies a heat of reaction by a rate:\n- `BatchReactor.energy_balances` (`Reactors.py:723`). This also fixes the `q_rxn` heat-profile output, which reuses the same function.\n- `CSTR.energy_balances` (`:1076`). `SemibatchReactor` inherits this one, so it is fixed too.\n- `PlugFlowReactor.energy_steady` (`:1630`).\n- `PlugFlowReactor.energy_balances` (`:1787`). This is reached from `unit_model` with the raw per-reaction rates, and those raw rates are still used correctly for the material balance via `normalized_stoich` at `:1850`.\n\nNo other module uses per-reaction rates together with \u0394H_rxn.\n\n**Is other behaviour preserved?**\n- Material balances and Jacobians still use `normalized_stoich` and are unchanged.\n- The equilibrium-constant (van't Hoff) path still receives the as-written \u0394H, which is correct for a K defined on the as-written reaction.\n- Reactions whose first-reactant coefficient is already 1 behave exactly as before, because `ref_stoich = 1`.\n- `ref_stoich` is computed once in `__init__`, next to `normalized_stoich`, so the two can't get out of sync.\n- `ref_stoich` is always nonzero: the existing code already divides by it.\n- Custom `kinetic_model`s get the same normalization, so they are handled consistently.\n\n**Are the tests meaningful?** Partly.\n- The new test checks that the heat source in `energy_steady` doesn't change when a reaction is rescaled. It is a real invariance check and would fail on the old code, where the first case gives twice the source term.\n- However, it injects `ref_stoich` through a stub. It never checks that `RxnKinetics` computes `ref_stoich` correctly.\n- It also doesn't cover the batch, CSTR or transient PFR paths.\n- The existing stub's `getHeatOfRxn` now returns `dh_ref`, but `delta_hrxn` there is zero, so the earlier tests are unaffected.\n\nThese are minor gaps and don't block the merge.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Regression test injects ref_stoich via a stub kinetics object, so it does not verify that RxnKinetics computes ref_stoich (abs of first-reactant coefficient) correctly; and only PlugFlowReactor.energy_steady is tested \u2014 Batch/CSTR/transient PFR energy balances (and q_rxn heat profile) have no invariance test.\", \"get_rxn_rates docstring for overall_rates=False still does not state that per-reaction rates are on a first-reactant-normalized basis (i.e. not extents of the as-written reaction); worth documenting now that callers must divide by ref_stoich.\"],\n  \"physics_concern\": false}\n```"
+}

@@ -1,0 +1,57 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 8644eb0..57e8e15 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -924,7 +924,7 @@ class SolidPhase(ThermoPhysicalManager):
+                 self.vol = self.mass / dens
+ 
+         mw_av = np.dot(self.mole_frac, self.mw)
+-        self.moles = mass / mw_av
++        self.moles = self.mass / mw_av * 1000
+ 
+         if mass_frac is not None:
+             sum_fracs = sum(mass_frac)
+diff --git a/tests/test_solid_phase_amounts.py b/tests/test_solid_phase_amounts.py
+new file mode 100644
+index 0000000..5e91189
+--- /dev/null
++++ b/tests/test_solid_phase_amounts.py
+@@ -0,0 +1,38 @@
++import json
++
++import pytest
++
++from PharmaPy.Phases import SolidPhase
++
++
++THERMO_SOLID = {
++    "solid": {
++        "mw": 100.0,
++        "rho_solid": 1000.0,
++        "cp_solid": [100.0],
++    }
++}
++
++
++@pytest.fixture
++def thermo_path(tmp_path):
++    path = tmp_path / "thermo_solid.json"
++    path.write_text(json.dumps(THERMO_SOLID))
++    return str(path)
++
++
++def test_solid_phase_moles_convert_explicit_mass_from_kg_to_g(thermo_path):
++    phase = SolidPhase(thermo_path, mass=0.25, mass_frac=[1.0])
++
++    assert phase.moles == pytest.approx(2.5)
++
++
++def test_solid_phase_moles_use_mass_derived_from_moments(thermo_path):
++    phase = SolidPhase(
++        thermo_path,
++        mass_frac=[1.0],
++        moments=[0.0, 0.0, 0.0, 2e-6],
++    )
++
++    assert phase.mass == pytest.approx(0.002)
++    assert phase.moles == pytest.approx(0.02)

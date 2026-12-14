@@ -1,0 +1,83 @@
+{
+  "issue": 52,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 103724,
+    "cached_input_tokens": 73984,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2658,
+    "reasoning_output_tokens": 1313
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,330p' PharmaPy/MixedPhases.py && sed -n '500,620p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc 'rg -n \"def getMoments|def getPorosity|class SolidPhase|def updatePhase|moments\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '810,1140p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i52_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For an additive two-phase slurry, liquid volume is total volume minus physical crystal volume.",
+      "equation_latex": "V_{\\mathrm{liq}}=V\\left(1-k_v\\mu_3\\right)",
+      "symbols": "V_liq is liquid volume; V is total slurry volume; k_v is the crystal volume shape factor; mu_3 is the third number moment per unit slurry volume, with size expressed in compatible length units.",
+      "assumptions": [
+        "The slurry contains only one liquid and one solid phase, and their volumes are additive.",
+        "A crystal of characteristic size L occupies volume k_v L^3.",
+        "The supplied third moment is per unit slurry volume and uses units compatible with V and k_v."
+      ],
+      "code_under_test": "Slurry.Phases moments branch in PharmaPy/MixedPhases.py; it assigns Liquid_1.vol from Slurry.vol and moments[3].",
+      "exercises_change": true,
+      "reasoning": "The liquid volume follows from phase-volume closure: the solid fraction is k_v times the third moment, so the liquid fraction is its complement. The candidate derives its expected value directly from the physical phase volumes and uses non-unit k_v values that expose omission of the shape factor in the current assignment.",
+      "problems": [
+        "The moment values must be in compatible units and interpreted per unit slurry volume; the Slurry API documentation describes moment units in um^n, so callers must convert consistently.",
+        "The test also uses k_v=1, which is insensitive to the reported omission, but its non-unit cases make the aggregate worst-case residual sensitive to it."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes; no section confidently identified."
+    },
+    {
+      "file": "i52_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "The mass of cake solids equals true solid density times the solids volume in the cake bed.",
+      "equation_latex": "\\rho_s(1-\\varepsilon)V_{\\mathrm{cake}}=m_s",
+      "symbols": "rho_s is true crystal density; epsilon is cake void fraction; V_cake is bulk cake volume; m_s is crystal mass in the cake.",
+      "assumptions": [
+        "Cake porosity is the void fraction of the bulk cake volume.",
+        "All of the supplied crystal mass is present in the cake.",
+        "The solid density is the true crystal density, not a bulk density including voids."
+      ],
+      "code_under_test": "Cake.Phases setter in PharmaPy/MixedPhases.py, which calculates porosity and cake_vol from the SolidPhase moments.",
+      "exercises_change": true,
+      "reasoning": "This is the solid-phase mass identity applied to a porous bed. The expected mass is supplied independently as the SolidPhase input, while the left side uses the cake volume and porosity assigned by the code. With the candidate's volume-percent distribution and uniform grid, the conversion and third-moment integration use matching bin widths; non-unit k_v values expose the omitted shape factor in cake_vol.",
+      "problems": [
+        "The candidate relies on the stated uniform grid and endpoint-zero distribution so the volume-percent-to-moment conversion is consistent with the discrete integration used by this code."
+      ],
+      "reference": "Wakeman & Tarleton, Solid/Liquid Separation: Principles of Industrial Filtration; no section confidently identified."
+    },
+    {
+      "file": "i52_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "At fixed crystal mass, density, and volume-based size distribution, changing the shape factor used to convert that distribution to number density does not change physical solid volume or bulk cake volume, provided cake porosity is unchanged.",
+      "equation_latex": "V_{\\mathrm{cake}}(k_v=a)=V_{\\mathrm{cake}}(k_v=1)",
+      "symbols": "V_cake is bulk cake volume; k_v is the crystal volume shape factor; a is a non-unit shape factor.",
+      "assumptions": [
+        "The crystal mass, density, and volume-based size distribution are held fixed while k_v changes.",
+        "The conversion to number density compensates by scaling number density inversely with k_v, leaving physical solid volume unchanged.",
+        "Cake porosity is determined by the normalized size distribution and is unchanged by uniform number-density scaling."
+      ],
+      "code_under_test": "Cake.Phases setter in PharmaPy/MixedPhases.py, through its calculation of cake_vol from SolidPhase moments.",
+      "exercises_change": true,
+      "reasoning": "This is a valid metamorphic relation: for the same physical crystals, changing the number-density representation through k_v cannot change the physical solid volume. With fixed porosity, it therefore cannot change bulk cake volume. The test changes k_v while keeping mass and volume-percent distribution fixed; the current raw-moment cake volume scales with 1/k_v and violates the relation.",
+      "problems": [
+        "The assertion depends on porosity being invariant under number-density scaling; this holds for the candidate's fixed distribution because the porosity calculation uses normalized distribution quantities.",
+        "The candidate's comment that the discrete moments are exact depends on the uniform grid and matching conversion/integration conventions."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes; no section confidently identified."
+    }
+  ]
+}

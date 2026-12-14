@@ -1,0 +1,99 @@
+diff --git a/PharmaPy/Reactors.py b/PharmaPy/Reactors.py
+index d41bdb5..13d5d03 100644
+--- a/PharmaPy/Reactors.py
++++ b/PharmaPy/Reactors.py
+@@ -1043,9 +1043,14 @@ class CSTR(_BaseReactor):
+         h_inj = stream.getEnthalpy(inlet_temp, temp_ref=self.temp_ref,
+                                    total_h=False, basis='mole')
+ 
+-        h_in = (inlet_conc * h_inj).sum(axis=1) * 1000  # J/m**3
+-        h_temp = (mole_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
+-        flow_term = inlet_flow * (h_in - h_temp)  # W
++        if 'vol' in self.states_uo:  # Semibatch has no outlet stream
++            flow_term = inlet_flow * (
++                inlet_conc * (h_inj - h_tempj)
++            ).sum(axis=1) * 1000  # W
++        else:
++            h_in = (inlet_conc * h_inj).sum(axis=1) * 1000  # J/m**3
++            h_temp = (mole_conc * h_tempj).sum(axis=1) * 1000  # J/m**3
++            flow_term = inlet_flow * (h_in - h_temp)  # W
+ 
+         # Balance terms (W) - convert vol to L
+         # source_term = -inner1d(deltah_rxn, rates) * vol * 1000
+diff --git a/tests/test_semibatch_energy_balance.py b/tests/test_semibatch_energy_balance.py
+new file mode 100644
+index 0000000..470da94
+--- /dev/null
++++ b/tests/test_semibatch_energy_balance.py
+@@ -0,0 +1,71 @@
++import numpy as np
++
++from PharmaPy.Reactors import CSTR, SemibatchReactor
++
++
++class _Liquid:
++    def getCpPure(self, temp):
++        return None, np.array([1.0, 1.0])
++
++    @staticmethod
++    def getEnthalpy(temp, *args, **kwargs):
++        return np.array([[10.0, 20.0]])
++
++    def getHeatOfRxn(self, *args):
++        return np.array([[0.0]])
++
++
++class _Kinetics:
++    delta_hrxn = np.array([0.0])
++    tref_hrxn = 298.15
++    stoich_matrix = np.zeros((1, 2))
++
++    @staticmethod
++    def get_rxn_rates(mole_conc, temp, **kwargs):
++        return np.zeros((1, 1))
++
++
++class _Inlet:
++    @staticmethod
++    def getEnthalpy(temp, **kwargs):
++        return np.array([[30.0, 40.0]])
++
++
++def _flow_term(reactor):
++    reactor.Liquid_1 = _Liquid()
++    reactor._Kinetics = _Kinetics()
++    reactor.Inlet = _Inlet()
++    reactor.mask_species = np.array([True, True])
++    reactor.temp_ref = 298.15
++    reactor.heat_transfer = lambda temp, temp_ht, vol: np.zeros(1)
++
++    inputs = {
++        'Inlet': {
++            'vol_flow': np.array([0.001]),
++            'mole_conc': np.array([[2.0, 1.0]]),
++            'temp': np.array([320.0]),
++        }
++    }
++    profile = reactor.energy_balances(
++        time=np.array([0.0]),
++        mole_conc=np.array([[0.5, 2.0]]),
++        vol=np.array([0.01]),
++        temp=np.array([310.0]),
++        temp_ht=None,
++        inputs=inputs,
++        heat_prof=True,
++    )
++    return profile[0, 2]
++
++
++def test_semibatch_convective_enthalpy_uses_feed_composition():
++    semibatch = SemibatchReactor(vol_tank=0.1, isothermal=False,
++                                 ht_mode='bath')
++    cstr = CSTR(isothermal=False, ht_mode='bath')
++
++    # Feed-weighted sensible enthalpy change, using the balance's existing
++    # conversion factor: 0.001 * sum([2, 1] * ([30, 40] - [10, 20])) * 1000.
++    assert _flow_term(semibatch) == 60.0
++
++    # A continuous CSTR retains the inlet-minus-holdup outlet balance.
++    assert _flow_term(cstr) == 55.0

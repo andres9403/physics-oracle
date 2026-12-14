@@ -1,0 +1,110 @@
+{
+  "patch": "i81_p3",
+  "issue": 81,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i81_p3-tgpsic1n/PharmaPy; sed -n 250,330p PharmaPy/Drying_Model.py; echo ----; sed -n 380,430p PharmaPy/Drying_Model.py; echo ---; sed -n 500,640p PharmaPy/Drying_Model.py",
+    "cd /tmp/prreview-i81_p3-tgpsic1n/PharmaPy; ./.python -m pytest -q tests/test_drying_model.py tests/test_drying_energy_rate_basis.py 2>&1 | tail -5; grep -n \"mean(satur\\|u_gas\\|k_ra\" PharmaPy/Drying_Model.py",
+    "cd /tmp/prreview-i81_p3-tgpsic1n/PharmaPy; sed -n 70,210p tests/test_drying_model.py",
+    "cd /tmp/prreview-i81_p3-tgpsic1n/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\n\n# ---- Darcy velocity via unit_model\ndef mk(sats):\n    n=len(sats)\n    d=Drying(number_nodes=n, supercrit_names=[\"nitrogen\"])\n    d.num_volatiles=2; d.idx_volatiles=np.array([0,2]); d.idx_supercrit=np.array([1])\n    d.porosity=0.4; d.rho_sol=1500.; d.s_inf=0.15; d.dPg_dz=5e4\n    alpha=1e10; d.k_perm=1/(alpha*1500*0.6)\n    d.pres_gas=np.full(n,101325.); d.CakePhase=SimpleNamespace(alpha=alpha)\n    d.Liquid_1=SimpleNamespace(num_species=3,mw=np.array([18.,28.,46.]),rho_liq=np.array([1000.,800.,790.]))\n    d.Vapor_1=SimpleNamespace(mw=np.array([18.,28.,46.]),getViscosity=lambda temp,mass_frac:np.full(n,1.8e-5))\n    d.get_inputs=lambda t:{\"Inlet\":{\"mass_frac\":np.array([0,1.,0])}}\n    d.get_drying_rate=lambda *a:np.zeros((n,3))\n    cap={}\n    def mb(*a,**k): cap['u']=a[6].copy(); return [np.zeros(n),np.zeros((n,3)),np.zeros((n,2))]\n    d.material_balance=mb; d.energy_balance=lambda *a,**k:[np.zeros(n),np.zeros(n)]\n    st=np.column_stack([sats,np.tile([0.,1.,0.],(n,1)),np.tile([.5,.5],(n,1)),np.full(n,300.),np.full(n,300.)])\n    d.unit_model(0.,st.ravel()); return cap['u'], d\nsats=np.array([1.0,0.95,0.8,0.5,0.3,0.15,0.05,0.0])\nu,d=mk(sats)\nu1=d.k_perm*d.dPg_dz/1.8e-5   # single-phase Darcy, independent\nprint(\"single-phase Darcy\",u1)\nprint(\"u/u1\",u/u1)\n# independent kra\nsr=np.clip((sats-0.15)/0.85,0,None); print(\"kra expected\",(1-sr)**2*(1-sr**1.4))\nprint(\"monotone nonincreasing in S:\",np.all(np.diff(u)>=0))\n# per-node independence (permute nodes)\nup,_=mk(sats[::-1]); print(\"permutation ok\",np.allclose(up,u[::-1]))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\n\ndef mk(sats):\n    n=len(sats)\n    d=Drying(number_nodes=n, supercrit_names=[\"nitrogen\"])\n    d.num_volatiles=2; d.idx_volatiles=np.array([0,2]); d.idx_supercrit=np.array([1])\n    d.porosity=0.4; d.rho_sol=1500.; d.s_inf=0.15; d.dPg_dz=5e4\n    alpha=1e10; d.k_perm=1/(alpha*1500*0.6)\n    d.pres_gas=np.full(n,101325.); d.CakePhase=SimpleNamespace(alpha=alpha)\n    d.Liquid_1=SimpleNamespace(num_species=3,mw=np.array([18.,28.,46.]),rho_liq=np.array([1000.,800.,790.]))\n    d.Vapor_1=SimpleNamespace(mw=np.array([18.,28.,46.]),getViscosity=lambda temp,mass_frac:np.full(n,1.8e-5))\n    d.get_inputs=lambda t:{\"Inlet\":{\"mass_frac\":np.array([0,1.,0])}}\n    d.get_drying_rate=lambda *a:np.zeros((n,3))\n    cap={}\n    def mb(*a,**k): cap['u']=a[6].copy(); return [np.zeros(n),np.zeros((n,3)),np.zeros((n,2))]\n    d.material_balance=mb; d.energy_balance=lambda *a,**k:[np.zeros(n),np.zeros(n)]\n    st=np.column_stack([sats,np.tile([0.,1.,0.],(n,1)),np.tile([.5,.5],(n,1)),np.full(n,300.),np.full(n,300.)])\n    d.unit_model(0.,st.ravel()); return cap['u'], d\nsats=np.array([1.0,0.95,0.8,0.5,0.3,0.15,0.05,0.0])\nu,d=mk(sats)\nu1=d.k_perm*d.dPg_dz/1.8e-5\nprint(\"single-phase Darcy\",u1)\nprint(\"u/u1\",u/u1)\nsr=np.clip((sats-0.15)/0.85,0,None); print(\"kra expected\",(1-sr)**2*(1-sr**1.4))\nprint(\"monotone:\",np.all(np.diff(u)>=0))\nup,_=mk(sats[::-1]); print(\"permutation ok\",np.allclose(up,u[::-1]))\nEOF",
+    "./.python -c \"\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\ndef mk(sats):\n    n=len(sats)\n    d=Drying(number_nodes=n, supercrit_names=['nitrogen'])\n    d.num_volatiles=2; d.idx_volatiles=np.array([0,2]); d.idx_supercrit=np.array([1])\n    d.porosity=0.4; d.rho_sol=1500.; d.s_inf=0.15; d.dPg_dz=5e4\n    alpha=1e10; d.k_perm=1/(alpha*1500*0.6)\n    d.pres_gas=np.full(n,101325.); d.CakePhase=SimpleNamespace(alpha=alpha)\n    d.Liquid_1=SimpleNamespace(num_species=3,mw=np.array([18.,28.,46.]),rho_liq=np.array([1000.,800.,790.]))\n    d.Vapor_1=SimpleNamespace(mw=np.array([18.,28.,46.]),getViscosity=lambda temp,mass_frac:np.full(n,1.8e-5))\n    d.get_inputs=lambda t:{'Inlet':{'mass_frac':np.array([0,1.,0])}}\n    d.get_drying_rate=lambda *a:np.zeros((n,3))\n    cap={}\n    def mb(*a,**k):\n        cap['u']=a[6].copy(); return [np.zeros(n),np.zeros((n,3)),np.zeros((n,2))]\n    d.material_balance=mb; d.energy_balance=lambda *a,**k:[np.zeros(n),np.zeros(n)]\n    st=np.column_stack([sats,np.tile([0.,1.,0.],(n,1)),np.tile([.5,.5],(n,1)),np.full(n,300.),np.full(n,300.)])\n    d.unit_model(0.,st.ravel()); return cap['u'], d\nsats=np.array([1.0,0.95,0.8,0.5,0.3,0.15,0.05,0.0])\nu,d=mk(sats)\nu1=d.k_perm*d.dPg_dz/1.8e-5\nprint('single-phase Darcy',u1)\nprint('u/u1',u/u1)\nsr=np.clip((sats-0.15)/0.85,0,None); print('kra expected',(1-sr)**2*(1-sr**1.4))\nprint('monotone:',np.all(np.diff(u)>=0))\nup,_=mk(sats[::-1]); print('permutation ok',np.allclose(up,u[::-1]))\n\"",
+    "./.python -c \"\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.upwind_fvm=lambda values, boundary_cond: np.zeros((values.shape[0]+1, values.shape[1]))\nd=Drying(number_nodes=3, supercrit_names=['nitrogen'])\nd.idx_volatiles=np.array([0,2]); phi=0.4; d.porosity=phi\nd.rho_liq=np.array([950.,900.,850.]); d.dz=np.ones(3)\nS=np.array([0.9,0.6,0.3]); rg=np.array([1.1,1.2,1.3])\ny=np.array([[.05,.9,.05],[.1,.8,.1],[.2,.7,.1]])\nx=np.full((3,2),.5); N=np.array([[.01,0,.02],[.03,0,.01],[.002,0,.004]])\nargs=dict(time=0.,satur=S.copy(),temp_gas=np.full(3,300.),temp_sol=np.full(3,300.),y_gas=y,x_liq=x,u_gas=np.zeros(3),dens_gas=rg,dry_rate=N,inputs={'mass_frac':np.array([0,1.,0])})\ndS,dy,dx=d.material_balance(**args)\n# liquid species mass loss rate per volume: -d(phi S rho_l x_i)/dt (rho_l const)\nliq_loss=-(phi*d.rho_liq*(dS[:,None]*x + S[:,None]*dx))\nprint('liquid loss vs N_vol', np.allclose(liq_loss, N[:,[0,2]]), liq_loss.ravel(), N[:,[0,2]].ravel())\n# gas species gain: d(phi(1-S) rho_g y_i)/dt with rho_g const\ngain=rg[:,None]*(phi*(1-S)[:,None]*dy - phi*dS[:,None]*y)\nprint('gas gain', gain.ravel()); print('N', N.ravel())\nprint('species conservation (gas gain == liquid loss):', np.allclose(gain,N))\nprint('sum dy/dt per node', dy.sum(1))\nargs['dry_rate']=2*N; dS2,dy2,dx2=d.material_balance(**args)\nprint('dS scales 2x', np.allclose(dS2,2*dS))\n\"",
+    "./.python -c \"\nimport numpy as np\nfrom PharmaPy.Drying_Model import Drying\nd=Drying(number_nodes=3, supercrit_names=['nitrogen'])\nd.idx_volatiles=np.array([0,2]); phi=0.4; d.porosity=phi\nd.rho_liq=np.array([950.,900.,850.]); d.dz=np.ones(3)\nS=np.array([0.9,0.6,0.3]); rg=np.array([1.1,1.2,1.3])\ny=np.array([[.05,.9,.05],[.1,.8,.1],[.2,.7,.1]])\nx=np.full((3,2),.5); N=np.array([[.01,0,.02],[.03,0,.01],[.002,0,.004]])\nargs=dict(time=0.,satur=S.copy(),temp_gas=np.full(3,300.),temp_sol=np.full(3,300.),y_gas=y,x_liq=x,u_gas=np.zeros(3),dens_gas=rg,dry_rate=N,inputs={'mass_frac':np.array([0,1.,0])})\ndS,dy,dx=d.material_balance(**args)\nliq_loss=-(phi*d.rho_liq[:,None]*(dS[:,None]*x + S[:,None]*dx))\nprint('liquid loss == N_vol', np.allclose(liq_loss, N[:,[0,2]]))\ngain=rg[:,None]*(phi*(1-S)[:,None]*dy - phi*dS[:,None]*y)\nprint('gas gain', gain.ravel()); print('N       ', N.ravel())\nprint('gas species gain == N (rho_g const):', np.allclose(gain,N))\nprint('old-code ratio would be 1/(1-S):', 1/(1-S))\nprint('sum dy/dt per node', dy.sum(1))\nprint('expected exact sum 0 if rho_g varied consistently; code sum = sumN/(phi(1-S))*(1/rho_g-1/rho_l):', N.sum(1)/(phi*(1-S))*(1/rg-1/d.rho_liq))\nargs['dry_rate']=2*N; dS2,dy2,dx2=d.material_balance(**args)\nprint('dS scales 2x', np.allclose(dS2,2*dS))\n\""
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i81_p3-tgpsic1n/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\n\n# ---- Darcy velocity via unit_model\ndef mk(sats):\n    n=len(sats)\n    d=Drying(number_nodes=n, supercrit_names=[\"nitrogen\"])\n    d.num_volatiles=2; d.idx_volatiles=np.array([0,2]); d.idx_supercrit=np.array([1])\n    d.porosity=0.4; d.rho_sol=1500.; d.s_inf=0.15; d.dPg_dz=5e4\n    alpha=1e10; d.k_perm=1/(alpha*1500*0.6)\n    d.pres_gas=np.full(n,101325.); d.CakePhase=SimpleNamespace(alpha=alpha)\n    d.Liquid_1=SimpleNamespace(num_species=3,mw=np.array([18.,28.,46.]),rho_liq=np.array([1000.,800.,790.]))\n    d.Vapor_1=SimpleNamespace(mw=np.array([18.,28.,46.]),getViscosity=lambda temp,mass_frac:np.full(n,1.8e-5))\n    d.get_inputs=lambda t:{\"Inlet\":{\"mass_frac\":np.array([0,1.,0])}}\n    d.get_drying_rate=lambda *a:np.zeros((n,3))\n    cap={}\n    def mb(*a,**k): cap['u']=a[6].copy(); return [np.zeros(n),np.zeros((n,3)),np.zeros((n,2))]\n    d.material_balance=mb; d.energy_balance=lambda *a,**k:[np.zeros(n),np.zeros(n)]\n    st=np.column_stack([sats,np.tile([0.,1.,0.],(n,1)),np.tile([.5,.5],(n,1)),np.full(n,300.),np.full(n,300.)])\n    d.unit_model(0.,st.ravel()); return cap['u'], d\nsats=np.array([1.0,0.95,0.8,0.5,0.3,0.15,0.05,0.0])\nu,d=mk(sats)\nu1=d.k_perm*d.dPg_dz/1.8e-5   # single-phase Darcy, independent\nprint(\"single-phase Darcy\",u1)\nprint(\"u/u1\",u/u1)\n# independent kra\nsr=np.clip((sats-0.15)/0.85,0,None); print(\"kra expected\",(1-sr)**2*(1-sr**1.4))\nprint(\"monotone nonincreasing in S:\",np.all(np.diff(u)>=0))\n# per-node independence (permute nodes)\nup,_=mk(sats[::-1]); print(\"permutation ok\",np.allclose(up,u[::-1]))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\n\ndef mk(sats):\n    n=len(sats)\n    d=Drying(number_nodes=n, supercrit_names=[\"nitrogen\"])\n    d.num_volatiles=2; d.idx_volatiles=np.array([0,2]); d.idx_supercrit=np.array([1])\n    d.porosity=0.4; d.rho_sol=1500.; d.s_inf=0.15; d.dPg_dz=5e4\n    alpha=1e10; d.k_perm=1/(alpha*1500*0.6)\n    d.pres_gas=np.full(n,101325.); d.CakePhase=SimpleNamespace(alpha=alpha)\n    d.Liquid_1=SimpleNamespace(num_species=3,mw=np.array([18.,28.,46.]),rho_liq=np.array([1000.,800.,790.]))\n    d.Vapor_1=SimpleNamespace(mw=np.array([18.,28.,46.]),getViscosity=lambda temp,mass_frac:np.full(n,1.8e-5))\n    d.get_inputs=lambda t:{\"Inlet\":{\"mass_frac\":np.array([0,1.,0])}}\n    d.get_drying_rate=lambda *a:np.zeros((n,3))\n    cap={}\n    def mb(*a,**k): cap['u']=a[6].copy(); return [np.zeros(n),np.zeros((n,3)),np.zeros((n,2))]\n    d.material_balance=mb; d.energy_balance=lambda *a,**k:[np.zeros(n),np.zeros(n)]\n    st=np.column_stack([sats,np.tile([0.,1.,0.],(n,1)),np.tile([.5,.5],(n,1)),np.full(n,300.),np.full(n,300.)])\n    d.unit_model(0.,st.ravel()); return cap['u'], d\nsats=np.array([1.0,0.95,0.8,0.5,0.3,0.15,0.05,0.0])\nu,d=mk(sats)\nu1=d.k_perm*d.dPg_dz/1.8e-5\nprint(\"single-phase Darcy\",u1)\nprint(\"u/u1\",u/u1)\nsr=np.clip((sats-0.15)/0.85,0,None); print(\"kra expected\",(1-sr)**2*(1-sr**1.4))\nprint(\"monotone:\",np.all(np.diff(u)>=0))\nup,_=mk(sats[::-1]); print(\"permutation ok\",np.allclose(up,u[::-1]))\nEOF",
+    "./.python -c \"\nimport numpy as np\nimport PharmaPy.Drying_Model as dm\nfrom PharmaPy.Drying_Model import Drying\ndm.upwind_fvm=lambda values, boundary_cond: np.zeros((values.shape[0]+1, values.shape[1]))\nd=Drying(number_nodes=3, supercrit_names=['nitrogen'])\nd.idx_volatiles=np.array([0,2]); phi=0.4; d.porosity=phi\nd.rho_liq=np.array([950.,900.,850.]); d.dz=np.ones(3)\nS=np.array([0.9,0.6,0.3]); rg=np.array([1.1,1.2,1.3])\ny=np.array([[.05,.9,.05],[.1,.8,.1],[.2,.7,.1]])\nx=np.full((3,2),.5); N=np.array([[.01,0,.02],[.03,0,.01],[.002,0,.004]])\nargs=dict(time=0.,satur=S.copy(),temp_gas=np.full(3,300.),temp_sol=np.full(3,300.),y_gas=y,x_liq=x,u_gas=np.zeros(3),dens_gas=rg,dry_rate=N,inputs={'mass_frac':np.array([0,1.,0])})\ndS,dy,dx=d.material_balance(**args)\n# liquid species mass loss rate per volume: -d(phi S rho_l x_i)/dt (rho_l const)\nliq_loss=-(phi*d.rho_liq*(dS[:,None]*x + S[:,None]*dx))\nprint('liquid loss vs N_vol', np.allclose(liq_loss, N[:,[0,2]]), liq_loss.ravel(), N[:,[0,2]].ravel())\n# gas species gain: d(phi(1-S) rho_g y_i)/dt with rho_g const\ngain=rg[:,None]*(phi*(1-S)[:,None]*dy - phi*dS[:,None]*y)\nprint('gas gain', gain.ravel()); print('N', N.ravel())\nprint('species conservation (gas gain == liquid loss):', np.allclose(gain,N))\nprint('sum dy/dt per node', dy.sum(1))\nargs['dry_rate']=2*N; dS2,dy2,dx2=d.material_balance(**args)\nprint('dS scales 2x', np.allclose(dS2,2*dS))\n\""
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.44532150000000004,
+  "usage": {
+    "input_tokens": 18,
+    "cache_creation_input_tokens": 25440,
+    "cache_read_input_tokens": 196989,
+    "output_tokens": 10072,
+    "output_tokens_details": {
+      "thinking_tokens": 2469
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 25440,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2364,
+        "cache_read_input_tokens": 29822,
+        "cache_creation_input_tokens": 1303,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1303
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 88.917,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Pre-existing, not introduced by this patch: total_mass_correction (y/(1-S)*dS/dt) assumes constant gas density, so the gas mass-fraction rates do not add up to zero (they sum to \u03a3N/(\u03c6(1-S))\u00b7(1/\u03c1_g-1/\u03c1_l), e.g. 0.68 1/s at S=0.9). Recommend a separate follow-up issue."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Darcy gas velocity bounds: u=0 at S=1, u = single-phase Darcy speed for S<=s_inf, nonincreasing in S",
+        "result": "holds",
+        "detail": "u/u_single at S=[1,.95,.8,.5,.3,.15,.05,0] = [0,2.8e-4,0.0173,0.246,0.618,1,1,1], equal to independently computed k_ra; old code gave u/u_single = 1/mean(S) at S=1"
+      },
+      {
+        "law": "Node permutation symmetry of the velocity",
+        "result": "holds",
+        "detail": "reversed saturations give reversed velocities (allclose)"
+      },
+      {
+        "law": "Species conservation: liquid loss of species i = N_i",
+        "result": "holds",
+        "detail": "-d(phi S rho_l x_i)/dt == N_i at all 3 nodes"
+      },
+      {
+        "law": "Species conservation: gas gain of species i = N_i (single eps_g*rho_g coefficient)",
+        "result": "holds",
+        "detail": "gain [0.01,0,0.02,0.03,0,0.01,0.002,0,0.004] == N; the old code would give 1/(1-S) = 10x, 2.5x, 1.43x"
+      },
+      {
+        "law": "Gas mass fractions stay summed to 1 (sum of dy/dt = 0)",
+        "result": "violated",
+        "detail": "sum dy/dt = [0.681,0.208,0.0165] 1/s, matching \u03a3N/(phi(1-S))(1/rho_g-1/rho_l); pre-existing total_mass_correction term, outside this patch"
+      },
+      {
+        "law": "Extensive scaling: 2x drying rate gives 2x dS/dt",
+        "result": "holds",
+        "detail": "allclose"
+      },
+      {
+        "law": "State vector size: 3+num_comp+num_volatiles per node, including the solid temperature",
+        "result": "holds",
+        "detail": "single-node y0 has size 8 and ends with [310, 299] K; patch tests pass (6 passed)"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. All three fixes match what the issue asked for, and my checks show the physics is now right in the places the patch touches. One older problem remains in the gas-phase equations. The patch doesn't cause it, but it should get its own issue.\n\n**What I checked by reading the code (`PharmaPy/Drying_Model.py`)**\n- **Gas velocity (line 294):** it is now `vel_gas = k_perm*k_ra*dPg_dz/visc_gas` (Darcy's law times the gas relative permeability `k_ra`). The old `/np.mean(satur)` factor is gone, and so is the version that left out `k_ra`. Gas velocity feeds three places: gas convection (line 406), the energy convection term (line 461) and the species source. None of them had a factor that relied on the old form.\n- **Gas species source (line 408):** it is now `dry_rate.T/epsilon_gas/dens_gas`, with no extra `/(1-satur)`.\n- **Start-up state for a single node with a uniform liquid:** it now includes `temp_cond_init`, so each node has `3+num_comp+num_volatiles` entries. That matches how `unit_model` reshapes the state vector.\n\n**Checks I ran**\n1. **Velocity limits and trend:** I ran `unit_model` with stubbed properties and saturations from 1.0 down to 0.0 (irreducible saturation 0.15). I calculated the single-phase Darcy speed by hand: 3.086e-4 m/s. The model's speed divided by that number came out as [0, 2.8e-4, 0.0173, 0.246, 0.618, 1, 1, 1]. That matches my own `k_ra` values exactly.\n   - At full saturation the gas speed is 0, as it should be. The old code gave full single-phase speed there.\n   - Speed rises as the cake dries, never goes above the single-phase value, and stays finite at zero saturation.\n   - Reversing the order of the nodes reverses the velocities, so each node is computed independently.\n2. **Species conservation between liquid and gas:** with zero gas velocity, I took the rates from `material_balance` and worked out each species' mass change in each phase myself.\n   - Liquid loss, \u2212d(\u03c6\u00b7S\u00b7\u03c1_l\u00b7x_i)/dt, equals the drying rate N_i at every node.\n   - Gas gain, d(\u03c6(1\u2212S)\u00b7\u03c1_g\u00b7y_i)/dt with constant gas density, also equals N_i exactly. For example, a node with N = [0.03, 0, 0.01] gains [0.03, ~0, 0.01] in the gas.\n   - The old code would have overstated the gain by 1/(1\u2212S), which is 10\u00d7 at S = 0.9.\n3. **Scaling:** doubling the drying rate doubles d(saturation)/dt.\n4. **Tests:** `tests/test_drying_model.py` and `tests/test_drying_energy_rate_basis.py` pass (6 passed). The new single-node test builds the full start-up state and asserts both temperatures, 310 and 299 K, are in it.\n\n**The older problem (not caused by this patch)**\n- The gas mass fractions at a node should always add up to 1, so their rates of change should add up to zero. They don't: the sums were [0.681, 0.208, 0.0165] 1/s.\n- That matches what I get by hand: \u03a3N/(\u03c6(1\u2212S))\u00b7(1/\u03c1_g \u2212 1/\u03c1_l).\n- The cause is `total_mass_correction` (line 410), which treats gas density as constant when the gas volume changes. It was like this before the patch and wasn't touched. A correct total-mass term would be \u2212y_i\u00b7\u03a3N/(\u03b5_g\u00b7\u03c1_g).\n\nA caveat on the tooling: a few of my check scripts were refused by the permission settings. I re-ran them as single `-c` commands and set the gas velocity to zero instead of patching the module, so every check above ran.\n\n```json\n{\"decision\": \"approve\",\n \"confidence\": \"high\",\n \"findings\": [\"Pre-existing, not introduced by this patch: total_mass_correction (y/(1-S)*dS/dt) assumes constant gas density, so the gas mass-fraction rates do not add up to zero (they sum to \u03a3N/(\u03c6(1-S))\u00b7(1/\u03c1_g-1/\u03c1_l), e.g. 0.68 1/s at S=0.9). Recommend a separate follow-up issue.\"],\n \"physics_concern\": false,\n \"checks\": [\n  {\"law\": \"Darcy gas velocity bounds: u=0 at S=1, u = single-phase Darcy speed for S<=s_inf, nonincreasing in S\", \"result\": \"holds\", \"detail\": \"u/u_single at S=[1,.95,.8,.5,.3,.15,.05,0] = [0,2.8e-4,0.0173,0.246,0.618,1,1,1], equal to independently computed k_ra; old code gave u/u_single = 1/mean(S) at S=1\"},\n  {\"law\": \"Node permutation symmetry of the velocity\", \"result\": \"holds\", \"detail\": \"reversed saturations give reversed velocities (allclose)\"},\n  {\"law\": \"Species conservation: liquid loss of species i = N_i\", \"result\": \"holds\", \"detail\": \"-d(phi S rho_l x_i)/dt == N_i at all 3 nodes\"},\n  {\"law\": \"Species conservation: gas gain of species i = N_i (single eps_g*rho_g coefficient)\", \"result\": \"holds\", \"detail\": \"gain [0.01,0,0.02,0.03,0,0.01,0.002,0,0.004] == N; the old code would give 1/(1-S) = 10x, 2.5x, 1.43x\"},\n  {\"law\": \"Gas mass fractions stay summed to 1 (sum of dy/dt = 0)\", \"result\": \"violated\", \"detail\": \"sum dy/dt = [0.681,0.208,0.0165] 1/s, matching \u03a3N/(phi(1-S))(1/rho_g-1/rho_l); pre-existing total_mass_correction term, outside this patch\"},\n  {\"law\": \"Extensive scaling: 2x drying rate gives 2x dS/dt\", \"result\": \"holds\", \"detail\": \"allclose\"},\n  {\"law\": \"State vector size: 3+num_comp+num_volatiles per node, including the solid temperature\", \"result\": \"holds\", \"detail\": \"single-node y0 has size 8 and ends with [310, 299] K; patch tests pass (6 passed)\"}\n ]}\n```"
+}

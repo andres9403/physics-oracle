@@ -1,0 +1,46 @@
+{
+  "issue": 20,
+  "patch": "i20_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4098d77661",
+  "error": null,
+  "usage": {
+    "input_tokens": 549735,
+    "cached_input_tokens": 509696,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 6320,
+    "reasoning_output_tokens": 3590
+  },
+  "duration_s": 144.2,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_material_balance.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_material_balance.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"dsat_dt|sum_dry|get_drying_rate|rho_liq|mw_volatiles\" PharmaPy/Drying_Model.py tests'",
+    "/bin/bash -lc \"sed -n '180,360p' PharmaPy/Drying_Model.py && rg -n \\\"Drying_Model|drying\\\" tests\"",
+    "/bin/bash -lc \"rg -n \\\"self\\\\.mw|mw =|mw_\\\" PharmaPy/Phases.py PharmaPy | head -100 && rg --files tests | head -60\"",
+    "/bin/bash -lc \"rg -n \\\"k_y|a_V|dry_rate|mol/s/m\\\\\"'^3|kmol\" PharmaPy/Drying_Model.py docs README*'",
+    "/bin/bash -lc \"sed -n '235,325p' PharmaPy/Phases.py && sed -n '270,305p' PharmaPy/ThermoModule.py && sed -n '50,85p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc 'rg -n \"def upwind_fvm|class Drying\" PharmaPy/Drying_Model.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '355,390p' PharmaPy/Commons.py && sed -n '30,60p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_material_balance.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_material_balance.py && git status --short'",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); print('CRLF', b.count(b'\\\\\\\\r\\\\\\\\n'), 'LF', b.count(b'\\\\\\\\n')); print(repr(b[b.index(b'mw_dry')-10:b.index(b'mw_dry')+180]))\\\" && git diff --stat && git status --short\"",
+    "/bin/bash -lc \"git show HEAD:PharmaPy/Drying_Model.py | python -c \\\"import sys; b=sys.stdin.buffer.read(); print(b.count(b'\\\\\\\\r\\\\\\\\n'), b.count(b'\\\\\\\\n'))\\\" && git diff --numstat -- PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); p.write_bytes(b.replace(b'        \\\\\\\\r\\\\\\\\n', b'\\\\\\\\r\\\\\\\\n'))\\\" && git diff --check\"",
+    "/bin/bash -lc \"git show HEAD:PharmaPy/Drying_Model.py > /tmp/Drying_Model.py.orig && python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=Path('/tmp/Drying_Model.py.orig').read_bytes(); old=b'        sum_dry = dry_rate.sum(axis=1)\\\\\\\\r\\\\\\\\n        # sum_dry[sum_dry < eps] = 0\\\\\\\\r\\\\\\\\n        \\\\\\\\r\\\\\\\\n        dsat_dt = -sum_dry / dens_liq / self.porosity'; new=b'        mw_dry = self.Liquid_1.mw[self.idx_volatiles] / 1000  # g/mol to kg/mol\\\\\\\\r\\\\\\\\n        sum_dry_mass = (dry_rate[:, self.idx_volatiles] * mw_dry).sum(axis=1)\\\\\\\\r\\\\\\\\n\\\\\\\\r\\\\\\\\n        dsat_dt = -sum_dry_mass / dens_liq / self.porosity'; assert old in b; p.write_bytes(b.replace(old,new,1))\\\" && git diff --check && git diff --stat\"",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git diff -- PharmaPy/Drying_Model.py && git status --short && ./.python -m pytest tests/test_drying_material_balance.py -q'"
+  ],
+  "summary": "The saturation balance divided a molar drying rate by liquid mass density. I converted the volatile rates to kg/(m\u00b3\u00b7s), accounting for PharmaPy\u2019s molecular weights being stored in g/mol, before calculating `dsat_dt` in [Drying_Model.py](/tmp/patch-i20_p3-1avevl4z/PharmaPy/PharmaPy/Drying_Model.py:302). Added a regression test in [test_drying_material_balance.py](/tmp/patch-i20_p3-1avevl4z/PharmaPy/tests/test_drying_material_balance.py:1).\n\nThe targeted test passed: **1 passed**."
+}

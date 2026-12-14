@@ -1,0 +1,83 @@
+{
+  "issue": 30,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 113877,
+    "cached_input_tokens": 100608,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4509,
+    "reasoning_output_tokens": 3060
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,240p' PharmaPy/DynamicExtraction.py && sed -n '380,485p' PharmaPy/DynamicExtraction.py && sed -n '485,680p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc 'rg -n \"def get_augmented_arrays|def material_balances\" PharmaPy/DynamicExtraction.py'",
+    "/bin/bash -lc \"sed -n '250,385p' PharmaPy/DynamicExtraction.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i30_c1.py",
+      "verdict": "wrong",
+      "confidence": "medium",
+      "law": "Each liquid-phase composition sums to one on every stage.",
+      "equation_latex": "\\sum_{i=1}^{n} x_{ij}=1,\\qquad \\sum_{i=1}^{n} y_{ij}=1\\quad (j=1,\\ldots,N)",
+      "symbols": "x_{ij} and y_{ij} are the light- and heavy-phase mole fractions of species i on stage j; n is the number of species; N is the number of stages.",
+      "assumptions": [
+        "The inlets are normalized and contain the modeled species.",
+        "The solved states represent a steady state."
+      ],
+      "code_under_test": "PharmaPy/DynamicExtraction.py: DynamicExtractor.get_augmented_arrays and material_balances",
+      "exercises_change": true,
+      "reasoning": "Phase normalization is a physical requirement, and the returned metric directly compares each phase sum with one. However, the root function concatenates material-balance residuals in 1/s with equilibrium residuals that are dimensionless, then uses their unscaled maximum as a convergence gate. That makes solver acceptance dependent on an arbitrary mixture of units and can reject a valid solution or accept an inadequately solved one.",
+      "problems": [
+        "The solver residual combines rates [1/s] and dimensionless equilibrium residuals without scaling; the convergence threshold is therefore not physically unit-consistent.",
+        "The normalization metric itself is dimensionless and independently meaningful."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, equilibrium-stage MESH equations and summation equations."
+    },
+    {
+      "file": "i30_c2.py",
+      "verdict": "wrong",
+      "confidence": "medium",
+      "law": "At steady state, with no reaction or other source or sink, each species entering the column must leave it. With normalized phase compositions and constant phase flows, the omitted final-component stage balance is implied by the other component balances and the phase-sum constraints.",
+      "equation_latex": "Lx_{i,\\mathrm{in}}+Vy_{i,\\mathrm{in}}=Lx_{i,N}+Vy_{i,1}\\quad (i=1,\\ldots,n)",
+      "symbols": "L and V are the fixed light- and heavy-phase molar flow rates; x_{i,\\mathrm{in}} and y_{i,\\mathrm{in}} are inlet mole fractions; x_{i,N} is the light outlet fraction at stage N; y_{i,1} is the heavy outlet fraction at stage 1.",
+      "assumptions": [
+        "Both inlet phase compositions are normalized.",
+        "There are no reactions, accumulation, or unmodeled sources or sinks at steady state.",
+        "The phase flow rates remain constant through the column."
+      ],
+      "code_under_test": "PharmaPy/DynamicExtraction.py: DynamicExtractor.get_augmented_arrays and material_balances",
+      "exercises_change": true,
+      "reasoning": "The overall species balance is physically required under the stated assumptions, and the outlet calculation uses the correct countercurrent endpoints. With phase normalization, the final component balance follows from the other component balances because the sum of component balances at each stage is zero. But the root solve concatenates material-balance rates [1/s] and dimensionless equilibrium residuals and uses an unscaled maximum residual as its convergence gate, so the check has a unit-inconsistent solver acceptance criterion.",
+      "problems": [
+        "The root convergence gate compares mixed-unit residuals without scaling; its threshold is not physically unit-consistent.",
+        "The overall balance metric itself compares molar flow rates and normalizes by total inlet molar flow, giving a dimensionless residual."
+      ],
+      "reference": "Treybal, Mass-Transfer Operations, countercurrent multistage extraction material balances."
+    },
+    {
+      "file": "i30_c3.py",
+      "verdict": "wrong",
+      "confidence": "medium",
+      "law": "For K_i=1 and efficiency one, each stage has equal light- and heavy-phase compositions; the steady compositions follow from the countercurrent component balances.",
+      "equation_latex": "K_i=1:\\ y_{ij}=x_{ij};\\qquad N=1:\\ x_i=\\frac{Lx_{i,0}+Vy_{i,\\mathrm{in}}}{L+V};\\qquad N=2:\\ x_{i1}=\\frac{ax_{i,0}+b^2y_{i,\\mathrm{in}}}{1-ab},\\quad x_{i2}=ax_{i1}+by_{i,\\mathrm{in}},\\quad a=\\frac{L}{L+V},\\quad b=\\frac{V}{L+V}",
+      "symbols": "K_i is the distribution coefficient; x_{ij} and y_{ij} are light- and heavy-phase mole fractions of species i on stage j; x_{i,0} and y_{i,\\mathrm{in}} are the light and heavy inlet fractions; L and V are light- and heavy-phase molar flow rates; a and b are their flow fractions.",
+      "assumptions": [
+        "All species have K_i=1 at every stage.",
+        "Stage efficiency is one.",
+        "Inlet compositions are normalized; there are no reactions or accumulation at steady state."
+      ],
+      "code_under_test": "PharmaPy/DynamicExtraction.py: DynamicExtractor.get_augmented_arrays and material_balances",
+      "exercises_change": true,
+      "reasoning": "The closed-form N=1 and N=2 expressions follow from the countercurrent balances when K_i=1 and efficiency is one, and comparing the solver output against them is a meaningful check. However, the root solve uses the same unscaled mixture of rate residuals [1/s] and dimensionless equilibrium residuals as the other candidates, so its convergence gate is unit-inconsistent.",
+      "problems": [
+        "The root convergence gate compares rate and dimensionless residuals without scaling, making its threshold unit-inconsistent.",
+        "The analytic expected values are dimensionless mole fractions and are independently derived from the stage balances."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, equilibrium-stage MESH equations."
+    }
+  ]
+}

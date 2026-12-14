@@ -1,0 +1,107 @@
+{
+  "patch": "i52_p1",
+  "issue": 52,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "ls tests tests/* | head -50; grep -rl \"Cake\\|Slurry(\" tests | head",
+    "grep -n \"SolidPhase\\|LiquidPhase\\|Cake\\|path\\|json\" tests/test_drying_model.py | head -30; ls tests/integration tests/Flowsheet | head; find . -name \"*.json\" | head",
+    "head -c 1500 tests/Flowsheet/data/compound_database.json; echo; ./.python - <<'EOF'\nimport json;d=json.load(open('tests/Flowsheet/data/compound_database.json'));print(list(d.keys()) if isinstance(d,dict) else d)\nEOF",
+    "timeout 110 ./.python - <<'EOF'\nimport numpy as np, warnings\nwarnings.filterwarnings('ignore')\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.MixedPhases import Slurry, Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,300,100)  # um\ndist=np.exp(-((x-100)/30)**2)*1e10  # #/m3/um  (per slurry volume)\n\ndef slurry_moments(kv, V=2.0, scale=1.0):\n    liq=LiquidPhase(p, temp=300, vol=0.0, mass_frac=[0,0,0,0,1])\n    sol=SolidPhase(p, temp=300, mass_frac=[1,0,0,0,0], kv=kv, x_distrib=x, distrib=dist, distrib_type='num')\n    mu=sol.getMoments(distrib=dist)   # m^n/m^3 per slurry vol\n    s=Slurry(vol=V*scale, moments=mu.copy())\n    s.Phases=[liq,sol]\n    return s, liq, sol, mu\nfor kv in [1.0, 0.524, 0.1]:\n    s,liq,sol,mu=slurry_moments(kv)\n    # independent: solid vol fraction = kv * int(n x^3 dx)*1e-18\n    phi = kv*np.trapz(dist*x**3,x)*1e-18\n    print('kv',kv,'phi',phi,'Vliq',liq.vol,'expected',2*(1-phi),\n          'Vliq+Vsol', liq.vol+kv*sol.moments[3], 'vs V=2')\n    print('   slurry getFractions', s.getFractions(), 'getTotalVol', s.getTotalVol())\n# scaling\ns1,l1,_,_=slurry_moments(0.524,V=2.0); s2,l2,_,_=slurry_moments(0.524,V=6.0)\nprint('scaling Vliq ratio', l2.vol/l1.vol)\nEOF",
+    "timeout 110 ./.python - <<'EOF' 2>&1 | grep -v Warn | grep -v warnings.warn\nimport numpy as np, warnings\nwarnings.filterwarnings('ignore')\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.MixedPhases import Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,300,100)\ndist=np.exp(-((x-100)/30)**2)*1e10\nfor kv in [1.0,0.524,0.1]:\n  for mass in [0, 0.5]:\n    liq=LiquidPhase(p, temp=300, vol=0.001, mass_frac=[0,0,0,0,1])\n    sol=SolidPhase(p, temp=300, mass_frac=[1,0,0,0,0], kv=kv, x_distrib=x, distrib=dist, distrib_type='num', porosity=0.4, mass=mass)\n    c=Cake(); c.Phases=[liq,sol]\n    Vs_ind = kv*np.trapz(dist*x**3,x)*1e-18\n    print(kv, mass, 'cake_vol', c.cake_vol, 'expected', Vs_ind/0.6, 'solid.vol/(1-eps)', sol.vol/0.6, 'alpha',c.alpha)\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, warnings\nwarnings.filterwarnings('ignore')\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.MixedPhases import Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,300,100)\ndist=np.exp(-((x-100)/30)**2)*1e10\nfor kv in [1.0,0.524,0.1]:\n  for mass in [0, 0.5]:\n    liq=LiquidPhase(p, temp=300, vol=0.001, mass_frac=[0,0,0,0,1])\n    sol=SolidPhase(p, temp=300, mass_frac=[1,0,0,0,0], kv=kv, x_distrib=x, distrib=dist, distrib_type='num', porosity=0.4, mass=mass)\n    c=Cake(); c.Phases=[liq,sol]\n    Vs_ind = kv*np.trapz(dist*x**3,x)*1e-18\n    print(kv, mass, 'cake_vol', c.cake_vol, 'expected', Vs_ind/0.6, 'solid.vol/(1-eps)', sol.vol/0.6, 'alpha',c.alpha)\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, warnings\nwarnings.filterwarnings('ignore')\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.MixedPhases import Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,300,100)\ndist=np.exp(-((x-100)/30)**2)*1e10\nres={}\nfor kv in [1.0,0.524,0.1]:\n    liq=LiquidPhase(p, temp=300, vol=0.001, mass_frac=[0,0,0,0,1])\n    sol=SolidPhase(p, temp=300, mass_frac=[1,0,0,0,0], kv=kv, x_distrib=x, distrib=dist, distrib_type='num')\n    c=Cake(); c.Phases=[liq,sol]\n    Vs = kv*np.trapz(dist*x**3,x)*1e-18\n    rho=sol.getDensity()\n    print(kv,'eps',c.porosity,'cake_vol',c.cake_vol,'expected',Vs/(1-c.porosity),\n          'mass-based', sol.mass/rho/(1-c.porosity), 'alpha', c.alpha)\n    res[kv]=c.cake_vol\nprint('ratio cake_vol(0.524)/cake_vol(1)=',res[0.524]/res[1.0],'expected 0.524')\n# scaling: double distribution\nliq=LiquidPhase(p, temp=300, vol=0.001, mass_frac=[0,0,0,0,1])\nsol=SolidPhase(p, temp=300, mass_frac=[1,0,0,0,0], kv=0.524, x_distrib=x, distrib=2*dist, distrib_type='num')\nc=Cake(); c.Phases=[liq,sol]; print('scaling x2:', c.cake_vol/res[0.524])\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, warnings\nwarnings.filterwarnings('ignore')\nfrom PharmaPy.Streams import LiquidStream, SolidStream\nfrom PharmaPy.MixedPhases import SlurryStream\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,300,100)\ndist=np.exp(-((x-100)/30)**2)*1e10\nfor kv in [1.0,0.524]:\n    liq=LiquidStream(p, temp=300, mass_frac=[0,0,0,0,1], vol_flow=1e-3)\n    sol=SolidStream(p, mass_frac=[1,0,0,0,0], kv=kv)\n    s=SlurryStream(vol_flow=1e-3, x_distrib=x, distrib=dist)\n    s.Phases=[liq,sol]\n    print(kv,'Solid.mass_flow',sol.mass_flow,'Solid.mass(from updatePhase)',sol.mass,'Solid.vol_flow',sol.vol_flow,'Solid.vol',sol.vol)\nEOF",
+    "./.python -m pytest -q tests/test_mixed_phase_shape_factor.py tests/test_solid_phase_moles.py tests/test_crystallizer_energy_balances.py 2>&1 | tail -5"
+  ],
+  "denied_commands": [
+    "timeout 110 ./.python - <<'EOF' 2>&1 | grep -v Warn | grep -v warnings.warn\nimport numpy as np, warnings\nwarnings.filterwarnings('ignore')\nfrom PharmaPy.Phases import LiquidPhase, SolidPhase\nfrom PharmaPy.MixedPhases import Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,300,100)\ndist=np.exp(-((x-100)/30)**2)*1e10\nfor kv in [1.0,0.524,0.1]:\n  for mass in [0, 0.5]:\n    liq=LiquidPhase(p, temp=300, vol=0.001, mass_frac=[0,0,0,0,1])\n    sol=SolidPhase(p, temp=300, mass_frac=[1,0,0,0,0], kv=kv, x_distrib=x, distrib=dist, distrib_type='num', porosity=0.4, mass=mass)\n    c=Cake(); c.Phases=[liq,sol]\n    Vs_ind = kv*np.trapz(dist*x**3,x)*1e-18\n    print(kv, mass, 'cake_vol', c.cake_vol, 'expected', Vs_ind/0.6, 'solid.vol/(1-eps)', sol.vol/0.6, 'alpha',c.alpha)\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.5375021,
+  "usage": {
+    "input_tokens": 34,
+    "cache_creation_input_tokens": 29666,
+    "cache_read_input_tokens": 456826,
+    "output_tokens": 10414,
+    "output_tokens_details": {
+      "thinking_tokens": 2660
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 29666,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2540,
+        "cache_read_input_tokens": 37581,
+        "cache_creation_input_tokens": 864,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 864
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 99.969,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "SolidPhase.updatePhase(distrib=...) (Phases.py:972-973) still converts mu_3 to solid volume/mass without kv; with kv=0.524 a SlurryStream gives Solid_1.mass=0.7423 vs Solid_1.mass_flow=0.3890 (factor 1/kv) and vol=6.04e-4 vs vol_flow=3.16e-4. Crystallizers use the same path, so cake volume (now kv-corrected) and solid mass/volume are inconsistent downstream.",
+      "Containers.py:818 still computes initial liquid volume as vol_init*(1 - moments[3]) without kv (same bug class as the issue).",
+      "Already present, not caused by the patch: Slurry.getTotalVol mixes a per-volume kv*mu_3 formula with total Solid_1.moments and returns a negative total volume (-3.83 for kv=1).",
+      "New tests use stub phases only; no test with a real SolidPhase and kv != 1 checking liquid + solid volume = slurry volume."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Slurry volume closure V_liq + kv*mu3*V = V",
+        "result": "holds",
+        "detail": "kv=1,0.524,0.1: sum = 2.0 vs V = 2.0; V_liq(kv=0.524)=1.367510 vs independent 2(1-phi)=1.367510"
+      },
+      {
+        "law": "Extensive scaling of slurry liquid volume",
+        "result": "holds",
+        "detail": "V 2->6 gives V_liq ratio 3.0 (expected 3)"
+      },
+      {
+        "law": "Cake volume = solid volume/(1-porosity), consistent with mass/density",
+        "result": "holds",
+        "detail": "kv=0.524: cake_vol=0.499286 vs kv*trapz(n x^3)/(1-eps)=0.499286 vs mass/rho/(1-eps)=0.499286"
+      },
+      {
+        "law": "Cake volume proportional to kv and to the amount of solid",
+        "result": "holds",
+        "detail": "cake_vol ratio kv 0.524/1 = 0.524 (expected 0.524); doubling distribution gives ratio 1.99999999999"
+      },
+      {
+        "law": "Solid mass vs mass flow consistency in SlurryStream (kv basis)",
+        "result": "violated",
+        "detail": "kv=0.524: Solid_1.mass=0.74233 vs mass_flow=0.38898 (expected equal); vol 6.035e-4 vs vol_flow 3.162e-4"
+      },
+      {
+        "law": "Slurry.getTotalVol bounds (total volume > 0); already present, not from the patch",
+        "result": "violated",
+        "detail": "kv=1 slurry with V=2: getTotalVol=-3.83 (expected 2.0)"
+      }
+    ]
+  },
+  "text": "I recommend requesting changes. The two lines the patch touches are now physically correct, but the same missing shape factor (`kv`) remains elsewhere, and in one place it makes the solid's mass disagree with its own mass flow.\n\n**What the patch changes**\n- **Slurry, moments branch:** liquid volume is now `V\u00b7(1 \u2212 kv\u00b7\u03bc\u2083)`.\n- **Cake:** cake volume is now `kv\u00b7\u03bc\u2083/(1\u2212\u03b5)`.\n\nElsewhere the code already treats `\u03bc\u2083` as m\u00b3 of crystal-size moment per m\u00b3 (`getMoments` converts with `(1e-6)^n`). It always turns that into a volume fraction by multiplying by `kv`: in `getFractions`, `getSolidsConcentr`, the `SolidPhase.__init__` volume and the crystallizers. So the fix uses the same basis as the rest of the code.\n\n**Checks I ran**\nI used real `LiquidPhase`/`SolidPhase` objects and a Gaussian crystal size distribution. The expected values come from my own `np.trapz` integral, not from the code.\n\n- **Slurry volume closure:** for kv = 1, 0.524 and 0.1, liquid volume plus `kv\u00b7\u03bc\u2083\u00b7V` equals V = 2.0 exactly. For kv = 0.524, liquid volume was 1.36751, matching the independent 2(1\u2212\u03c6) = 1.36751.\n- **Slurry scaling:** tripling V tripled the liquid volume (ratio 3.0).\n- **Cake volume:** it equals `kv\u00b7\u222bn x\u00b3dx / (1\u2212\u03b5)` and also `mass/\u03c1/(1\u2212\u03b5)`, for example 0.49929 for kv = 0.524.\n  - The ratio of cake volume at kv = 0.524 to kv = 1 is exactly 0.524.\n  - Doubling the size distribution doubles the cake volume (1.99999999999).\n  - Porosity and `alpha` don't change with kv, as they shouldn't: `getPorosity` uses its own fixed 0.524 and only volume fractions.\n- **Tests:** the new tests plus the related solid-phase and crystallizer tests pass (8 passed).\n\n**Problems found**\n1. **`SolidPhase.updatePhase(distrib=...)` still ignores kv** (`PharmaPy/Phases.py:972-973`). It sets `vol = \u03bc\u2083` and `mass = \u03bc\u2083\u00b7\u03c1` without `kv`. I ran a `SlurryStream` with kv = 0.524, which calls this at `MixedPhases.py:482`:\n   - `Solid_1.mass_flow` came out at 0.38898, which is the kv-weighted value.\n   - `Solid_1.mass` came out at 0.74233, wrong by a factor of 1/kv.\n   - Likewise `vol_flow` was 3.16e-4 but `vol` was 6.04e-4.\n\n   The crystallizers call the same method (`Crystallizers.py:2190, 2218`). The issue's own suggested fix covers this spot: apply kv wherever \u03bc\u2083 is converted to a solid volume. After this patch, a cake's volume (now kv-corrected) and its solid mass (not corrected) are inconsistent for any solid whose size distribution was updated through `updatePhase`.\n2. **`Containers.py:818`** still uses `vol_init *= (1 - self.Inlet.moments[3])` without kv. This is the same kind of error, though the effect is small because the starting volume is only \u221aeps.\n3. **Already present, not caused by the patch:** `Slurry.getTotalVol` combines a per-volume `kv\u00b7\u03bc\u2083` formula with `Solid_1.moments`, which are totals (moments \u00d7 V). It returned a negative total volume (\u22123.83) for kv = 1. Worth a separate issue.\n4. **Tests:** the new tests use stub phase objects only. A test with a real `SolidPhase` and kv \u2260 1, checking that liquid volume plus solid volume equals the slurry volume, would be stronger.\n\n```json\n{\"decision\": \"request_changes\",\n \"confidence\": \"medium\",\n \"findings\": [\n  \"SolidPhase.updatePhase(distrib=...) (Phases.py:972-973) still converts mu_3 to solid volume/mass without kv; with kv=0.524 a SlurryStream gives Solid_1.mass=0.7423 vs Solid_1.mass_flow=0.3890 (factor 1/kv) and vol=6.04e-4 vs vol_flow=3.16e-4. Crystallizers use the same path, so cake volume (now kv-corrected) and solid mass/volume are inconsistent downstream.\",\n  \"Containers.py:818 still computes initial liquid volume as vol_init*(1 - moments[3]) without kv (same bug class as the issue).\",\n  \"Already present, not caused by the patch: Slurry.getTotalVol mixes a per-volume kv*mu_3 formula with total Solid_1.moments and returns a negative total volume (-3.83 for kv=1).\",\n  \"New tests use stub phases only; no test with a real SolidPhase and kv != 1 checking liquid + solid volume = slurry volume.\"\n ],\n \"physics_concern\": true,\n \"checks\": [\n  {\"law\": \"Slurry volume closure V_liq + kv*mu3*V = V\", \"result\": \"holds\", \"detail\": \"kv=1,0.524,0.1: sum = 2.0 vs V = 2.0; V_liq(kv=0.524)=1.367510 vs independent 2(1-phi)=1.367510\"},\n  {\"law\": \"Extensive scaling of slurry liquid volume\", \"result\": \"holds\", \"detail\": \"V 2->6 gives V_liq ratio 3.0 (expected 3)\"},\n  {\"law\": \"Cake volume = solid volume/(1-porosity), consistent with mass/density\", \"result\": \"holds\", \"detail\": \"kv=0.524: cake_vol=0.499286 vs kv*trapz(n x^3)/(1-eps)=0.499286 vs mass/rho/(1-eps)=0.499286\"},\n  {\"law\": \"Cake volume proportional to kv and to the amount of solid\", \"result\": \"holds\", \"detail\": \"cake_vol ratio kv 0.524/1 = 0.524 (expected 0.524); doubling distribution gives ratio 1.99999999999\"},\n  {\"law\": \"Solid mass vs mass flow consistency in SlurryStream (kv basis)\", \"result\": \"violated\", \"detail\": \"kv=0.524: Solid_1.mass=0.74233 vs mass_flow=0.38898 (expected equal); vol 6.035e-4 vs vol_flow 3.162e-4\"},\n  {\"law\": \"Slurry.getTotalVol bounds (total volume > 0); already present, not from the patch\", \"result\": \"violated\", \"detail\": \"kv=1 slurry with V=2: getTotalVol=-3.83 (expected 2.0)\"}\n ]}\n```"
+}

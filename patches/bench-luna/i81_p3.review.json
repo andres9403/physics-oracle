@@ -1,0 +1,57 @@
+{
+  "patch": "i81_p3",
+  "issue": 81,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.3302579,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 24704,
+    "cache_read_input_tokens": 85938,
+    "output_tokens": 5727,
+    "output_tokens_details": {
+      "thinking_tokens": 3437
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 24704,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2296,
+        "cache_read_input_tokens": 25260,
+        "cache_creation_input_tokens": 3730,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3730
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 60.212,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "sat_red is floored at 0 but not capped at 1, and it is computed before satur is clipped; S>1 (e.g. from CubicSpline overshoot in init) gives a slightly negative k_ra and reversed gas flow. Suggest np.clip(sat_red, 0, 1).",
+      "Velocity and gas-source tests are written with the same formulas as the code and do not check the limits the issue names (u->0 as S->1; single-phase velocity for S<=s_inf).",
+      "Out of scope, existing problem: with total_mass_correction = y/(1-S)*dS/dt, the gas mass-fraction derivatives sum to sumN/eps_g*(1/rho_g-1/rho_l), not 0; a closed balance would use -y_i*sumN/(eps_g*rho_g). Worth a follow-up issue."
+    ],
+    "physics_concern": false
+  },
+  "text": "**Verdict: approve.** All three fixes match the issue and are correct. Nothing I found blocks merging; I couldn't run anything, so this is from reading the code only.\n\n**1. Gas velocity (`Drying_Model.py:291-294`)**\n- The patch uses `vel_gas = k_perm * k_ra * dPg_dz / visc_gas`. `k_perm` is set at line 595 to `1/(alpha\u00b7rho_sol\u00b7(1-porosity))`, the same value the old line built inline, so units and basis don't change.\n- The `1/mean(S)` factor is gone, and so is the cross-node coupling it brought in through `np.mean`.\n- `k_ra = (1-Se)\u00b2(1-Se^1.4)` is the Brooks\u2013Corey relative permeability for the non-wetting phase with \u03bb=5. It gives 1 at or below the irreducible saturation `s_inf`, so the gas flows at the single-phase rate. It goes to 0 at S=1, so a liquid-filled cake has no gas flow. Both limits are what the issue asks for.\n- I grepped the package: no other place (`retrieve_results`, energy terms) recomputes the velocity the old way. `vel_gas` reaches both balances through the argument list.\n\n**2. Gas species source (line 408)**\n- After the patch, `transfer_gas = N_i/(\u03b5_g\u00b7\u03c1_g)`. That uses the same accumulation coefficient as the energy balance's `denom_gas = cv\u00b7\u03b5_g\u00b7\u03c1_g`.\n- `dry_rate` is already on a mass basis (`_drying_rate_mass_basis`, #21), so the units come out in 1/s.\n- `total_mass_correction` is left alone, as the issue says it should be.\n\n**3. Single-node initialisation (lines 546-547)**\n- The tuple now includes `temp_cond_init`, so each node has `3+num_comp+num_volatiles` entries, which is what the reshape at line 277 expects.\n- `np.hstack` handles the scalar temperatures, and `np.tile` still covers `num_nodes > 1` with one saturation value.\n\n**Tests**\n- The new single-node `solve_unit` test checks both the length of `y0` and that the last two entries are Tg then Ts. It would have failed before the patch.\n- The gas-source test uses S=0.5 and porosity=0.5, so the old extra `/(1-S)` would change the expected value. It does tell old from new, but its expected value is written with the same formula as the code.\n- The velocity test is also written the same way as the code. It does show `k_ra` is used and `mean(S)` isn't, but it only uses S=0.6 and 0.7. It never checks the two limits the issue names (u\u21920 as S\u21921, and the single-phase rate for S \u2264 `s_inf`).\n- The existing energy test fixture now sets `k_perm`, which is needed now that `unit_model` reads it.\n\n**Non-blocking points**\n- **No upper clamp on `sat_red`.** `sat_red` is clipped at 0 but not at 1, and it's computed in `unit_model` before `material_balance` clips `satur`. If S goes above 1 (for example, the CubicSpline used for initial interpolation overshoots), `k_ra` turns slightly negative and the flow reverses. The size is tiny, but `np.clip(sat_red, 0, 1)` would make the S\u21921 limit hold strictly.\n- **Gas mass fractions don't stay summed to 1 (existing problem, out of scope).** With this patch, \u03a3 dy_i/dt = \u03a3N/\u03b5_g\u00b7(1/\u03c1_g \u2212 1/\u03c1_l), which isn't 0. A closed species balance would use \u2212y_i\u00b7\u03a3N/(\u03b5_g\u00b7\u03c1_g) as the correction, which comes from subtracting total gas continuity. The issue explicitly calls the current correction term correct, and the code before the patch didn't conserve this either. Worth its own follow-up issue.\n- **Stiffness for near-saturated cakes.** Near S\u22481, u\u22480 and \u03b5_g is tiny, so the local gas will saturate quickly and drying will stall. That's the correct consequence of the model, but runs that start fully saturated may now look very different from before.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"sat_red is floored at 0 but not capped at 1, and it is computed before satur is clipped; S>1 (e.g. from CubicSpline overshoot in init) gives a slightly negative k_ra and reversed gas flow. Suggest np.clip(sat_red, 0, 1).\",\n    \"Velocity and gas-source tests are written with the same formulas as the code and do not check the limits the issue names (u->0 as S->1; single-phase velocity for S<=s_inf).\",\n    \"Out of scope, existing problem: with total_mass_correction = y/(1-S)*dS/dt, the gas mass-fraction derivatives sum to sumN/eps_g*(1/rho_g-1/rho_l), not 0; a closed balance would use -y_i*sumN/(eps_g*rho_g). Worth a follow-up issue.\"\n  ],\n  \"physics_concern\": false}\n```"
+}

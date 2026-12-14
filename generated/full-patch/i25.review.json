@@ -1,0 +1,89 @@
+{
+  "issue": 25,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 219084,
+    "cached_input_tokens": 198400,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4161,
+    "reasoning_output_tokens": 2148
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class Mixer|def get_inputs_solids|def balances_solids|def energy_balance|class Slurry|def getEnthalpy|class SolidPhase|def mass\" PharmaPy/Containers.py PharmaPy/MixedPhases.py PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '158,480p' PharmaPy/Containers.py && sed -n '300,370p' PharmaPy/MixedPhases.py && sed -n '410,455p' PharmaPy/Phases.py && sed -n '815,850p' PharmaPy/Phases.py && sed -n '970,1040p' PharmaPy/Phases.py && sed -n '1380,1435p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '443,535p' PharmaPy/Containers.py && sed -n '51,120p' PharmaPy/MixedPhases.py && sed -n '680,740p' PharmaPy/MixedPhases.py && rg -n \\\"def getEnthalpy|self.mass =|def updatePhase|distrib\\\" PharmaPy/Phases.py | head -50\"",
+    "/bin/bash -lc \"rg -n \\\"def getFractions|def Phases|def getDensity\\\" PharmaPy/MixedPhases.py | head -30 && sed -n '110,225p' PharmaPy/MixedPhases.py && sed -n '1040,1110p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '250,335p' PharmaPy/MixedPhases.py && sed -n '530,600p' PharmaPy/Containers.py\"",
+    "/bin/bash -lc \"rg -n '\\\"A\\\"|\\\"cp_solid\\\"|\\\"cp_liq\\\"' tests/Flowsheet/data/compound_database.json | head -20 && sed -n '1,80p' tests/Flowsheet/data/compound_database.json && rg -n \\\"def getMoments\\\" PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i25_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For adiabatic batch mixing without phase change, total inlet enthalpy equals total outlet enthalpy. Under the stated ideal-mixture and pure-solid assumptions, the independently computed root gives the outlet temperature.",
+      "equation_latex": "\\sum_k m^L_k\\hat h_L(T_k,\\mathbf w_k)+m^S\\hat h_S(T_{slu})=m^L_{out}\\hat h_L(T_{out},\\mathbf w_{out})+m^S\\hat h_S(T_{out}),\\qquad \\mathbf w_{out}=\\frac{\\sum_k m^L_k\\mathbf w_k}{\\sum_k m^L_k}",
+      "symbols": "m^L_k and m^S are inlet liquid and solid masses [kg]; m^L_out is total outlet liquid mass [kg]; T_k, T_slu, and T_out are inlet, slurry, and outlet temperatures [K]; w_k and w_out are liquid species mass fractions [-]; h_L and h_S are liquid and solid specific enthalpies [J/kg].",
+      "assumptions": [
+        "Adiabatic batch mixing with no shaft work or phase change.",
+        "The liquid mixture has zero excess enthalpy, so its specific enthalpy is mass-fraction weighted.",
+        "The solid is pure A, internally at the slurry temperature, with the constant heat capacity specified in the test database.",
+        "The database path is available relative to the working directory."
+      ],
+      "code_under_test": "PharmaPy/Containers.py: Mixer.get_inputs_solids, Mixer.balances_solids, Mixer.energy_balance; Slurry.getEnthalpy and phase enthalpy methods.",
+      "exercises_change": true,
+      "reasoning": "The oracle builds liquid enthalpies by integrating the database heat-capacity polynomials and solid enthalpy from the database's constant solid heat capacity, then independently solves the total-mass energy balance with brentq. It compares that root with the temperature returned through the Mixer solids balance. The solid inventory is taken from the constructed inlet phase, which is an input amount to the balance rather than an output from the Mixer energy-balance code.",
+      "problems": [
+        "The check covers one batch case with a pure-A solid; it does not establish correctness for other solids or continuous streams.",
+        "The expected value assumes ideal liquid mixing and no dissolution or crystallization, as stated.",
+        "LiquidPhase replaces exact zero mass fractions with a small epsilon, while the oracle uses exact zeros; this discrepancy is negligible at the stated tolerance."
+      ],
+      "reference": "Felder and Rousseau, Elementary Principles of Chemical Processes, energy balances on nonreactive processes."
+    },
+    {
+      "file": "i25_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For adiabatic mixing with no phase change, if all inlet phases begin at the same temperature, the mixed outlet remains at that temperature, provided the mixture enthalpy is additive on the phase-mass basis.",
+      "equation_latex": "T_k=T_0\\ \\forall k\\quad\\Longrightarrow\\quad T_{out}=T_0",
+      "symbols": "T_k is the temperature of inlet k [K]; T_0 is the common inlet temperature [K]; T_out is the Mixer outlet temperature [K].",
+      "assumptions": [
+        "Adiabatic batch mixing with no shaft work, phase change, dissolution, or crystallization.",
+        "Liquid enthalpy is additive under the model's ideal-mixture assumption.",
+        "The solid and liquid phases in the slurry share the stated inlet temperature."
+      ],
+      "code_under_test": "PharmaPy/Containers.py: Mixer.get_inputs_solids, Mixer.balances_solids, Mixer.energy_balance; Slurry.getEnthalpy and phase enthalpy methods.",
+      "exercises_change": true,
+      "reasoning": "The check compares the computed outlet temperature to the independently specified common inlet temperature. The input temperature is away from the enthalpy reference, so omitted or misweighted phase enthalpy can move the outlet from T0. Its tolerance corresponds to about 3.3e-6 K, comfortably above the stated root-solver absolute tolerance while still detecting meaningful temperature shifts.",
+      "problems": [
+        "Only one composition and solid loading are exercised, despite the statement's broader 'whatever' wording.",
+        "The result relies on the model's ideal-mixture enthalpy assumption and on both slurry phases having the same temperature."
+      ],
+      "reference": "Smith, Van Ness, Abbott, and Swihart, Introduction to Chemical Engineering Thermodynamics, first-law energy balances and ideal-solution enthalpy."
+    },
+    {
+      "file": "i25_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Scaling every batch inlet inventory by the same positive factor while holding intensive states fixed preserves the adiabatic outlet temperature and scales outlet phase inventories by that factor.",
+      "equation_latex": "T_{out}(\\lambda m^L_k,\\lambda m^S)=T_{out}(m^L_k,m^S),\\qquad M^{L,S}_{out}(\\lambda\\,\\cdot)=\\lambda M^{L,S}_{out}(\\cdot)",
+      "symbols": "lambda is the positive scale factor; m^L_k and m^S are inlet liquid and solid masses [kg]; T_out is outlet temperature [K]; M^L_out and M^S_out are outlet liquid and solid masses [kg].",
+      "assumptions": [
+        "Batch mixing with temperatures and compositions held fixed while all extensive inventories are scaled.",
+        "Solid mass is proportional to the third moment of the number distribution for the fixed grid and shape factor used here.",
+        "No phase change, dissolution, or crystallization occurs during mixing."
+      ],
+      "code_under_test": "PharmaPy/Containers.py: Mixer.get_inputs_solids, Mixer.balances_solids, Mixer.energy_balance; SolidPhase distribution-to-mass construction.",
+      "exercises_change": true,
+      "reasoning": "The two runs use related but distinct inlet inventories: the second scales liquid masses and the particle-number distribution together. Energy and material balances are homogeneous in these amounts, so temperature should remain fixed while outlet masses scale. This can expose failures of extensive scaling or output material balances; it does not depend on a particular independent quadrature convention because the same grid and distribution convention are used in both runs.",
+      "problems": [
+        "A scale-invariant enthalpy-basis error can still pass the temperature relation, so this check does not replace an absolute energy-balance oracle.",
+        "The check uses one scale factor, one fixed particle-size grid, and one batch composition."
+      ],
+      "reference": "Callen, Thermodynamics and an Introduction to Thermostatistics, homogeneity of extensive thermodynamic quantities."
+    }
+  ]
+}

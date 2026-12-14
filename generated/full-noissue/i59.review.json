@@ -1,0 +1,85 @@
+{
+  "issue": 59,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 126061,
+    "cached_input_tokens": 106240,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2597,
+    "reasoning_output_tokens": 917
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def global_material_bce|def material_balances|def calc_underwood_min_reflux|class DynamicDistillation|class DistillationColumn\" PharmaPy/Distillation.py'",
+    "/bin/bash -lc \"sed -n '180,275p' PharmaPy/Distillation.py && sed -n '365,475p' PharmaPy/Distillation.py && sed -n '1190,1285p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '275,325p' PharmaPy/Distillation.py && sed -n '938,985p' PharmaPy/Distillation.py && sed -n '610,680p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc 'rg -n \"x_NLK|x_NHK|frac_LK|frac_HK|feed_flowrate\" PharmaPy/Distillation.py | head -30'"
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i59_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the shortcut model\u2019s sharp split of non-key species, component flows balance across the feed and products; key recoveries set the distillate component flows, and both product compositions normalize.",
+      "equation_latex": "F z_i = D x_{D,i} + B x_{B,i},\\qquad D x_{D,i}=r_iFz_i,\\qquad r_i=\\begin{cases}1&i\\text{ lighter than LK},\\\\ f_{LK}&i=LK,\\\\ f_{HK}&i=HK,\\\\ 0&i\\text{ heavier than HK},\\end{cases}\\qquad \\sum_i x_{D,i}=\\sum_i x_{B,i}=1",
+      "symbols": "F is feed molar flow; z_i is feed mole fraction of species i; D and B are distillate and bottoms molar flows; x_{D,i} and x_{B,i} are product mole fractions; f_LK and f_HK are the fractions of the light and heavy keys recovered to distillate; r_i is the distillate recovery fraction of species i.",
+      "assumptions": [
+        "Steady state with one feed and two products.",
+        "The implementation\u2019s sharp non-key split applies: lighter-than-LK species go to distillate and heavier-than-HK species go to bottoms.",
+        "The volatility ordering and key identities used by the candidate are valid for its stubbed K-values."
+      ],
+      "code_under_test": "DistillationColumn.global_material_bce",
+      "exercises_change": true,
+      "reasoning": "The implementation computes bottoms flow from the key recoveries and non-key sharp-split settings, then computes bottoms component flows and obtains distillate composition from the component balance. The candidate independently constructs expected component product flows from the specified feed and recoveries, then checks flows, compositions, closure, and normalization. Its permuted species order also exercises index handling.",
+      "problems": [
+        "The sharp split is a model assumption, not a general physical law for real columns; it matches this shortcut implementation\u2019s defaults.",
+        "The test covers one feasible feed and recovery set; it does not establish behavior for infeasible recoveries or zero product flows."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, shortcut distillation design and component material balances."
+    },
+    {
+      "file": "i59_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Summing the stage component accumulation balances cancels internal liquid and vapor flows, leaving feed component inflow minus distillate and bottoms component outflows.",
+      "equation_latex": "M\\sum_{j=0}^{N}\\frac{dx_{j,i}}{dt}=Fz_i-Dx_{0,i}-Bx_{N,i}",
+      "symbols": "M is constant molar holdup per stage; x_{j,i} is the liquid mole fraction of species i on stage j, with j=0 the condenser drum and j=N the reboiler; F and z_i are feed molar flow and feed mole fraction; D and B are distillate and bottoms molar flows.",
+      "assumptions": [
+        "The condenser drum, trays, and reboiler use the candidate\u2019s stated stage arrangement and common constant holdup.",
+        "Feed and product flows satisfy F=D+B, as set in the candidate.",
+        "The stage balance flow relationships and total condenser assumptions in the statement apply."
+      ],
+      "code_under_test": "DynamicDistillation.material_balances",
+      "exercises_change": true,
+      "reasoning": "The implementation\u2019s stage equations contain equal and opposite internal liquid and vapor component-flow terms between adjacent stages. Summing them cancels those terms, leaving the feed contribution at the feed stage and the product outflows at the drum and reboiler. The candidate computes the expected boundary balance directly from the specified inputs and arbitrary stage compositions.",
+      "problems": [
+        "The identity relies on the stated overall flow consistency F=D+B; the candidate supplies consistent values.",
+        "The test checks the material-balance accumulation columns, not whether the algebraic temperature residuals or thermodynamic states are physically valid."
+      ],
+      "reference": "Skogestad, \u201cDynamics and control of distillation columns: A tutorial introduction,\u201d Trans IChemE 75 (1997), distillation column dynamic material balances."
+    },
+    {
+      "file": "i59_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a binary constant-relative-volatility mixture, the Underwood minimum reflux equations reduce to the stated closed forms for saturated-liquid and saturated-vapor feeds.",
+      "equation_latex": "q=1:\\quad R_{\\min}=\\frac{1}{\\alpha-1}\\left[\\frac{x_D}{z}-\\frac{\\alpha(1-x_D)}{1-z}\\right];\\qquad q=0:\\quad R_{\\min}=\\frac{1}{\\alpha-1}\\left[\\frac{\\alpha x_D}{z}-\\frac{1-x_D}{1-z}\\right]-1",
+      "symbols": "R_min is minimum reflux ratio L_min/D; alpha is the light-to-heavy relative volatility; x_D is the light-key mole fraction in distillate; z is the light-key mole fraction in the feed; q is the feed liquid fraction.",
+      "assumptions": [
+        "Binary mixture with constant relative volatility and heavy-key-relative volatilities [alpha, 1].",
+        "The Underwood root lies between the heavy-key and light-key relative volatilities.",
+        "The feeds are saturated liquid (q=1) or saturated vapor (q=0), and the specified distillate composition is feasible."
+      ],
+      "code_under_test": "DistillationColumn.calc_underwood_min_reflux",
+      "exercises_change": true,
+      "reasoning": "The stated expressions follow from the two Underwood equations for a binary mixture at q=1 and q=0. The candidate supplies alpha through an override and compares the method\u2019s computed reflux against those closed forms, rather than reusing its root-solving implementation to generate the expected values. The 1e-4 tolerance allows the documented minimizer error.",
+      "problems": [
+        "The candidate fixes a particular feasible feed and distillate composition; it does not test composition feasibility or root behavior near the bounds.",
+        "The closed forms assume constant relative volatility, supplied here by the get_alpha override."
+      ],
+      "reference": "King, Separation Processes, 2nd ed., minimum reflux for binary constant-relative-volatility systems; Underwood, \u201cFractional Distillation of Multicomponent Mixtures,\u201d Chemical Engineering Progress 44 (1948)."
+    }
+  ]
+}

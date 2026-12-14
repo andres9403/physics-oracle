@@ -1,0 +1,52 @@
+{
+  "issue": 269,
+  "patch": "i269_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4c3c888195",
+  "error": null,
+  "usage": {
+    "input_tokens": 1316557,
+    "cached_input_tokens": 1270656,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 13549,
+    "reasoning_output_tokens": 5769
+  },
+  "duration_s": 288.6,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_crystallizer_parameter_evaluations.py",
+    "tests/test_phase_names_and_distribution.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_parameter_evaluations.py",
+    "tests/test_phase_names_and_distribution.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"convert_distribution|test_grid_update_refreshes_conversion_widths|vol_distrib\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '1630,1725p' PharmaPy/Phases.py && sed -n '80,370p' tests/test_phase_names_and_distribution.py && sed -n '2370,2420p' PharmaPy/Crystallizers.py && sed -n '3285,3320p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1,90p' tests/test_phase_names_and_distribution.py && rg -n \\\"vol_distrib|convert_distribution\\\\(.*vol_distr|Crystallizer.*retrieve|profiles_runs\\\" tests\"",
+    "/bin/bash -lc \"sed -n '130,210p' tests/test_crystallizer_moment_inventory.py && sed -n '1,80p' tests/test_crystallizer_moment_inventory.py &&\"",
+    "/bin/bash -lc \"sed -n '130,210p' tests/test_crystallizer_moment_inventory.py && sed -n '1,80p' tests/test_crystallizer_moment_inventory.py\"",
+    "/bin/bash -lc \"rg -n \\\"retrieve_results\\\\(|method='1D-FVM'|\\\\\\\"1D-FVM\\\\\\\"\\\" tests/test_crystallizer* | head -80 &&\"",
+    "/bin/bash -lc \"rg -n \\\"retrieve_results\\\\(|method='1D-FVM'|1D-FVM\\\" tests/test_crystallizer_parameter_evaluations.py tests/test_crystallizer_moment_inventory.py\"",
+    "/bin/bash -lc \"sed -n '1,100p' tests/test_crystallizer_parameter_evaluations.py && sed -n '90,125p' tests/test_crystallizer_moment_inventory.py\"",
+    "/bin/bash -lc \"sed -n '210,290p' tests/test_phase_names_and_distribution.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc \"rg -n \\\"def getMoments\\\" PharmaPy/Phases.py && sed -n '1610,1640p' PharmaPy/Phases.py && sed -n '1720,1745p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '1785,1825p' PharmaPy/Phases.py &&\"",
+    "/bin/bash -lc \"sed -n '1785,1825p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py && git diff --stat && git status --short'"
+  ],
+  "summary": "Fixed `SolidPhase.convert_distribution` by removing the extra `kv` factor. The conversion now reports bin volumes relative to the moment-derived total volume, with `kv` canceling.\n\nAdded tests for shape-factor invariance, a round trip where the quadratures agree, the remaining 0.8 sum on the nonuniform grid, and the crystallizer\u2019s published `vol_distrib`. Updated the grid-refresh expectations while keeping its width-refresh assertion.\n\nVerification: `./.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q` \u2014 **39 passed**. The nonuniform-grid sum mismatch remains because bin sums use rectangular weights while moments use trapezoidal quadrature."
+}

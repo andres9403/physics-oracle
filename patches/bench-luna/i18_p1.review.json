@@ -1,0 +1,56 @@
+{
+  "patch": "i18_p1",
+  "issue": 18,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2123586,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 15477,
+    "cache_read_input_tokens": 85578,
+    "output_tokens": 3552,
+    "output_tokens_details": {
+      "thinking_tokens": 1416
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15477,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1310,
+        "cache_read_input_tokens": 18466,
+        "cache_creation_input_tokens": 1297,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1297
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 34.976,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Regression test uses species A/B (MW 105.5 vs 99.2, equal \u0394Hvap), so the bug changes the result by only about 0.1%; the test still fails on the old code at np.isclose's default tolerance, but a pair with very different MWs (e.g. C at 204.7 with the solvent at 72.1) would make it much more meaningful",
+      "Existing problem, not caused by the patch: in mass basis getHeatVaporization returns only the subcritical species, so np.dot with the full mass_frac has mismatched shapes when any species is above its critical temperature; 2-D fractions with several temperatures also break np.dot"
+    ],
+    "physics_concern": false
+  },
+  "text": "I'd approve this patch. It fixes the cause, the physics is right, and nothing else changes. The test does catch the bug, but only by a small margin.\n\n**Does it fix the cause?** Yes. With `basis='mass'`, `getHeatVaporization` turns each species' latent heat into J/kg (`Phases.py:651-655`). For a mixture, values per kg have to be weighted by mass fractions. The sensible-heat part already does this: the parent `ThermoModule.getEnthalpy` weights by mass fraction in `ThermoModule.py:223-233`. The patch now uses `mass_frac` for mass basis and `mole_frac` for mole basis, so both terms are summed the same way. Mass and mole fractions are always both available at this point, because `Phases.py:685-691` fills in whichever one the caller didn't pass. The fix holds for any mixture, not just the example in the issue: \u03a3 w\u1d62\u00b7\u0394H\u1d62/M\u1d62 = \u03a3 x\u1d62\u00b7\u0394H\u1d62 / M\u0304, which is exactly the mole-basis result divided by the average molecular weight.\n\n**Does it keep other behaviour the same?** Yes. With `basis='mole'` the code does exactly what it did before. The `total_h=False` path is untouched. The evaporator and extractor energy balances call `VaporPhase.getEnthalpy` with `basis='mole'`, so their results don't move. Only callers that use mass basis (including the default) get different numbers, and those were the wrong ones.\n\n**Is the test meaningful?** Partly. Checking mass basis against mole basis \u00d7 1000 / `mw_av` is the right check; `mw_av` is in g/mol (`Phases.py:547, 560`). But the test mixes species A and B from `pfr_test_pure_comp.json`. Their molecular weights are close (105.5 and 99.2) and their \u0394Hvap is the same (40600 J/mol), so the bug is small for this pair. I estimate roughly 380,000 vs 379,000 J/kg, about 0.1%. That is still well above `np.isclose`'s default 1e-5 relative tolerance, so the old code would fail. But a pair with very different weights, like the issue's 18 vs 100 (or species C at 204.7 with the solvent at 72.1), would give a much more convincing test. Comparing against a value worked out by hand would also make it stronger.\n\n**An existing problem the patch doesn't fix.** In mass basis, `getHeatVaporization` returns only the species below their critical temperature. If any species is above it, the `np.dot` with the full-length fraction vector has mismatched shapes. Passing 2\u2011D fractions with several temperatures also breaks the `np.dot`. Both failures were there before this patch, which neither causes nor worsens them. They would be worth a separate issue.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Regression test uses species A/B (MW 105.5 vs 99.2, equal \u0394Hvap), so the bug changes the result by only about 0.1%; the test still fails on the old code at np.isclose's default tolerance, but a pair with very different MWs (e.g. C at 204.7 with the solvent at 72.1) would make it much more meaningful\", \"Existing problem, not caused by the patch: in mass basis getHeatVaporization returns only the subcritical species, so np.dot with the full mass_frac has mismatched shapes when any species is above its critical temperature; 2-D fractions with several temperatures also break np.dot\"],\n  \"physics_concern\": false}\n```"
+}

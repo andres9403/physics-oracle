@@ -1,0 +1,55 @@
+diff --git a/PharmaPy/Containers.py b/PharmaPy/Containers.py
+index 00d180e..0f1815e 100644
+--- a/PharmaPy/Containers.py
++++ b/PharmaPy/Containers.py
+@@ -345,7 +345,7 @@ class Mixer:
+ 
+         massfrac_in = u_inputs['mass_frac']
+         temp_in = u_inputs['temp']
+-        mass_in = u_inputs['mass_liq']
++        mass_in = u_inputs['mass_liq'] + u_inputs['mass_solid']
+ 
+         h_in = []
+         for ind, inlet in enumerate(self.Inlets):
+diff --git a/tests/test_mixer_slurry_energy_balance.py b/tests/test_mixer_slurry_energy_balance.py
+new file mode 100644
+index 0000000..263fd07
+--- /dev/null
++++ b/tests/test_mixer_slurry_energy_balance.py
+@@ -0,0 +1,36 @@
++import numpy as np
++
++from PharmaPy.Containers import Mixer
++
++
++class _SlurryInlet:
++    Solid_1 = object()
++
++    def getEnthalpy(self, temp, mass_frac=None, distrib=None):
++        return temp
++
++
++class _SlurryOutlet:
++    def getEnthalpy(self, temp):
++        return temp
++
++
++def test_mixer_weights_slurry_enthalpy_by_total_mass():
++    mixer = Mixer()
++    mixer._Inlets = [_SlurryInlet(), _SlurryInlet()]
++    mixer.Outlet = _SlurryOutlet()
++
++    inputs = {
++        'mass_frac': np.array([0.5, 0.5]),
++        'temp': np.array([300.0, 400.0]),
++        'mass_liq': np.array([1.0, 3.0]),
++        'mass_solid': np.array([3.0, 0.0]),
++        'num_distrib': np.zeros((2, 1)),
++    }
++
++    temp_out = mixer.energy_balance(inputs)
++
++    # h = T for these stubs, so the adiabatic balance is the total-mass-
++    # weighted mean. Liquid-only weighting would incorrectly give 375 K.
++    expected_temp = (4.0 * 300.0 + 3.0 * 400.0) / 7.0
++    np.testing.assert_allclose(temp_out, expected_temp)

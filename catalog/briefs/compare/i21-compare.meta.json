@@ -1,0 +1,20 @@
+{
+  "issue": 21,
+  "pre": "0f89b71999",
+  "candidates": [
+    "i21_c1.py",
+    "i21_c2.py",
+    "i21_c3.py"
+  ],
+  "model": "opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "prompt_sha256": "d9854762e2c3",
+  "is_error": false,
+  "cost_usd": 0.4791508,
+  "duration_s": 107.181,
+  "num_turns": 5,
+  "problems": []
+}

@@ -1,0 +1,43 @@
+{
+  "issue": 20,
+  "patch": "i20_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4098d77661",
+  "error": null,
+  "usage": {
+    "input_tokens": 431213,
+    "cached_input_tokens": 390144,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5558,
+    "reasoning_output_tokens": 3013
+  },
+  "duration_s": 124.0,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"dsat_dt|dry_rate|get_drying_rate|rho_liq|mw_volatiles\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '180,355p' PharmaPy/Drying_Model.py && rg -n \\\"Drying|drying\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,180p' PharmaPy/Drying_Model.py && sed -n '355,425p' PharmaPy/Drying_Model.py && rg -n \\\"k_y|a_V|idx_volatiles|num_volatiles\\\" PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"rg -n \\\"def upwind_fvm\\\" PharmaPy/SolidLiquidSep.py && sed -n '35,90p' PharmaPy/SolidLiquidSep.py && rg -n \\\"mw =|self.mw\\\" PharmaPy/Phases.py | head -20\"",
+    "/bin/bash -lc \"sed -n '245,285p' PharmaPy/Phases.py && sed -n '630,660p' PharmaPy/Phases.py && rg -n \\\"molecular_weight|mw.*g/mol|MW\\\" tests | head\"",
+    "/bin/bash -lc \"rg -n '\\\"mw\\\"|\\\"molecular_weight\\\"' tests PharmaPy | head -20\"",
+    "/bin/bash -lc \"sed -n '1,80p' tests/test_phases_vapor_enthalpy.py && rg -n \\\"SimpleNamespace|__new__\\\\(\\\" tests | head\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short'",
+    "/bin/bash -lc 'file PharmaPy/Drying_Model.py && git diff --stat && git diff --ignore-space-at-eol -- PharmaPy/Drying_Model.py tests/test_drying_model.py'",
+    "/bin/bash -lc \"git -c core.whitespace=cr-at-eol diff --check && git status --short && git diff --ignore-space-at-eol -- PharmaPy/Drying_Model.py && sed -n '1,120p' tests/test_drying_model.py\""
+  ],
+  "summary": "The drying rate is molar, but the saturation balance divides by a mass density. I converted volatile rates from mol/s/m\u00b3 to kg/s/m\u00b3 using the stored molecular weights (g/mol) before using them in the liquid and gas mass balances and energy terms.\n\nAdded a regression test for the saturation derivative. `./.python -m pytest tests/test_drying_model.py -q` passes (1 test).\n\nChanged [Drying_Model.py](/tmp/patch-i20_p1-hl9zccz_/PharmaPy/PharmaPy/Drying_Model.py:302) and added [test_drying_model.py](/tmp/patch-i20_p1-hl9zccz_/PharmaPy/tests/test_drying_model.py:1)."
+}

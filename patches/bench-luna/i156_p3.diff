@@ -1,0 +1,132 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index 3d1d6df..1380b46 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -868,9 +868,7 @@ class SolidPhase(ThermoPhysicalManager):
+     grams per mole. Mole amounts are calculated from the finalized solid mass
+     after converting it to grams during construction.
+ 
+-    ``moles`` is set by the constructor only. Unlike ``LiquidPhase``,
+-    ``updatePhase`` does not recompute it, so ``moles`` becomes stale when the
+-    phase mass is updated.
++    Mole amounts are recalculated from mass whenever the phase amount changes.
+ 
+     """
+     
+@@ -1007,7 +1005,7 @@ class SolidPhase(ThermoPhysicalManager):
+         supplied, it replaces the recalculated moments without another mass or
+         volume update. Distribution updates recalculate orders zero through
+         ``self.num_mom - 1``, preserving the configured moment-state size. The
+-        constructor-only ``moles`` attribute is unchanged.
++        amount in moles is reconciled with the resulting mass.
+         """
+         if x_distrib is not None:
+             self.x_distrib = x_distrib
+@@ -1028,6 +1026,22 @@ class SolidPhase(ThermoPhysicalManager):
+         if moments is not None:
+             self.moments = moments
+ 
++        self.moles = self.mass * 1000 / self.mw_av
++
++        if hasattr(self, '_mass_flow'):
++            self.mass_flow = self.mass
++
++    @property
++    def mass_flow(self):
++        return self._mass_flow
++
++    @mass_flow.setter
++    def mass_flow(self, mass_flow):
++        self._mass_flow = mass_flow
++
++        if hasattr(self, 'mw_av'):
++            self.mole_flow = mass_flow * 1000 / self.mw_av
++
+     def convert_distribution(self, x_distrib=None, num_distr=None,
+                              vol_distr=None, mass=0):
+         if x_distrib is None:
+diff --git a/tests/test_solid_stream_mole_flow.py b/tests/test_solid_stream_mole_flow.py
+index c1921a0..14bc455 100644
+--- a/tests/test_solid_stream_mole_flow.py
++++ b/tests/test_solid_stream_mole_flow.py
+@@ -4,6 +4,7 @@ import json
+ 
+ import pytest
+ 
++from PharmaPy.Phases import SolidPhase
+ from PharmaPy.Streams import SolidStream
+ 
+ 
+@@ -29,6 +30,27 @@ def path_thermo(tmp_path):
+     return str(path)
+ 
+ 
++@pytest.fixture
++def path_two_component_thermo(tmp_path):
++    """Write a two-component database with a hand-computable mixture MW."""
++    database = {
++        'A': {
++            'mw': 100.0,
++            'cp_solid': [_SOLID_HEAT_CAPACITY],
++            'rho_solid': _SOLID_DENSITY,
++        },
++        'B': {
++            'mw': 200.0,
++            'cp_solid': [_SOLID_HEAT_CAPACITY],
++            'rho_solid': _SOLID_DENSITY,
++        },
++    }
++    path = tmp_path / 'two_component_solid_db.json'
++    path.write_text(json.dumps(database))
++
++    return str(path)
++
++
+ def test_solid_stream_mole_flow_uses_corrected_phase_moles(path_thermo):
+     """SolidStream must expose the phase conversion on a flow basis."""
+     mass_flow = 2.0  # [kg/s]
+@@ -41,3 +63,44 @@ def test_solid_stream_mole_flow_uses_corrected_phase_moles(path_thermo):
+ 
+     expected_mole_flow = 20.0  # [mol/s] = 2 kg/s * 1000 g/kg / 100 g/mol
+     assert stream.mole_flow == pytest.approx(expected_mole_flow)
++
++
++def test_solid_phase_mass_update_reconciles_mass_volume_and_moles(
++        path_two_component_thermo):
++    """A new phase mass must update volume and moles using mixture MW."""
++    phase = SolidPhase(
++        path_two_component_thermo,
++        mass=2.0,
++        mass_frac=[0.25, 0.75],
++    )
++
++    phase.updatePhase(mass=5.0)
++
++    # MW_mix = 1 / (0.25/100 + 0.75/200) = 160 g/mol.
++    expected_moles = 5.0 * 1000 / 160.0
++    expected_volume = 5.0 / _SOLID_DENSITY
++    assert phase.mass == pytest.approx(5.0)
++    assert phase.vol == pytest.approx(expected_volume)
++    assert phase.moles == pytest.approx(expected_moles)
++
++
++def test_solid_stream_mass_flow_assignment_reconciles_mole_flow(
++        path_two_component_thermo):
++    """Mixed-phase mass-flow assignments must refresh the solid mole flow."""
++    stream = SolidStream(
++        path_two_component_thermo,
++        mass_flow=2.0,
++        mass_frac=[0.25, 0.75],
++    )
++
++    stream.updatePhase(mass=4.0)
++
++    expected_updated_moles = 4.0 * 1000 / 160.0
++    assert stream.mass_flow == pytest.approx(4.0)
++    assert stream.mole_flow == pytest.approx(expected_updated_moles)
++
++    stream.mass_flow = 5.0
++
++    expected_mole_flow = 5.0 * 1000 / 160.0
++    assert stream.mass_flow == pytest.approx(5.0)
++    assert stream.mole_flow == pytest.approx(expected_mole_flow)

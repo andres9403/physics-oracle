@@ -1,0 +1,48 @@
+{
+  "issue": 269,
+  "patch": "i269_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "4c3c888195",
+  "error": null,
+  "usage": {
+    "input_tokens": 1207003,
+    "cached_input_tokens": 1152256,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 10008,
+    "reasoning_output_tokens": 4689
+  },
+  "duration_s": 217.6,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_crystallizer_parameter_evaluations.py",
+    "tests/test_phase_names_and_distribution.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_crystallizer_parameter_evaluations.py",
+    "tests/test_phase_names_and_distribution.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"convert_distribution|test_grid_update_refreshes_conversion_widths|vol_distrib\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '1615,1745p' PharmaPy/Phases.py && sed -n '1,380p' tests/test_phase_names_and_distribution.py && sed -n '2370,2420p' PharmaPy/Crystallizers.py && sed -n '3285,3325p' PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc 'rg -n \"vol_distrib|Crystallizer|MSMPR|1D-FVM|flatten_states|profiles_runs\" tests'",
+    "/bin/bash -lc \"sed -n '100,370p' tests/test_dynamic_collector_state_ordering.py && sed -n '1,125p' tests/test_crystallizer_parameter_evaluations.py && rg -n \\\"def get_result|def retrieve|def get_outputs|def flatten_states\\\" PharmaPy/Crystallizers.py\"",
+    "/bin/bash -lc \"sed -n '2325,2445p' PharmaPy/Crystallizers.py && sed -n '1560,1670p' PharmaPy/Crystallizers.py && rg -n \\\"def getMoments\\\" PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1780,1845p' PharmaPy/Phases.py && rg -n \\\"def flatten_states|def unpack_states\\\" PharmaPy\"",
+    "/bin/bash -lc 'tail -n 100 tests/test_crystallizer_parameter_evaluations.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc \"sed -n '299,310p' tests/test_phase_names_and_distribution.py && rg -n \\\"class SolidPhase|def __init__\\\" PharmaPy/Phases.py | tail -n 8 && sed -n '1460,1530p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1530,1615p' PharmaPy/Phases.py && sed -n '286,302p' tests/test_phase_names_and_distribution.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py -q && git diff --check && git status --short'",
+    "/bin/bash -lc 'git diff --stat && git diff -- PharmaPy/Phases.py | head -n 80 && file PharmaPy/Phases.py tests/test_phase_names_and_distribution.py'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short && git diff --stat && git diff -- tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py | tail -n 180'"
+  ],
+  "summary": "Removed the extra `kv` from number-to-volume conversion. Bin and total solid volumes now use the same shape-factor basis, so `kv` cancels. The conversion docstring and regressions document that fractions may still fail to sum to one when rectangle-bin and trapezoidal moment quadratures differ.\n\nUpdated the grid-refresh expectations and added tests for an independent `kv` sweep, a round trip where quadratures agree, the geometric-grid mismatch, and crystallizer `vol_distrib` reporting. The uniform fixture now reports `[0, 0.5, 0.5, 0]`; the geometric fixture remains shape-factor invariant and sums to `0.8`.\n\nValidation: **39 tests passed**; `git diff --check` passed with the repository\u2019s CRLF line endings accounted for."
+}

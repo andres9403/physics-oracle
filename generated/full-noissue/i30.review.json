@@ -1,0 +1,87 @@
+{
+  "issue": 30,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 101119,
+    "cached_input_tokens": 85120,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4567,
+    "reasoning_output_tokens": 3073
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class DynamicExtractor|def material_balances|def energy_balances|def get_augmented_arrays|Murphree|eff\" PharmaPy/DynamicExtraction.py'",
+    "/bin/bash -lc \"sed -n '256,460p' PharmaPy/DynamicExtraction.py && sed -n '560,620p' PharmaPy/DynamicExtraction.py\"",
+    "/bin/bash -lc \"sed -n '433,505p' PharmaPy/DynamicExtraction.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i30_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For a stage with constant phase holdups and flows, each component\u2019s accumulation equals its net convective inflow; differentiating the Murphree relation gives the corresponding heavy-phase composition rate.",
+      "equation_latex": "H_R\\dot{x}_{j,i}+H_E\\dot{y}_{j,i}=Lx_{j-1,i}+Vy_{j+1,i}-Lx_{j,i}-Vy_{j,i},\\qquad y_{j,i}=\\frac{K_i}{E}\\left[x_{j,i}-(1-E)x_{j-1,i}\\right]",
+      "symbols": "H_R,H_E are phase holdups [mol]; x and y are light- and heavy-phase mole fractions; L,V are phase flow rates [mol/s]; K_i is the distribution coefficient; E is light-phase Murphree efficiency; j indexes stages, i components, and a dot denotes a time derivative.",
+      "assumptions": [
+        "Constant phase holdups and flows.",
+        "Composition-independent K_i and constant E.",
+        "Inlet compositions are time-invariant.",
+        "The phase and stage ordering matches the extractor\u2019s feed/solvent convention."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays; DynamicExtractor.material_balances",
+      "exercises_change": true,
+      "reasoning": "The balance and differentiated Murphree relation agree with the implementation\u2019s equations for the selected stage counts and efficiencies. However, the test creates x with independent uniform entries and derives y from the stage relation; these vectors generally do not sum to one, so they are not valid mole-fraction compositions. The check therefore evaluates the algebra on nonphysical states and is unsuitable as a physics oracle.",
+      "problems": [
+        "The generated x and y vectors are generally not normalized, despite being treated as mole fractions.",
+        "The chosen cases avoid checking the implementation\u2019s downstream derivative coupling for more than two stages with E<1; that code adds a correction using the uncorrected prior-stage rate."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (equilibrium-stage material balances and Murphree efficiency)."
+    },
+    {
+      "file": "i30_c2.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "For an adiabatic stage with constant flows, the internal-energy inventory rate equals the net enthalpy flow. The model\u2019s inventory constraint relates that inventory to phase holdups and molar enthalpies.",
+      "equation_latex": "\\dot{U}_j=Lh(x_{j-1},T_{j-1})+Vh(y_{j+1},T_{j+1})-Lh(x_j,T_j)-Vh(y_j,T_j),\\qquad U_j=H_Rh(x_j,T_j)+H_Eh(y_j,T_j)",
+      "symbols": "U_j is stage energy inventory [J]; h is molar enthalpy [J/mol]; x,y are light- and heavy-phase mole fractions; T is temperature [K]; L,V are phase flow rates [mol/s]; H_R,H_E are phase holdups [mol].",
+      "assumptions": [
+        "Adiabatic stages with no shaft work, and internal energy approximated by enthalpy for liquids.",
+        "Constant phase flows and holdups.",
+        "The phase ordering follows the extractor\u2019s feed/solvent convention."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays; DynamicExtractor.energy_balances",
+      "exercises_change": true,
+      "reasoning": "The independently specified linear enthalpy model makes the expected stream enthalpy rates and inventory residual comparable to the implementation. But the test supplies independently uniform, unnormalized x and y vectors as mole fractions. Those are generally not physical compositions, so the check does not establish the stated physical energy law on valid extractor states.",
+      "problems": [
+        "The generated x and y vectors generally do not sum to one, despite being treated as mole fractions.",
+        "The stub\u2019s linear enthalpy law is a test assumption; the candidate checks the balance for that stubbed thermo model, not for general liquid thermodynamics.",
+        "u is randomly chosen, so the algebraic inventory residual is generally nonzero; the check compares its value but does not test a state satisfying the inventory constraint."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (equilibrium-stage energy balance)."
+    },
+    {
+      "file": "i30_c3.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "At steady state, each component\u2019s net convective flow into every stage is zero. For ideal stages with constant distribution coefficients, the component equations form a linear counter-current cascade.",
+      "equation_latex": "0=Lx_{j-1,i}+VK_i x_{j+1,i}-(L+VK_i)x_{j,i},\\qquad y_{j,i}=K_i x_{j,i}",
+      "symbols": "x and y are light- and heavy-phase mole fractions; K_i is the distribution coefficient; L,V are phase flow rates [mol/s]; j indexes stages and i components; inlet boundary compositions are x^{in} and y^{in}.",
+      "assumptions": [
+        "Ideal stages with E=1.",
+        "Composition-independent constant K_i and constant flows and holdups.",
+        "Light phase enters stage 1 and heavy phase enters stage N.",
+        "The stage compositions must be valid mole fractions."
+      ],
+      "code_under_test": "DynamicExtractor.get_augmented_arrays; DynamicExtractor.material_balances",
+      "exercises_change": true,
+      "reasoning": "The independently assembled linear system has the same component balance signs and boundary terms as the extractor. But solving each species independently without enforcing phase composition normalization generally produces vectors whose entries do not sum to one. The candidate explicitly permits these non-normalized vectors, so its purported equilibrium compositions are not physically valid mole fractions and cannot serve as a physics oracle.",
+      "problems": [
+        "The candidate explicitly allows stage profiles whose mole fractions do not sum to one; such profiles are not physical phase compositions.",
+        "The check evaluates only the differential residual and does not inspect the algebraic equilibrium residual returned by material_balances."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (Kremser method for counter-current cascades)."
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+diff --git a/PharmaPy/Distillation.py b/PharmaPy/Distillation.py
+index f4ad02f..de5c106 100644
+--- a/PharmaPy/Distillation.py
++++ b/PharmaPy/Distillation.py
+@@ -213,7 +213,8 @@ class _BaseDistillation:
+ 
+         def f(phi):
+             fun = (sum(alpha * z_feed /
+-                       (alpha - phi + np.finfo(float).eps)))**2
++                       (alpha - phi + np.finfo(float).eps)) -
++                   (1 - self.q_feed))**2
+ 
+             return fun
+ 
+@@ -263,7 +264,7 @@ class _BaseDistillation:
+                 'Specified reflux less than min_reflux, calculation proceeds '
+                 'with 1.5 * min_reflux')
+ 
+-            reflux = 1.5 * self.min_reflux
++            reflux = 1.5 * min_reflux
+ 
+         else:
+             reflux = self.reflux
+diff --git a/tests/test_distillation.py b/tests/test_distillation.py
+index 63c5fc8..5f93c17 100644
+--- a/tests/test_distillation.py
++++ b/tests/test_distillation.py
+@@ -1,4 +1,6 @@
+ import pytest
++import numpy as np
++from scipy.optimize import brentq
+ 
+ pytest.importorskip("assimulo")
+ from PharmaPy.Distillation import DistillationColumn
+@@ -55,3 +57,64 @@ def test_steady_state_solve_uses_calc_plates_results(monkeypatch):
+         "reflux": 1.8,
+         "num_plates": 7,
+     }]
++
++
++def test_calculate_heuristics_uses_local_min_reflux_below_minimum(monkeypatch):
++    column = DistillationColumn(
++        pres=101325,
++        q_feed=1.0,
++        LK="ethanol",
++        HK="water",
++        perc_LK=95.0,
++        perc_HK=5.0,
++        reflux=0.5,
++        num_plates=7,
++        num_feed=3,
++    )
++    column.z_feed = np.array([0.5, 0.5])
++    monkeypatch.setattr(
++        column, "global_material_bce",
++        lambda z_feed: (np.array([0.95, 0.05]), np.array([0.05, 0.95]), 1.0, 1.0),
++    )
++    monkeypatch.setattr(column, "calc_min_reflux", lambda *args: 1.0)
++    monkeypatch.setattr(column, "calc_num_min", lambda *args: 4.0)
++
++    result = column.calculate_heuristics()
++
++    assert result["reflux"] == 1.5
++
++
++def test_calc_min_reflux_accounts_for_feed_quality(monkeypatch):
++    q_feed = 0.5
++    column = DistillationColumn(
++        pres=101325,
++        q_feed=q_feed,
++        LK="ethanol",
++        HK="water",
++        perc_LK=95.0,
++        perc_HK=5.0,
++    )
++    column.LK_index = 0
++    column.HK_index = 1
++    monkeypatch.setattr(column, "get_alpha", lambda pres, z_feed: np.array([2.0, 1.0]))
++
++    x_dist = np.array([0.9, 0.1])
++    dist_flowrate = 1.0
++    phi_expected = brentq(
++        lambda phi: np.sum(np.array([2.0, 1.0]) * np.array([0.5, 0.5]) /
++                           (np.array([2.0, 1.0]) - phi)) - (1 - q_feed),
++        1.0001,
++        1.9999,
++    )
++    v_min_expected = np.sum(
++        np.array([2.0, 1.0]) * dist_flowrate * x_dist /
++        (np.array([2.0, 1.0]) - phi_expected)
++    )
++    reflux_expected = v_min_expected - 1
++
++    reflux = column.calc_min_reflux(
++        x_dist, np.array([0.1, 0.9]), dist_flowrate, 1.0,
++        z_feed=np.array([0.5, 0.5]),
++    )
++
++    assert reflux == pytest.approx(reflux_expected)

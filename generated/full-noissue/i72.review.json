@@ -1,0 +1,88 @@
+{
+  "issue": 72,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 119495,
+    "cached_input_tokens": 85376,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3816,
+    "reasoning_output_tokens": 2281
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (material_balances|global_material_bce)|class (DynamicDistillation|DistillationColumn)|reflux|bot_flowrate|dist_flowrate|num_feed|holdup\" PharmaPy/Distillation.py'",
+    "/bin/bash -lc \"sed -n '80,145p' PharmaPy/Distillation.py; sed -n '679,735p' PharmaPy/Distillation.py; sed -n '1,75p' PharmaPy/Distillation.py\"",
+    "/bin/bash -lc \"sed -n '135,172p' PharmaPy/Distillation.py; sed -n '542,615p' PharmaPy/Distillation.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i72_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Summing the component material balances over the condenser, trays, feed stage, and reboiler cancels internal flows, leaving feed minus distillate and bottoms.",
+      "equation_latex": "M\\sum_{j=0}^{N}\\frac{dx_{j,i}}{dt}=Fz_i-Dx_{0,i}-Bx_{N,i}",
+      "symbols": "M is the equal liquid holdup per stage; x_{j,i} is the liquid mole fraction of species i on stage j; F and z_i are feed molar flow and feed mole fraction; D and B are distillate and bottoms molar flows; t is time.",
+      "assumptions": [
+        "The model uses equal constant holdup on every stage.",
+        "The total condenser sends reflux and distillate out at composition x_0.",
+        "Internal liquid and vapor flows cancel when all stage balances are summed.",
+        "Feed flow and composition are constant, and the selected flows satisfy F=D+B."
+      ],
+      "code_under_test": "PharmaPy.Distillation.DynamicDistillation.material_balances",
+      "exercises_change": true,
+      "reasoning": "The stage equations implement component balances with shared internal flows; summing them leaves the feed term and the two product withdrawals. The test calls material_balances on varied normalized tray compositions and compares the summed derivatives against a separately constructed external balance. Its tolerance is reasonable for this small algebraic calculation.",
+      "problems": [
+        "The identity relies on the chosen flows satisfying F=D+B; the candidate sets them consistently.",
+        "The candidate assumes equal stage holdup, matching the single M_const used by material_balances."
+      ],
+      "reference": "Skogestad, S., \u201cDynamics and control of distillation columns: a tutorial introduction,\u201d Trans IChemE 75A (1997)."
+    },
+    {
+      "file": "i72_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Under the specified sharp non-key split and key recoveries, each product's component flow equals the feed component flow times its assigned recovery or unrecovered fraction; the two products close the component balance.",
+      "equation_latex": "D x_{D,i}=r_iFz_i,\\qquad Bx_{B,i}=(1-r_i)Fz_i,\\qquad r_{LK}=\\frac{perc_{LK}}{100},\\quad r_{HK}=\\frac{perc_{HK}}{100},\\quad r_{LNK}=1,\\quad r_{HNK}=0",
+      "symbols": "F and z_i are feed molar flow and species-i feed mole fraction; D and B are distillate and bottoms molar flows; x_{D,i} and x_{B,i} are product mole fractions; r_i is species-i distillate recovery; LK/HK are the light/heavy keys and LNK/HNK are lighter/heavier non-keys.",
+      "assumptions": [
+        "The check concerns the shortcut global balance model, not a general physical column's actual separation.",
+        "Key percentages specify the fractions of each key feed component recovered in the distillate.",
+        "Non-keys lighter than the light key split entirely to distillate; non-keys heavier than the heavy key split entirely to bottoms.",
+        "The mocked K-values establish the stated, untied volatility order, and flows are positive."
+      ],
+      "code_under_test": "PharmaPy.Distillation._BaseDistillation.global_material_bce, exercised through DistillationColumn",
+      "exercises_change": true,
+      "reasoning": "The candidate constructs expected component product flows from the stated recoveries and sharp split, then checks both product flows and normalized compositions returned by global_material_bce. This is an independent check of the modeled shortcut balance, with no discretization convention involved.",
+      "problems": [
+        "The sharp non-key split is a modeling assumption and does not describe arbitrary real-column separations; it matches this shortcut method's configured split.",
+        "The volatility order must remain A > B > C > D for the candidate's expected recovery vector to apply."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles, chapter on multicomponent distillation and shortcut methods (Fenske\u2013Underwood\u2013Gilliland)."
+    },
+    {
+      "file": "i72_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the model's constant molar overflow flow definitions, the rectifying vapor flow is (R+1)D and its difference from stripping vapor flow is the vapor portion of the feed when F=D+B.",
+      "equation_latex": "V_n=(R+1)D,\\qquad V_n-V_m=(1-q)F",
+      "symbols": "V_n and V_m are rectifying- and stripping-section vapor molar flows; R is reflux ratio L_n/D; D, B, and F are distillate, bottoms, and feed molar flows; q is the liquid fraction of the feed on a molar basis.",
+      "assumptions": [
+        "The model uses constant molar overflow in each section and a total condenser.",
+        "The feed contributes qF to liquid flow and (1-q)F to vapor flow.",
+        "The selected flows satisfy F=D+B.",
+        "Equal liquid compositions are used across stages so the liquid-flow terms cancel in the selected stage derivative comparisons."
+      ],
+      "code_under_test": "PharmaPy.Distillation.DynamicDistillation.material_balances",
+      "exercises_change": true,
+      "reasoning": "The expected flows are computed from reflux, product flows, and feed quality. The selected condenser and tray derivatives are compared with the corresponding vapor-composition differences, testing the flow coefficients used by material_balances. The equal-composition setup removes liquid-flow terms on the selected stages, and the chosen temperatures and K-values give nonzero comparison vectors.",
+      "problems": [
+        "The flow-drop relation depends on F=D+B, which the candidate's chosen flows satisfy.",
+        "The derivative inference checks the component of each derivative along the vapor-composition difference; an error orthogonal to that vector could escape this particular check.",
+        "Equal liquid composition is a test setup assumption, not a general operating state."
+      ],
+      "reference": "McCabe, Smith & Harriott, Unit Operations of Chemical Engineering, McCabe\u2013Thiele method and feed-quality q-line."
+    }
+  ]
+}

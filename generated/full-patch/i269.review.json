@@ -1,0 +1,84 @@
+{
+  "issue": 269,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 76228,
+    "cached_input_tokens": 47360,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3341,
+    "reasoning_output_tokens": 1942
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class SolidPhase|def convert_distribution|def getMoments|def _reconcile_moles_from_mass|def getDensity|distrib_type|_get_grid_spacing\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '1397,1835p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i269_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a nonnegative, nonempty number population, normalized node volume contributions are nonnegative, at most one, and sum to one.",
+      "equation_latex": "\\phi_i=\\frac{n_i w_i k_v L_i^3}{\\sum_{j=1}^{N} n_j w_j k_v L_j^3},\\qquad 0\\leq \\phi_i\\leq 1,\\qquad \\sum_{i=1}^{N}\\phi_i=1",
+      "symbols": "\\(\\phi_i\\): volume fraction at node \\(i\\); \\(n_i\\): number density at node \\(i\\); \\(w_i\\): node integration weight; \\(k_v\\): positive particle-volume shape factor; \\(L_i\\): particle size; \\(N\\): number of size nodes.",
+      "assumptions": [
+        "The number density is nonnegative and has positive total particle volume on the grid.",
+        "The represented population is complete on the grid.",
+        "Each node's volume contribution uses the same positive quadrature weight in the numerator and normalization."
+      ],
+      "code_under_test": "SolidPhase.convert_distribution(num_distr=...)",
+      "exercises_change": true,
+      "reasoning": "The candidate checks the defining normalization and bounds of the returned volume fractions. These properties follow directly from normalizing nonnegative node volume contributions and do not depend on a particular quadrature convention or shape-factor value.",
+      "problems": [
+        "The statement says 'for any grid,' but the check uses only one uniform and one geometric grid.",
+        "It tests only strictly positive populations, not the zero-population case described in the proposed method documentation."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (particle size distributions and moments)."
+    },
+    {
+      "file": "i269_c2.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For a uniform solid density, the mass represented by the number distribution is density times the volume-weighted third moment.",
+      "equation_latex": "M=\\rho_s k_v\\sum_{i=1}^{N} n_i w_i L_i^3",
+      "symbols": "\\(M\\): solid mass; \\(\\rho_s\\): solid mixture density; \\(k_v\\): particle-volume shape factor; \\(n_i\\): number density at size node \\(i\\); \\(w_i\\): quadrature weight; \\(L_i\\): particle size; \\(N\\): number of size nodes.",
+      "assumptions": [
+        "One solid mixture density applies across all size nodes.",
+        "Particle volume is \\(k_v L^3\\) with constant positive \\(k_v\\).",
+        "The population is represented on the supplied grid and the mass balance uses composite trapezoidal quadrature.",
+        "The constructor receives positive mass and volume-basis bin weights."
+      ],
+      "code_under_test": "SolidPhase.__init__ \u2192 getDistribution \u2192 convert_distribution(vol_distr=...) \u2192 getMoments",
+      "exercises_change": true,
+      "reasoning": "The mass closure is physically valid under the stated uniform-density and particle-volume assumptions. The test computes the third moment with composite trapezoidal quadrature, which matches the code's moment convention and the proposed conversion's node weights. Physics does not require that particular discrete quadrature, so a correct implementation using a different consistent convention could fail this exact comparison.",
+      "problems": [
+        "The check would reject a correct implementation that used a different consistent quadrature convention or grid weighting.",
+        "The test covers only two grids, two shape factors, and one positive mass."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (particle size distributions and moments)."
+    },
+    {
+      "file": "i269_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a fixed size grid and consistent conversion rules, converting discrete volume fractions to number density and back recovers those fractions; number density scales linearly with inventory mass, while normalized volume fractions are invariant to scaling the number density.",
+      "equation_latex": "\\Phi\\!\\left(\\mathcal{N}_{M}(\\boldsymbol{\\phi})\\right)=\\boldsymbol{\\phi},\\qquad \\mathcal{N}_{\\lambda M}(\\boldsymbol{\\phi})=\\lambda\\mathcal{N}_{M}(\\boldsymbol{\\phi}),\\qquad \\Phi(\\lambda\\mathbf{n})=\\Phi(\\mathbf{n})",
+      "symbols": "\\(\\boldsymbol{\\phi}\\): normalized node volume fractions; \\(\\mathcal{N}_M\\): volume-to-number conversion at inventory mass \\(M\\); \\(\\Phi\\): number-to-volume-fraction conversion; \\(\\mathbf{n}\\): number-density vector; \\(\\lambda>0\\): inventory scaling factor.",
+      "assumptions": [
+        "The same grid and consistent node weights are used in both conversion directions.",
+        "Solid density is uniform across size nodes and independent of inventory mass.",
+        "The grid sizes are positive so each volume fraction maps to a finite number density."
+      ],
+      "code_under_test": "SolidPhase.convert_distribution(vol_distr=...) and SolidPhase.convert_distribution(num_distr=...)",
+      "exercises_change": true,
+      "reasoning": "These are meaningful metamorphic relations: scaling mass must scale the extensive number density, and a conversion followed by its inverse must recover the supplied discrete fractions. The expected fractions are the original inputs, so the check does not depend on choosing one particular quadrature convention. It can catch inconsistencies between the two conversion branches.",
+      "problems": [
+        "Only two grids, two shape factors, one mass, and one scaling factor are exercised.",
+        "A common error in the node weights used by both directions could preserve the round trip, so the check does not independently validate the physical accuracy of the chosen quadrature."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (particle size distributions and moments)."
+    }
+  ]
+}

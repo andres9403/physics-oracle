@@ -1,0 +1,45 @@
+{
+  "issue": 81,
+  "patch": "i81_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "58bbe0ff56",
+  "error": null,
+  "usage": {
+    "input_tokens": 647306,
+    "cached_input_tokens": 611456,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 6322,
+    "reasoning_output_tokens": 2793
+  },
+  "duration_s": 145.0,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_energy_rate_basis.py",
+    "tests/test_drying_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_energy_rate_basis.py",
+    "tests/test_drying_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g '*Drying*' -g 'test*' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '200,410p' PharmaPy/Drying_Model.py && sed -n '430,610p' PharmaPy/Drying_Model.py && sed -n '1,260p' tests/test_drying_model.py\"",
+    "/bin/bash -lc \"sed -n '320,355p' PharmaPy/Drying_Model.py && sed -n '1,180p' PharmaPy/Drying_Model.py && sed -n '610,700p' PharmaPy/Drying_Model.py && rg -n 'transfer_gas|vel_gas|states_tuple|k_perm' PharmaPy/Drying_Model.py tests\"",
+    "/bin/bash -lc \"sed -n '392,418p' PharmaPy/Drying_Model.py && sed -n '1,220p' tests/test_drying_energy_rate_basis.py\"",
+    "/bin/bash -lc \"sed -n '570,650p' PharmaPy/Drying_Model.py && rg -n 'class Explicit_Problem|CVode\\\\('\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py tests/test_drying_energy_rate_basis.py -q && git diff --check && git diff --stat && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py tests/test_drying_energy_rate_basis.py -q && git diff --check && git diff --stat && git status --short'",
+    "/bin/bash -lc 'git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py tests/test_drying_energy_rate_basis.py'",
+    "/bin/bash -lc \"sed -n '80,102p' tests/test_drying_model.py && file PharmaPy/Drying_Model.py && git diff --numstat && git status --short\""
+  ],
+  "summary": "Fixed all three drying defects: Darcy velocity now uses gas relative permeability, the gas species source no longer divides by an extra \\(1-S\\), and single-node initialization includes the condensed temperature.\n\nAdded regression coverage for the corrected velocity, gas source, and initial state layout. The drying tests pass: **6 passed**."
+}

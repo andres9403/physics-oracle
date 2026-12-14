@@ -1,0 +1,43 @@
+{
+  "issue": 52,
+  "patch": "i52_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "bcb8f2314d",
+  "error": null,
+  "usage": {
+    "input_tokens": 326563,
+    "cached_input_tokens": 298240,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3207,
+    "reasoning_output_tokens": 1048
+  },
+  "duration_s": 71.1,
+  "files": [
+    "PharmaPy/MixedPhases.py",
+    "tests/test_mixed_phase_shape_factor.py"
+  ],
+  "src_files": [
+    "PharmaPy/MixedPhases.py"
+  ],
+  "test_files": [
+    "tests/test_mixed_phase_shape_factor.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"rg -n \\\"moments\\\\[3\\\\]|mom_three|cake_vol|vol_liq|def getFractions|class (Slurry|Cake)\\\" PharmaPy/MixedPhases.py tests\"",
+    "/bin/bash -lc \"sed -n '1,330p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc 'git status --short --branch && rg --files tests | head -50'",
+    "/bin/bash -lc \"sed -n '520,650p' PharmaPy/MixedPhases.py && rg -n \\\"Slurry\\\\(|Cake\\\\(|from PharmaPy.MixedPhases\\\" tests\"",
+    "/bin/bash -lc \"sed -n '1,130p' tests/test_solid_phase_moles.py && sed -n '1,130p' tests/conftest.py\"",
+    "/bin/bash -lc 'rg -n \"def classify_phases|class SolidPhase|def getPorosity|def updatePhase|def getMoments|kv\" PharmaPy/Phases.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '1,90p' PharmaPy/Phases.py && sed -n '810,960p' PharmaPy/Phases.py && sed -n '1090,1148p' PharmaPy/Phases.py && sed -n '650,720p' PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_mixed_phase_shape_factor.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/MixedPhases.py tests/test_mixed_phase_shape_factor.py && git status --short'",
+    "/bin/bash -lc \"git diff --numstat && git diff -- PharmaPy/MixedPhases.py | head -80 && git status --short && python -c 'from pathlib import Path; p=Path(\\\"PharmaPy/MixedPhases.py\\\").read_bytes(); print(\\\"CRLF\\\", p.count(b\\\"\\\\r\\\\n\\\"), \\\"LF\\\", p.count(b\\\"\\\\n\\\"))' \"",
+    "/bin/bash -lc \"git show HEAD:PharmaPy/MixedPhases.py | python -c 'import sys; p=sys.stdin.buffer.read(); print(\\\"CRLF\\\", p.count(b\\\"\\\\r\\\\n\\\"), \\\"LF\\\", p.count(b\\\"\\\\n\\\"))' && git status --short\""
+  ],
+  "summary": "The bug was that slurry and cake volume calculations treated the third moment as physical solid volume without applying the solid shape factor. Both now use `kv * moments[3]`.\n\nAdded regression tests for both paths. `./.python -m pytest tests/test_mixed_phase_shape_factor.py -q` passes: 2 tests."
+}

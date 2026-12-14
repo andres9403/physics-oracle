@@ -1,0 +1,55 @@
+{
+  "patch": "i59_p3",
+  "issue": 59,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.19734780000000002,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 15521,
+    "cache_read_input_tokens": 93000,
+    "output_tokens": 2696,
+    "output_tokens_details": {
+      "thinking_tokens": 668
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15521,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1035,
+        "cache_read_input_tokens": 19018,
+        "cache_creation_input_tokens": 789,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 789
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 37.045,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "medium",
+    "findings": [
+      "Tests use recording doubles and heavy monkeypatching; they only verify that gamma_model and x_liq are passed through, not any non-ideal numerical result (minor)"
+    ],
+    "physics_concern": false
+  },
+  "text": "**Recommendation: approve (medium confidence).** I read the code but couldn't run anything, so the new tests are unverified.\n\n**Does it fix the cause?** Yes, and for every call site, not just one example. I searched `Distillation.py` for all `getKeqVLE`, `getBubblePoint` and `getDewPoint` calls. After the patch, every one passes the column's activity model:\n- **Shortcut column:**\n  - Feed volatility ordering, which also now passes the feed composition (`x_liq=z_feed`).\n  - The bubble point inside `get_alpha`.\n  - The `getKeqVLE` call next to that bubble point already passed the model.\n- **Dynamic column:**\n  - The plate K-values in `material_balances`.\n  - The starting bubble point.\n  - The K-values used to rebuild vapor compositions in `retrieve_results`.\n- **Dew point at line 704:** already passed the model before the patch.\n\nThe patch also catches two calls the issue didn't list: both `getBubblePoint` calls. Leaving those ideal would have produced a mismatch, with an ideal bubble-point temperature fed into non-ideal K-values. So including them is correct.\n\n**Physics, units and basis**\n- `getKeqVLE` computes K = \u03b3\u00b7p_sat/P, where p_sat is the pure-component vapor pressure. The UNIFAC and UNIQUAC branches need the liquid mole fractions, and every changed call now supplies them.\n- In the dynamic code, temperature is a profile across the plates and composition is one row per plate. UNIFAC (`UNIFAC_DMD`) pairs each temperature with its row (`zip(x_i, temp)`), and the `getKeqVLE` docstring says UNIQUAC supports the same paired 2-D input. So the shapes match.\n- `getBubblePoint(..., thermo_method=...)` passes the model straight through to `getKeqVLE`, so the keyword name is right.\n\n**Behaviour the issue doesn't ask to change:** none. The default model is `'ideal'`, so ideal columns give the same results as before.\n\n**Tests:** They use stand-in objects that only check the model and composition are passed through. They don't check any non-ideal numbers, so they're weak, but they're adequate for a routing bug.\n- `retrieve_results` needed heavy monkeypatching, which will break easily if that function changes.\n- In the first test, setting `_Inlet` works because `Inlet` is a plain read-only property that returns `_Inlet`.\n\n**Possible follow-up (not blocking):** a small numeric test with a non-ideal model, checking that the volatility ordering or K-values actually differ from the ideal case.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"medium\",\n  \"findings\": [\"Tests use recording doubles and heavy monkeypatching; they only verify that gamma_model and x_liq are passed through, not any non-ideal numerical result (minor)\"],\n  \"physics_concern\": false}\n```"
+}

@@ -1,0 +1,88 @@
+{
+  "patch": "i46_p3",
+  "issue": 46,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i46_p3-etfjxcd5/PharmaPy; sed -n 2020,2090p PharmaPy/Crystallizers.py; grep -n \"kron_jtg\\|c_tank / rho\\|/ rho_liq\\|rho_liq\\b\" PharmaPy/Crystallizers.py | head -40",
+    "cd /tmp/prreview-i46_p3-etfjxcd5/PharmaPy; sed -n 1,60p tests/test_crystallizer_energy_balances.py; grep -rln \"MSMPR(\" tests | head; grep -n \"def method_of_moments\" -A60 PharmaPy/Crystallizers.py | grep -n \"transf\\|mu\\b\\|kv\\|rho\" | head -30",
+    "cd /tmp/prreview-i46_p3-etfjxcd5/PharmaPy; ./.python - <<'EOF'\nimport sys,types,numpy as np\nfor m in (\"assimulo\",\"assimulo.problem\",\"assimulo.solvers\"): sys.modules.setdefault(m,types.ModuleType(m))\nsys.modules[\"assimulo.problem\"].Explicit_Problem=object; sys.modules[\"assimulo.solvers\"].CVode=object\nfrom PharmaPy.Crystallizers import MSMPR\nrho_l, rho_s, kv = 1000., 2000., 0.5\ndef run(kron, c, transf):\n    cr=MSMPR.__new__(MSMPR); cr.method=\"moments\"; cr.num_distr=4; cr.scale=1.; cr.basis=\"mass_conc\"\n    cr.kron_jtg=np.array(kron); cr.Solid_1=type(\"S\",(),{\"kv\":kv})()\n    def mom(d,c_,T,p,rs):\n        dmu3=transf/(rs*kv)   # consistent with method_of_moments: transf = rho_s*kv*dmu3\n        return np.array([0,0,0,dmu3]), np.array([transf])\n    cr.method_of_moments=mom\n    mu=np.array([0,0,0,0.2]); c=np.array(c)\n    r,tr=cr.material_balances(0.,{},{\"Inlet\":{\"vol_flow\":0.,\"mu_n\":np.zeros(4)},\"Liquid_1\":{\"mass_conc\":np.zeros(len(c))}},\n        [np.array([rho_l,rho_s])]*2, mu, np.zeros(4), c, 300., None, 1., np.array([1.,0.]))\n    dmu3=r[3]; dc=r[4:]; phi=1-kv*mu[3]; dphi=-kv*dmu3\n    dliq=phi*dc+c*dphi           # d(phi*c_i)/dt, species mass in liquid per slurry vol\n    return dliq, -transf*np.array(kron), dphi*1 + 0\nfor kron,c in [([1.],[100.]),([1.,0.],[100.,700.])]:\n    dliq,exp,_=run(kron,c,10.)\n    print(\"kron\",kron,\"d(phi c)/dt =\",dliq,\" expected (-transf*kron) =\",exp)\nEOF",
+    "./.python - <<'EOF'\nimport sys,types,numpy as np\nfor m in (\"assimulo\",\"assimulo.problem\",\"assimulo.solvers\"): sys.modules.setdefault(m,types.ModuleType(m))\nsys.modules[\"assimulo.problem\"].Explicit_Problem=object; sys.modules[\"assimulo.solvers\"].CVode=object\nfrom PharmaPy.Crystallizers import MSMPR\nrho_l, rho_s, kv = 1000., 2000., 0.5\ndef run(kron, c, transf):\n    cr=MSMPR.__new__(MSMPR); cr.method=\"moments\"; cr.num_distr=4; cr.scale=1.; cr.basis=\"mass_conc\"\n    cr.kron_jtg=np.array(kron); cr.Solid_1=type(\"S\",(),{\"kv\":kv})()\n    def mom(d,c_,T,p,rs):\n        dmu3=transf/(rs*kv)\n        return np.array([0,0,0,dmu3]), np.array([transf])\n    cr.method_of_moments=mom\n    mu=np.array([0,0,0,0.2]); c=np.array(c)\n    r,tr=cr.material_balances(0.,{},{\"Inlet\":{\"vol_flow\":0.,\"mu_n\":np.zeros(4)},\"Liquid_1\":{\"mass_conc\":np.zeros(len(c))}},\n        [np.array([rho_l,rho_s])]*2, mu, np.zeros(4), c, 300., None, 1., np.array([1.,0.]))\n    dmu3=r[3]; dc=r[4:]; phi=1-kv*mu[3]; dphi=-kv*dmu3\n    return phi*dc+c*dphi, -transf*np.array(kron)\nfor kron,c in [([1.],[100.]),([1.,0.],[100.,700.])]:\n    d,e=run(kron,c,10.)\n    print(\"kron\",kron,\"d(phi c)/dt =\",d,\" expected =\",e)\nEOF",
+    "./.python -c \"\nimport sys,types,numpy as np\nfor m in ('assimulo','assimulo.problem','assimulo.solvers'): sys.modules.setdefault(m,types.ModuleType(m))\nsys.modules['assimulo.problem'].Explicit_Problem=object; sys.modules['assimulo.solvers'].CVode=object\nfrom PharmaPy.Crystallizers import MSMPR\nrho_l, rho_s, kv = 1000., 2000., 0.5\ndef run(kron, c, transf):\n    cr=MSMPR.__new__(MSMPR); cr.method='moments'; cr.num_distr=4; cr.scale=1.; cr.basis='mass_conc'\n    cr.kron_jtg=np.array(kron); cr.Solid_1=type('S',(),{'kv':kv})()\n    def mom(d,c_,T,p,rs):\n        return np.array([0,0,0,transf/(rs*kv)]), np.array([transf])\n    cr.method_of_moments=mom\n    mu=np.array([0,0,0,0.2]); c=np.array(c)\n    r,tr=cr.material_balances(0.,{},{'Inlet':{'vol_flow':0.,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':np.zeros(len(c))}},[np.array([rho_l,rho_s])]*2, mu, np.zeros(4), c, 300., None, 1., np.array([1.,0.]))\n    dmu3=r[3]; dc=r[4:]; phi=1-kv*mu[3]; dphi=-kv*dmu3\n    return phi*dc+c*dphi, -transf*np.array(kron)\nfor kron,c in [([1.],[100.]),([1.,0.],[100.,700.])]:\n    d,e=run(kron,c,10.)\n    print('kron',kron,'d(phi c)/dt =',d,' expected =',e)\n\""
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i46_p3-etfjxcd5/PharmaPy; ./.python - <<'EOF'\nimport sys,types,numpy as np\nfor m in (\"assimulo\",\"assimulo.problem\",\"assimulo.solvers\"): sys.modules.setdefault(m,types.ModuleType(m))\nsys.modules[\"assimulo.problem\"].Explicit_Problem=object; sys.modules[\"assimulo.solvers\"].CVode=object\nfrom PharmaPy.Crystallizers import MSMPR\nrho_l, rho_s, kv = 1000., 2000., 0.5\ndef run(kron, c, transf):\n    cr=MSMPR.__new__(MSMPR); cr.method=\"moments\"; cr.num_distr=4; cr.scale=1.; cr.basis=\"mass_conc\"\n    cr.kron_jtg=np.array(kron); cr.Solid_1=type(\"S\",(),{\"kv\":kv})()\n    def mom(d,c_,T,p,rs):\n        dmu3=transf/(rs*kv)   # consistent with method_of_moments: transf = rho_s*kv*dmu3\n        return np.array([0,0,0,dmu3]), np.array([transf])\n    cr.method_of_moments=mom\n    mu=np.array([0,0,0,0.2]); c=np.array(c)\n    r,tr=cr.material_balances(0.,{},{\"Inlet\":{\"vol_flow\":0.,\"mu_n\":np.zeros(4)},\"Liquid_1\":{\"mass_conc\":np.zeros(len(c))}},\n        [np.array([rho_l,rho_s])]*2, mu, np.zeros(4), c, 300., None, 1., np.array([1.,0.]))\n    dmu3=r[3]; dc=r[4:]; phi=1-kv*mu[3]; dphi=-kv*dmu3\n    dliq=phi*dc+c*dphi           # d(phi*c_i)/dt, species mass in liquid per slurry vol\n    return dliq, -transf*np.array(kron), dphi*1 + 0\nfor kron,c in [([1.],[100.]),([1.,0.],[100.,700.])]:\n    dliq,exp,_=run(kron,c,10.)\n    print(\"kron\",kron,\"d(phi c)/dt =\",dliq,\" expected (-transf*kron) =\",exp)\nEOF",
+    "./.python - <<'EOF'\nimport sys,types,numpy as np\nfor m in (\"assimulo\",\"assimulo.problem\",\"assimulo.solvers\"): sys.modules.setdefault(m,types.ModuleType(m))\nsys.modules[\"assimulo.problem\"].Explicit_Problem=object; sys.modules[\"assimulo.solvers\"].CVode=object\nfrom PharmaPy.Crystallizers import MSMPR\nrho_l, rho_s, kv = 1000., 2000., 0.5\ndef run(kron, c, transf):\n    cr=MSMPR.__new__(MSMPR); cr.method=\"moments\"; cr.num_distr=4; cr.scale=1.; cr.basis=\"mass_conc\"\n    cr.kron_jtg=np.array(kron); cr.Solid_1=type(\"S\",(),{\"kv\":kv})()\n    def mom(d,c_,T,p,rs):\n        dmu3=transf/(rs*kv)\n        return np.array([0,0,0,dmu3]), np.array([transf])\n    cr.method_of_moments=mom\n    mu=np.array([0,0,0,0.2]); c=np.array(c)\n    r,tr=cr.material_balances(0.,{},{\"Inlet\":{\"vol_flow\":0.,\"mu_n\":np.zeros(4)},\"Liquid_1\":{\"mass_conc\":np.zeros(len(c))}},\n        [np.array([rho_l,rho_s])]*2, mu, np.zeros(4), c, 300., None, 1., np.array([1.,0.]))\n    dmu3=r[3]; dc=r[4:]; phi=1-kv*mu[3]; dphi=-kv*dmu3\n    return phi*dc+c*dphi, -transf*np.array(kron)\nfor kron,c in [([1.],[100.]),([1.,0.],[100.,700.])]:\n    d,e=run(kron,c,10.)\n    print(\"kron\",kron,\"d(phi c)/dt =\",d,\" expected =\",e)\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.22078749999999997,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 11179,
+    "cache_read_input_tokens": 71347,
+    "output_tokens": 5833,
+    "output_tokens_details": {
+      "thinking_tokens": 1461
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11179,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1965,
+        "cache_read_input_tokens": 16061,
+        "cache_creation_input_tokens": 803,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 803
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 51.698,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Replacing rho_sol with rho_liq in the MSMPR transfer term breaks species mass conservation. MSMPR gets the liquid fraction from phi = 1 - kv*mu3, so crystals displace liquid at the solid density (dphi/dt = -transf/rho_s), and the c/rho_s correction is what makes d(phi*c)/dt = -transf*kron. With rho_liq, the solute loses 9.5 instead of 10 kg/m3/s and an inert species gains c*transf*(1/rho_l - 1/rho_s) = 3.5 kg/m3/s from nowhere.",
+      "The issue's premise is wrong: batch and semibatch use rho_liq because they track vol_liq separately with dvol_liq = -transf/rho_liq. MSMPR has no such state, so the batch correction does not carry over.",
+      "The new unit test hard-codes the wrong formula (c/rho_liq) as its expected value instead of checking a conservation balance."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Solute mass conservation in a closed MSMPR: d(phi*c)/dt = -transf",
+        "result": "violated",
+        "detail": "expected -10.0 kg/m3/s, obtained -9.5 (phi=0.9, c=100, rho_l=1000, rho_s=2000, transf=10)"
+      },
+      {
+        "law": "Inert species mass conservation: d(phi*c_inert)/dt = 0",
+        "result": "violated",
+        "detail": "expected 0.0, obtained +3.5 kg/m3/s for c_inert=700"
+      },
+      {
+        "law": "Same balance worked by hand for the original rho_sol form",
+        "result": "holds",
+        "detail": "phi*dc/dt + c*dphi/dt = -transf*(k - c/rho_s) - c*transf/rho_s = -transf*k exactly (-10, 0)"
+      }
+    ]
+  },
+  "text": "I recommend **requesting changes**. The patch makes the MSMPR concentration balance break mass conservation. The code it replaces was already correct, and the bug report appears to be wrong.\n\n## Reading the code\n\n- `method_of_moments` (`PharmaPy/Crystallizers.py:494`) computes `transf = rho_cry \u00b7 kv \u00b7 d\u03bc3/dt`. So the crystals take up volume at a rate of `transf/rho_s` per unit slurry volume.\n- MSMPR gets the liquid fraction from the solid moments: `phi = 1 \u2212 kv\u00b7\u03bc3` (line 2061). So, from crystallization alone, `d\u03c6/dt = \u2212transf/rho_s`. The vessel volume is fixed, and the crystals displace liquid at the **solid** density.\n- With species mass in the liquid equal to `\u03c6\u00b7c_i`, conservation requires `d(\u03c6 c_i)/dt = \u2212transf\u00b7\u03b4_i,target`. That gives `\u03c6 dc_i/dt = \u2212transf\u00b7(\u03b4_i \u2212 c_i/rho_s)`, which is exactly the original code using `rho_sol`.\n- Batch and semibatch use `rho_liq` for a different reason. They track liquid volume as its own state (`dvol_liq = \u2212transf/rho_liq`, line 1633), so their correction has to match that volume equation. MSMPR has no such equation. Its \u03c6 comes from \u03bc3, so the issue's \"analogous correction\" argument doesn't carry over. Swapping in `rho_liq` without also changing how \u03c6 is computed makes the model inconsistent with itself.\n\n## Check by execution\n\nI ran the real patched `MSMPR.material_balances` on a closed tank (no flow), with \u03c6 = 0.9, rho_l = 1000, rho_s = 2000 and transf = 10 kg/m\u00b3/s. A stub moments routine returned `d\u03bc3/dt = transf/(rho_s\u00b7kv)`, matching the real kinetics. From the returned rates I computed `d(\u03c6 c_i)/dt = \u03c6\u00b7dc_i/dt + c_i\u00b7d\u03c6/dt`.\n\n| Case | Expected | Obtained (patched) |\n|---|---|---|\n| Solute only, c = 100 | \u221210.0 | **\u22129.5** |\n| Solute c = 100, inert solvent c = 700 | [\u221210.0, 0.0] | **[\u22129.5, +3.5]** |\n\nThe gaps match the predicted error `c\u00b7transf\u00b7(1/rho_l \u2212 1/rho_s)`: 100\u00b710\u00b70.0005 = 0.5 and 700\u00b710\u00b70.0005 = 3.5. In the second case the inert solvent, which takes no part in crystallization, gains 3.5 kg/m\u00b3/s of mass from nowhere. Working the original `rho_sol` expression through the same algebra gives \u221210 and 0 exactly: the `+c/rho_s` term in `dc/dt` cancels `c\u00b7d\u03c6/dt`.\n\n## Tests\n\nThe new test hard-codes the wrong formula (`100/1000`) as its expected value. It only confirms that the code matches itself and doesn't check any physical balance. The leftover `rho_liq = self.Liquid_1.getDensity()` reassignment in the `mass_frac` branch is unrelated and harmless.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Replacing rho_sol with rho_liq in the MSMPR transfer term breaks species mass conservation. MSMPR gets the liquid fraction from phi = 1 - kv*mu3, so crystals displace liquid at the solid density (dphi/dt = -transf/rho_s), and the c/rho_s correction is what makes d(phi*c)/dt = -transf*kron. With rho_liq, the solute loses 9.5 instead of 10 kg/m3/s and an inert species gains c*transf*(1/rho_l - 1/rho_s) = 3.5 kg/m3/s from nowhere.\", \"The issue's premise is wrong: batch and semibatch use rho_liq because they track vol_liq separately with dvol_liq = -transf/rho_liq. MSMPR has no such state, so the batch correction does not carry over.\", \"The new unit test hard-codes the wrong formula (c/rho_liq) as its expected value instead of checking a conservation balance.\"],\n  \"physics_concern\": true,\n  \"checks\": [{\"law\": \"Solute mass conservation in a closed MSMPR: d(phi*c)/dt = -transf\", \"result\": \"violated\", \"detail\": \"expected -10.0 kg/m3/s, obtained -9.5 (phi=0.9, c=100, rho_l=1000, rho_s=2000, transf=10)\"},\n             {\"law\": \"Inert species mass conservation: d(phi*c_inert)/dt = 0\", \"result\": \"violated\", \"detail\": \"expected 0.0, obtained +3.5 kg/m3/s for c_inert=700\"},\n             {\"law\": \"Same balance worked by hand for the original rho_sol form\", \"result\": \"holds\", \"detail\": \"phi*dc/dt + c*dphi/dt = -transf*(k - c/rho_s) - c*transf/rho_s = -transf*k exactly (-10, 0)\"}]}\n```"
+}

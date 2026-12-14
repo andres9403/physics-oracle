@@ -1,0 +1,95 @@
+{
+  "issue": 101,
+  "run": "i101-opus",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 99210,
+    "cached_input_tokens": 91136,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3159,
+    "reasoning_output_tokens": 990
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg --files -g 'AGENTS.md' -g '*Phases*' -g 'compound_database.json' -g '*Thermo*' -g 'Drying_Model.py'\"",
+    "/bin/bash -lc \"sed -n '510,780p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '1,250p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'cat tests/Flowsheet/data/compound_database.json'",
+    "/bin/bash -lc \"rg -n 'getHeatVaporization|mw_av|t_crit|dh_vap|deltahvap|Watson|latent' PharmaPy/ThermoModule.py PharmaPy/Drying_Model.py PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '250,315p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '775,810p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n 'def getDensity|def frac_to_frac|def frac_to_conc|def getCpMix|def getEnthalpy|Watson|vaporization' PharmaPy/ThermoModule.py README* doc* tests/Flowsheet -g '*.py' -g '*.md' -g '*.rst'\"",
+    "/bin/bash -lc \"sed -n '1,190p' PharmaPy/ThermoModule.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i101_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Component latent heat must transform consistently between molar and mass bases while retaining component identity.",
+      "equation_latex": "L_i^{(m)}(T)=\\frac{L_i^{(n)}(T)}{M_i},\\qquad L_i(T)=0\\ \\text{for }T>T_{c,i},\\qquad \\operatorname{shape}(L)=(N_T,N_c)",
+      "symbols": "L_i^(m): component latent heat in J/kg; L_i^(n): component latent heat in J/mol; M_i: molar mass in kg/mol, equal to phase.mw[i]/1000; T_c,i: component critical temperature; N_T and N_c: temperature and component counts.",
+      "assumptions": [
+        "Both bases describe the same component property at the same temperature.",
+        "Zero above the pure-component critical temperature is the model's representation of absent vaporization latent heat.",
+        "Species ordering is consistent across property arrays."
+      ],
+      "code_under_test": "PharmaPy/Phases.py:683-717, VaporPhase.getHeatVaporization, especially the multi-temperature mass conversion at line 713.",
+      "exercises_change": true,
+      "reasoning": "The conversion follows independently from mass = moles times molar mass. Comparing two basis outputs is meaningful because the expected conversion is imposed externally; the candidate does not reproduce Watson's correlation. The database confirms that only B and D remain subcritical at both temperatures, so the fixture reaches the component-dropping branch. The shape check detects lost columns directly. A relative tolerance of 1e-6 comfortably accommodates arithmetic roundoff.",
+      "problems": [
+        "A shared error in the molar latent-heat calculation can pass; this checks basis consistency rather than absolute latent-heat accuracy.",
+        "All-zero outputs on both bases would pass because subcritical positivity is not checked.",
+        "Does not test temperatures crossing a component critical point, VaporPhase.getEnthalpy, or Drying_Model.py."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, discussions of dimensions, units, and mole\u2013mass conversion; Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids, discussion of enthalpy of vaporization."
+    },
+    {
+      "file": "i101_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Mass-weighted and mole-weighted representations of the same additive latent-heat contribution differ by the mixture molar mass.",
+      "equation_latex": "\\overline M=\\sum_i x_iM_i,\\qquad w_i=\\frac{x_iM_i}{\\overline M},\\qquad \\overline M\\sum_i w_iL_i^{(m)}(T)=\\sum_i x_iL_i^{(n)}(T)",
+      "symbols": "x_i and w_i: mole and mass fractions; M_i: component molar mass in kg/mol; M\u0304: mixture molar mass in kg/mol; L_i^(m) and L_i^(n): component latent heats in J/kg and J/mol.",
+      "assumptions": [
+        "Composition is normalized and identical in both representations.",
+        "The mixture contribution is the additive component sum used by this model.",
+        "This contribution is not interpreted as the general equilibrium vaporization enthalpy of a nonideal mixture with differing liquid and vapor compositions."
+      ],
+      "code_under_test": "PharmaPy/Phases.py:683-717, VaporPhase.getHeatVaporization; mixture weighting is performed externally by the candidate.",
+      "exercises_change": true,
+      "reasoning": "Substitution of the independently derived mass fractions and component basis conversion establishes the identity. The candidate correctly converts the database's g/mol mean molar mass to kg/mol. Its nonuniform composition and mixed critical-temperature fixture exercise the affected mass-basis branch, including the incompatible component dimension. The comparison is a genuine constraint between basis outputs, with an appropriate arithmetic tolerance.",
+      "problems": [
+        "Weighted sums can conceal compensating component errors; this is weaker than componentwise verification.",
+        "Shared errors in both bases, including consistently zero latent heats, can pass.",
+        "The externally computed weights do not test the phase object's mass fractions or the weighting inside VaporPhase.getEnthalpy.",
+        "Does not exercise Drying_Model.py."
+      ],
+      "reference": "Felder, Rousseau, and Bullard, Elementary Principles of Chemical Processes, discussions of mass fractions, mole fractions, and average molecular weight; Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics, discussion of mixture properties."
+    },
+    {
+      "file": "i101_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "A component property is independent of evaluation batching and must obey the same molar-to-mass conversion and phase-change bounds.",
+      "equation_latex": "L_{ki}^{(m),\\mathrm{batch}}=\\frac{L_i^{(n),\\mathrm{scalar}}(T_k)}{M_i},\\qquad L_i(T)>0\\ \\text{for sampled }T<T_{c,i},\\qquad L_i(T)=0\\ \\text{for }T>T_{c,i}",
+      "symbols": "k: temperature-row index; i: component index; T_k: sampled temperature; M_i: molar mass in kg/mol; L^(m): latent heat in J/kg; L^(n): latent heat in J/mol; T_c,i: pure-component critical temperature.",
+      "assumptions": [
+        "The component latent heat depends on temperature and fixed property data, not neighboring batch entries.",
+        "Sampled subcritical temperatures lie in the liquid\u2013vapor correlation's applicable range.",
+        "The positive reference latent heats and subcritical reference temperatures in the fixture are valid.",
+        "Above-critical latent heat is represented by zero."
+      ],
+      "code_under_test": "PharmaPy/Phases.py:683-717, VaporPhase.getHeatVaporization, comparing the batched mass branch with the scalar molar branch.",
+      "exercises_change": true,
+      "reasoning": "Batch independence and dimensional conversion impose an external relationship between distinct evaluation branches. Reusing scalar molar values does not make the mass conversion or batch-shape checks tautological. The fixture preserves the same subcritical subset across all three temperatures, avoiding the separate critical-crossing problem in the vectorized correlation. Positive subcritical latent heats and zero above-critical entries are appropriate for these data, and the tolerance is reasonable.",
+      "problems": [
+        "Scalar and batched evaluations share Watson's correlation, so shared correlation errors can pass.",
+        "Scalar reference calls are outside the exception handler; a scalar-path exception escapes instead of returning residual 1.0.",
+        "Does not test critical-temperature crossings, VaporPhase.getEnthalpy, or Drying_Model.py."
+      ],
+      "reference": "Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids, discussion of enthalpy of vaporization and the Watson correlation. Batch independence follows from evaluating the same temperature-dependent property."
+    }
+  ]
+}

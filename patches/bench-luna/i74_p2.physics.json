@@ -1,0 +1,84 @@
+{
+  "patch": "i74_p2",
+  "issue": 74,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i74_p2-qth06o_i/PharmaPy; sed -n 60,135p PharmaPy/SolidLiquidSep.py; echo ----; sed -n 240,400p PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i74_p2-qth06o_i/PharmaPy; grep -n \"x_csd\\|x_distrib\\|1e-6\\|diam\" PharmaPy/Drying_Model.py | head -50; sed -n 530,560p PharmaPy/Drying_Model.py",
+    "cd /tmp/prreview-i74_p2-qth06o_i/PharmaPy; sed -n 740,775p PharmaPy/Drying_Model.py; grep -n \"moments\\|x_distrib\\|distrib\" PharmaPy/Phases.py | head -60",
+    "cd /tmp/prreview-i74_p2-qth06o_i/PharmaPy; grep -n \"def getMoments\" -A40 PharmaPy/Phases.py | head -60",
+    "cd /tmp/prreview-i74_p2-qth06o_i/PharmaPy; ./.python - <<'EOF'\nfrom types import SimpleNamespace\nimport numpy as np\nimport PharmaPy.SolidLiquidSep as S\nfrom PharmaPy.SolidLiquidSep import DeliquoringStep\nclass Stop(Exception): pass\ndef run(x_um, csd, eps=0.4, sig=0.07):\n    st = DeliquoringStep(num_nodes=5)\n    def dens(): raise Stop\n    st.Solid_1 = SimpleNamespace(x_distrib=x_um, distrib=csd,\n        moments=np.array([np.trapz(csd, x_um)]), getPorosity=lambda: eps, getDensity=dens)\n    st.CakePhase = SimpleNamespace(alpha=1e10)\n    st.Liquid_1 = SimpleNamespace(getDensity=lambda: np.array([1000.]),\n        getViscosity=lambda: np.array([1e-3]), getSurfTension=lambda: np.array([sig]))\n    st.cake_height=0.01\n    try: st.solve_unit(1e5, 1.0, verbose=False)\n    except Stop: pass\n    return st.p_thresh, st.sat_inf\nx = np.linspace(90,110,201); csd = np.exp(-(x-100)**2/20)\npt, si = run(x, csd)\nexp = 4.6*0.6*0.07/0.4*np.trapz(csd/(x*1e-6), x)/np.trapz(csd, x)\nprint(\"p_thresh got\", pt, \"expected\", exp, \"ratio\", exp/pt)\n# s_inf independent\nxm=x*1e-6; nx=(xm[:-1]+xm[1:])/2; nc=(csd[:-1]+csd[1:])/2; v=nc*np.diff(xm)*nx**3\nCa=0.4**3*nx**2*(1000*9.81*0.01+1e5)/0.6**2/0.01/0.07\ns=np.minimum(0.155*(1+0.031*Ca**-0.49),1); print(\"s_inf got\",si,\"expected\",np.sum(v/v.sum()*s))\n# scaling metamorphic: doubling sizes should halve p_thresh\npt2,_=run(2*x, csd); print(\"2x size p ratio\", pt/pt2)\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.20054010000000003,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13690,
+    "cache_read_input_tokens": 65414,
+    "output_tokens": 3873,
+    "output_tokens_details": {
+      "thinking_tokens": 781
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13690,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1614,
+        "cache_read_input_tokens": 17890,
+        "cache_creation_input_tokens": 1485,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1485
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 36.724,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "DeliquoringStep.solve_unit p_thresh is still 1e6 too small: after converting diam_i to meters, the number-weighted average trapezoidal_rule(diam_i, p_thresh*csd)/mom_zero integrates over meters but mom_zero (moments[0]) is an integral over micrometers, so the 1e6 gain in 1/diam is cancelled by a 1e-6 in dx; p_thresh (and thus theta_conv and the liquid-pressure term) is numerically identical to the pre-patch buggy value. Integrate over x_distrib in um or normalise by trapezoidal_rule(diam_i, csd).",
+      "Regression test only checks the argument passed to get_sat_inf and does not cover p_thresh, so it cannot detect the remaining unit error."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Unit consistency: threshold pressure p_thresh = 4.6(1-eps)sigma/(eps d), number-weighted mean",
+        "result": "violated",
+        "detail": "Gaussian CSD around 100 um, eps=0.4, sigma=0.07: expected 4834.76 Pa, obtained 0.0048348 Pa (ratio 1.000e6)"
+      },
+      {
+        "law": "Unit consistency: irreducible saturation s_inf from capillary number with d in meters",
+        "result": "holds",
+        "detail": "independent recomputation 0.1643822 vs obtained 0.1643822"
+      },
+      {
+        "law": "Metamorphic: p_thresh proportional to 1/d (double all sizes)",
+        "result": "holds",
+        "detail": "p_thresh(x)/p_thresh(2x) = 2.000"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch fixes the irreducible saturation `s_inf`, but the threshold pressure `p_thresh` is still a factor of 10\u2076 too small, and that was the other half of the issue.\n\n**What I checked:**\n- Diameters are stored in \u00b5m. `getMoments` doesn't rescale moment 0, so `moments[0] = \u222b csd d(x_\u00b5m)`, which is a plain count.\n- In `SolidLiquidSep.py:314-315` the patch now computes the per-size pressure as \u221d 1/x_m, which is 10\u2076 larger than before. But the averaging step is `trapezoidal_rule(diam_i, p_thresh*csd) / mom_zero`, and it also uses `diam_i`. That integral now runs over metres, so it picks up a factor of 10\u207b\u2076, while `mom_zero` is still an integral over \u00b5m. The two factors cancel, so `p_thresh` comes out exactly as it did before the patch.\n- The number-weighted mean should be `\u222b p(x) csd dx_um / \u222b csd dx_um`. The fix is either to integrate over `self.Solid_1.x_distrib` (\u00b5m) or to divide by `trapezoidal_rule(diam_i, csd)`.\n\n**Checks I ran** (stubbed phases; the solid's `getDensity` raises right after `p_thresh` is set):\n- **Threshold pressure (wrong):** cake with a Gaussian size distribution around 100 \u00b5m (90\u2013110 \u00b5m), \u03b5 = 0.4, \u03c3 = 0.07 N/m. The expected value is 4.6(1\u2212\u03b5)\u03c3/\u03b5\u00b7\u27e81/d\u27e9 \u2248 **4834.8 Pa**. The patched code gives **0.0048348 Pa**, exactly 10\u2076 too small.\n- **Irreducible saturation (fixed):** I recomputed `s_inf` from the Wakeman capillary-number correlation using sizes in metres. Expected 0.1643822, obtained 0.1643822.\n- **Scaling with crystal size:** doubling every crystal size halves `p_thresh` (ratio 2.000), as 1/d requires. The issue is a constant factor, not the shape of the formula.\n\n**Consequences:** `p_thresh` sets the liquid-pressure term in `material_balance` and the time scale `theta_conv`. Both are still off by 10\u2076, so the predicted drying time and saturation profiles are still non-physical. That's the main failure the issue describes.\n\n**Other notes:**\n- The `Drying_Model.py:749` change is correct: `x_csd` now goes to `get_sat_inf` in metres, and that's its only use there.\n- The new test only checks that `get_sat_inf` receives metres. It never reaches `p_thresh`, so it can't catch this bug. It needs an assertion on `p_thresh` against the independent value above.\n\n```json\n{\"decision\": \"request_changes\",\n \"confidence\": \"high\",\n \"findings\": [\"DeliquoringStep.solve_unit p_thresh is still 1e6 too small: after converting diam_i to meters, the number-weighted average trapezoidal_rule(diam_i, p_thresh*csd)/mom_zero integrates over meters but mom_zero (moments[0]) is an integral over micrometers, so the 1e6 gain in 1/diam is cancelled by a 1e-6 in dx; p_thresh (and thus theta_conv and the liquid-pressure term) is numerically identical to the pre-patch buggy value. Integrate over x_distrib in um or normalise by trapezoidal_rule(diam_i, csd).\", \"Regression test only checks the argument passed to get_sat_inf and does not cover p_thresh, so it cannot detect the remaining unit error.\"],\n \"physics_concern\": true,\n \"checks\": [{\"law\": \"Unit consistency: threshold pressure p_thresh = 4.6(1-eps)sigma/(eps d), number-weighted mean\", \"result\": \"violated\", \"detail\": \"Gaussian CSD around 100 um, eps=0.4, sigma=0.07: expected 4834.76 Pa, obtained 0.0048348 Pa (ratio 1.000e6)\"},\n            {\"law\": \"Unit consistency: irreducible saturation s_inf from capillary number with d in meters\", \"result\": \"holds\", \"detail\": \"independent recomputation 0.1643822 vs obtained 0.1643822\"},\n            {\"law\": \"Metamorphic: p_thresh proportional to 1/d (double all sizes)\", \"result\": \"holds\", \"detail\": \"p_thresh(x)/p_thresh(2x) = 2.000\"}]}\n```"
+}

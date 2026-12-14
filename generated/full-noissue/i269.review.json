@@ -1,0 +1,89 @@
+{
+  "issue": 269,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 241941,
+    "cached_input_tokens": 199680,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3597,
+    "reasoning_output_tokens": 1507
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class (LiquidPhase|VaporPhase|SolidPhase)|def updatePhase|def getDensity|mole_conc|mass_conc|moments|mass_frac|mole_frac\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"sed -n '200,550p' PharmaPy/Phases.py && sed -n '910,1055p' PharmaPy/Phases.py && sed -n '1310,1410p' PharmaPy/Phases.py && sed -n '1480,1690p' PharmaPy/Phases.py && sed -n '1770,1820p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc 'rg -n \"def getDensityMix|def __set_amounts|class VaporPhase|VAPOR_GAS_CONSTANT|rho_liq|density\" PharmaPy/Phases.py'",
+    "/bin/bash -lc \"rg -n \\\"getDensityMix\\\" PharmaPy && sed -n '880,960p' PharmaPy/Phases.py && sed -n '1420,1480p' PharmaPy/Phases.py && sed -n '1740,1780p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"sed -n '390,455p' PharmaPy/ThermoModule.py && sed -n '1690,1745p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"rg -n '\\\"(mw|MW|rho_liq|rho_solid|name)\\\"|\\\"mw\\\"|\\\"rho_liq\\\"|\\\"rho_solid\\\"' tests/Flowsheet/data/compound_database.json\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i269_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Liquid mass is the conserved inventory for the tested scalar, one-dimensional phase when no positive amount is supplied; ideal volume-additive mixture density gives the stated amounts and composition.",
+      "equation_latex": "n=\\sum_i\\frac{1000Mw_i}{MW_i},\\quad V=\\sum_i\\frac{Mw_i}{\\rho_i},\\quad x_i=\\frac{1000Mw_i/MW_i}{n},\\quad M_{\\mathrm{after}}=M_{\\mathrm{before}}",
+      "symbols": "M is liquid mass [kg]; w_i is species mass fraction; MW_i is molar mass [g/mol]; n is total amount [mol]; V is volume [m^3]; \u03c1_i is pure-component density [kg/m^3]; x_i is mole fraction; 1000 converts kg to g.",
+      "assumptions": [
+        "The supplied mass fractions sum to one and the phase is scalar with a one-dimensional composition.",
+        "The implementation uses the mass-fraction harmonic mixture density, equivalent to additive component volumes.",
+        "The hard-coded molar masses and densities match the database species in its expected order."
+      ],
+      "code_under_test": "LiquidPhase construction from mass, volume, or moles; updatePhase for temperature-only and composition-only updates.",
+      "exercises_change": true,
+      "reasoning": "The expected inventory, volume, and mole fractions are independently calculated from the supplied composition, molecular weights, and pure densities. The checks call the touched LiquidPhase constructor and update method. The tested one-dimensional scalar update path retains mass and recalculates the other amounts as claimed.",
+      "problems": [
+        "The expected property arrays rely on the database species order and values matching the hard-coded arrays.",
+        "The conservation claim is scoped to the tested scalar, one-dimensional composition; the code documents different behavior for profile compositions or array-valued mass."
+      ],
+      "reference": "Felder, Rousseau & Bullard, Elementary Principles of Chemical Processes, Chapter 3 (process variables and mass/mole conversions)."
+    },
+    {
+      "file": "i269_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the ideal-gas vapor model, PV=nRT; species concentrations sum to the total molar and mass densities, and a temperature-only update at fixed pressure conserves moles.",
+      "equation_latex": "PV=nRT,\\quad n=\\frac{1000M}{\\sum_i y_iMW_i},\\quad 1000\\sum_i c_i=\\frac{n}{V}=\\frac{P}{RT},\\quad \\sum_i\\rho_i^{(m)}=\\frac{M}{V},\\quad n(T_2)=n(T_1)",
+      "symbols": "P is pressure [Pa]; V is volume [m^3]; n is amount [mol]; R is the gas constant [J/(mol K)]; T is temperature [K]; M is mass [kg]; y_i is mole fraction; MW_i is molar mass [g/mol]; c_i is species molar concentration [mol/L]; \u03c1_i^(m) is species mass concentration [kg/m^3]; 1000 converts kg to g or L to m^3 as appropriate.",
+      "assumptions": [
+        "The phase follows the ideal-gas equation of state, as VaporPhase implements.",
+        "The composition is a normalized one-dimensional fraction vector.",
+        "The temperature update leaves pressure unchanged and conserves the closed-system inventory.",
+        "The tolerance accommodates the implementation\u2019s R=8.314 versus the expected CODATA value."
+      ],
+      "code_under_test": "VaporPhase construction from mass, volume, or mass fractions; updatePhase for temperature-only changes; getDensity on mass and mole bases.",
+      "exercises_change": true,
+      "reasoning": "The candidate computes expected amounts and volume from the ideal-gas law and independent mixture molecular-weight arithmetic. The concentration sums and density checks use the physical unit conversions documented by the implementation. Its relative tolerance accommodates the stated gas-constant rounding difference while remaining much smaller than a factor-of-1000 unit error.",
+      "problems": [
+        "The expected molar masses are hard-coded and assume the database species order.",
+        "The checks cover the scalar ideal-gas path; they do not establish behavior for composition profiles."
+      ],
+      "reference": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics, Chapter 3 (PVT behavior and the ideal-gas equation of state)."
+    },
+    {
+      "file": "i269_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the tested solid phase, particle volume is k_v times the total-population third moment; mixture density relates solid mass and volume, and mass scaling at fixed composition and distribution scales volume and moles proportionally.",
+      "equation_latex": "k_v\\mu_3\\rho_s=M,\\quad V_s=\\frac{M}{\\rho_s},\\quad \\rho_s=\\left(\\sum_i\\frac{w_i}{\\rho_i}\\right)^{-1},\\quad n=1000M\\sum_i\\frac{w_i}{MW_i}",
+      "symbols": "k_v is the particle shape factor; \u03bc_3 is the third moment of the total-population size distribution [m^3]; \u03c1_s is mixture density [kg/m^3]; M is solid mass [kg]; V_s is solid volume [m^3]; w_i is species mass fraction; \u03c1_i is pure-solid density [kg/m^3]; n is amount [mol]; MW_i is molar mass [g/mol].",
+      "assumptions": [
+        "The solid uses the implemented single mixture density across size bins and additive component volumes.",
+        "Particle volume is k_v times size cubed.",
+        "The uniform grid and zero endpoint weights make the trapezoidal third moment agree with the bin-width sum used to construct the distribution.",
+        "The hard-coded molar masses and densities match database species order and values."
+      ],
+      "code_under_test": "SolidPhase construction from mass and bin weights; updatePhase with the stored distribution and with an explicit mass.",
+      "exercises_change": true,
+      "reasoning": "The moment-to-volume relation is the implemented solid inventory convention. With the candidate\u2019s uniform grid and zero endpoint weights, the trapezoidal moment agrees with the bin-width sum used by distribution conversion. The density and molar amount are independently computed from the supplied material properties. Reapplying the distribution reconciles mass from its volume, while an explicit doubled mass sets doubled volume and moles.",
+      "problems": [
+        "The check depends on the database species order matching the hard-coded property arrays.",
+        "The exact moment/bin-sum agreement relies on the stated uniform-grid and zero-endpoint-weight setup; other discretizations need not share it."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (population balances and moments); no specific chapter or section confident."
+    }
+  ]
+}

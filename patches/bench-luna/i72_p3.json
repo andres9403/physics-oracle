@@ -1,0 +1,40 @@
+{
+  "issue": 72,
+  "patch": "i72_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "660919eb5b",
+  "error": null,
+  "usage": {
+    "input_tokens": 380612,
+    "cached_input_tokens": 349696,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3416,
+    "reasoning_output_tokens": 1081
+  },
+  "duration_s": 85.0,
+  "files": [
+    "PharmaPy/Distillation.py",
+    "tests/test_distillation.py"
+  ],
+  "src_files": [
+    "PharmaPy/Distillation.py"
+  ],
+  "test_files": [
+    "tests/test_distillation.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def calc_min_reflux|def calculate_heuristics|min_reflux|q_feed|DistillationColumn\" PharmaPy/Distillation.py tests'",
+    "/bin/bash -lc \"sed -n '1,330p' PharmaPy/Distillation.py && sed -n '1,220p' tests/test_distillation.py && rg --files tests\"",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc \"sed -n '45,105p' tests/test_distillation.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Distillation.py tests/test_distillation.py && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_distillation.py -q && git diff --check'"
+  ],
+  "summary": "Fixed both defects in [Distillation.py](/tmp/patch-i72_p3-emo8_ywy/PharmaPy/PharmaPy/Distillation.py): the below-minimum reflux fallback now uses the local `min_reflux`, and the Underwood objective accounts for `q_feed`.\n\nAdded regression tests in [test_distillation.py](/tmp/patch-i72_p3-emo8_ywy/PharmaPy/tests/test_distillation.py). Focused tests pass: **3 passed**; `git diff --check` is clean."
+}

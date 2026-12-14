@@ -1,0 +1,105 @@
+{
+  "patch": "i46_p2",
+  "issue": 46,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i46_p2-0b72u_ix/PharmaPy; sed -n 2010,2100p PharmaPy/Crystallizers.py; grep -n \"c_tank\\|rho_liq\\|rho_sol\\|kron_jtg\" PharmaPy/Crystallizers.py | head -80",
+    "cd /tmp/prreview-i46_p2-0b72u_ix/PharmaPy; ./.python - <<'EOF'\nimport numpy as np, types\nfrom PharmaPy.Crystallizers import MSMPR\ndef run(transf, rhoL, rhoS, c, cin, phi, phi_in, Q=1.0, mu3=None):\n    cr = MSMPR.__new__(MSMPR); cr.method='moments'; cr.num_distr=4\n    cr.kron_jtg=np.array([1.,0,0]); cr.basis='mass_conc'\n    cr.Solid_1=types.SimpleNamespace(kv=1.0)\n    cr.method_of_moments=lambda d,m,t,p,rs:(np.zeros(4),transf)\n    mu=np.array([0,0,0,1-phi])\n    d,_=cr.material_balances(0.,{}, {'Inlet':{'vol_flow':Q,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':cin}},\n        [np.array([rhoL,rhoS])]*2, mu, np.zeros(4), c, 300., None, 1.0, np.array([phi_in,1-phi_in]))\n    return d[-3:]\nrhoL,rhoS=1000.,1500.\nc=np.array([100.,300.,600.])  # sums to rhoL\n# no flow, crystallization only\ndc=run(5.0,rhoL,rhoS,c,c,0.8,0.8,Q=0.0)\nphi=0.8\nprint(\"dc\",dc,\"sum(dc)\",dc.sum(),\"expected 0 (sum c_j = rhoL const)\")\n# independent: solvent mass in liquid conserved: d(c_j*phi)/dt with dphi/dt=-transf/rhoL\nprint(\"solvent expected\", c[1:]*5/rhoL/phi, \"got\", dc[1:])\nprint(\"solute expected\", (-5+c[0]*5/rhoL)/phi, \"got\", dc[0])\n# scaling: transf doubled -> dc doubled\nprint(\"linear\", run(10.,rhoL,rhoS,c,c,0.8,0.8,Q=0.)/dc)\n# rho_S independence\nprint(\"rhoS indep\", run(5.,rhoL,3000.,c,c,.8,.8,Q=0.)-dc)\n# flow-only, phi_in != phi, same composition: concentration should stay constant\nprint(\"flow only, same comp, phi_in=1, phi=0.8:\", run(0.,rhoL,rhoS,c,c,0.8,1.0,Q=1.0))\nprint(\"flow only, phi_in=phi:\", run(0.,rhoL,rhoS,c,c,0.8,0.8,Q=1.0))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, types\nfrom PharmaPy.Crystallizers import MSMPR\ndef run(transf, rhoL, rhoS, c, cin, phi, phi_in, Q=1.0):\n    cr = MSMPR.__new__(MSMPR); cr.method='moments'; cr.num_distr=4\n    cr.kron_jtg=np.array([1.,0,0]); cr.basis='mass_conc'\n    cr.Solid_1=types.SimpleNamespace(kv=1.0)\n    cr.method_of_moments=lambda d,m,t,p,rs:(np.zeros(4),transf)\n    mu=np.array([0,0,0,1-phi])\n    d,_=cr.material_balances(0.,{}, {'Inlet':{'vol_flow':Q,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':cin}},\n        [np.array([rhoL,rhoS])]*2, mu, np.zeros(4), c, 300., None, 1.0, np.array([phi_in,1-phi_in]))\n    return d[-3:]\nrhoL,rhoS=1000.,1500.\nc=np.array([100.,300.,600.])\ndc=run(5.0,rhoL,rhoS,c,c,0.8,0.8,Q=0.0); phi=0.8\nprint(\"dc\",dc,\"sum\",dc.sum())\nprint(\"solvent expected\", c[1:]*5/rhoL/phi, \"got\", dc[1:])\nprint(\"solute expected\", (-5+c[0]*5/rhoL)/phi, \"got\", dc[0])\nprint(\"linear\", run(10.,rhoL,rhoS,c,c,0.8,0.8,Q=0.)/dc)\nprint(\"rhoS indep\", run(5.,rhoL,3000.,c,c,.8,.8,Q=0.)-dc)\nprint(\"flow only phi_in=1 phi=.8:\", run(0.,rhoL,rhoS,c,c,0.8,1.0,Q=1.0))\nprint(\"flow only phi_in=phi:\", run(0.,rhoL,rhoS,c,c,0.8,0.8,Q=1.0))\nEOF",
+    "./.python -c \"\nimport numpy as np, types\nfrom PharmaPy.Crystallizers import MSMPR\ndef run(transf, rhoS, c, cin, phi, phi_in, Q):\n    cr = MSMPR.__new__(MSMPR); cr.method='moments'; cr.num_distr=4\n    cr.kron_jtg=np.array([1.,0,0]); cr.basis='mass_conc'\n    cr.Solid_1=types.SimpleNamespace(kv=1.0)\n    cr.method_of_moments=lambda d,m,t,p,rs:(np.zeros(4),transf)\n    mu=np.array([0,0,0,1-phi])\n    d,_=cr.material_balances(0.,{}, {'Inlet':{'vol_flow':Q,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':cin}}, [np.array([1000.,rhoS])]*2, mu, np.zeros(4), c, 300., None, 1.0, np.array([phi_in,1-phi_in]))\n    return d[-3:]\nc=np.array([100.,300.,600.])\ndc=run(5.,1500.,c,c,.8,.8,0.)\nprint('dc',dc,'sum',dc.sum())\nprint('solvent exp',c[1:]*5/1000/.8,'solute exp',(-5+c[0]*5/1000)/.8)\nprint('linear',run(10.,1500.,c,c,.8,.8,0.)/dc)\nprint('rhoS indep',run(5.,3000.,c,c,.8,.8,0.)-dc)\nprint('flow only phi_in=1 phi=.8',run(0.,1500.,c,c,.8,1.,1.))\nprint('flow only phi_in=phi',run(0.,1500.,c,c,.8,.8,1.))\n\""
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i46_p2-0b72u_ix/PharmaPy; ./.python - <<'EOF'\nimport numpy as np, types\nfrom PharmaPy.Crystallizers import MSMPR\ndef run(transf, rhoL, rhoS, c, cin, phi, phi_in, Q=1.0, mu3=None):\n    cr = MSMPR.__new__(MSMPR); cr.method='moments'; cr.num_distr=4\n    cr.kron_jtg=np.array([1.,0,0]); cr.basis='mass_conc'\n    cr.Solid_1=types.SimpleNamespace(kv=1.0)\n    cr.method_of_moments=lambda d,m,t,p,rs:(np.zeros(4),transf)\n    mu=np.array([0,0,0,1-phi])\n    d,_=cr.material_balances(0.,{}, {'Inlet':{'vol_flow':Q,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':cin}},\n        [np.array([rhoL,rhoS])]*2, mu, np.zeros(4), c, 300., None, 1.0, np.array([phi_in,1-phi_in]))\n    return d[-3:]\nrhoL,rhoS=1000.,1500.\nc=np.array([100.,300.,600.])  # sums to rhoL\n# no flow, crystallization only\ndc=run(5.0,rhoL,rhoS,c,c,0.8,0.8,Q=0.0)\nphi=0.8\nprint(\"dc\",dc,\"sum(dc)\",dc.sum(),\"expected 0 (sum c_j = rhoL const)\")\n# independent: solvent mass in liquid conserved: d(c_j*phi)/dt with dphi/dt=-transf/rhoL\nprint(\"solvent expected\", c[1:]*5/rhoL/phi, \"got\", dc[1:])\nprint(\"solute expected\", (-5+c[0]*5/rhoL)/phi, \"got\", dc[0])\n# scaling: transf doubled -> dc doubled\nprint(\"linear\", run(10.,rhoL,rhoS,c,c,0.8,0.8,Q=0.)/dc)\n# rho_S independence\nprint(\"rhoS indep\", run(5.,rhoL,3000.,c,c,.8,.8,Q=0.)-dc)\n# flow-only, phi_in != phi, same composition: concentration should stay constant\nprint(\"flow only, same comp, phi_in=1, phi=0.8:\", run(0.,rhoL,rhoS,c,c,0.8,1.0,Q=1.0))\nprint(\"flow only, phi_in=phi:\", run(0.,rhoL,rhoS,c,c,0.8,0.8,Q=1.0))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, types\nfrom PharmaPy.Crystallizers import MSMPR\ndef run(transf, rhoL, rhoS, c, cin, phi, phi_in, Q=1.0):\n    cr = MSMPR.__new__(MSMPR); cr.method='moments'; cr.num_distr=4\n    cr.kron_jtg=np.array([1.,0,0]); cr.basis='mass_conc'\n    cr.Solid_1=types.SimpleNamespace(kv=1.0)\n    cr.method_of_moments=lambda d,m,t,p,rs:(np.zeros(4),transf)\n    mu=np.array([0,0,0,1-phi])\n    d,_=cr.material_balances(0.,{}, {'Inlet':{'vol_flow':Q,'mu_n':np.zeros(4)},'Liquid_1':{'mass_conc':cin}},\n        [np.array([rhoL,rhoS])]*2, mu, np.zeros(4), c, 300., None, 1.0, np.array([phi_in,1-phi_in]))\n    return d[-3:]\nrhoL,rhoS=1000.,1500.\nc=np.array([100.,300.,600.])\ndc=run(5.0,rhoL,rhoS,c,c,0.8,0.8,Q=0.0); phi=0.8\nprint(\"dc\",dc,\"sum\",dc.sum())\nprint(\"solvent expected\", c[1:]*5/rhoL/phi, \"got\", dc[1:])\nprint(\"solute expected\", (-5+c[0]*5/rhoL)/phi, \"got\", dc[0])\nprint(\"linear\", run(10.,rhoL,rhoS,c,c,0.8,0.8,Q=0.)/dc)\nprint(\"rhoS indep\", run(5.,rhoL,3000.,c,c,.8,.8,Q=0.)-dc)\nprint(\"flow only phi_in=1 phi=.8:\", run(0.,rhoL,rhoS,c,c,0.8,1.0,Q=1.0))\nprint(\"flow only phi_in=phi:\", run(0.,rhoL,rhoS,c,c,0.8,0.8,Q=1.0))\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2663332,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 13016,
+    "cache_read_input_tokens": 77300,
+    "output_tokens": 7316,
+    "output_tokens_details": {
+      "thinking_tokens": 2707
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13016,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1906,
+        "cache_read_input_tokens": 17617,
+        "cache_creation_input_tokens": 1084,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1084
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 62.912,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking, pre-existing and out of scope: MSMPR flow term tau*(c_in*phi_in - c*phi) does not equal the derived tau*phi_in*(c_in - c) when phi_in != phi (same-composition feed with phi_in=1, phi=0.8 gives dc/dt=[25,75,150] instead of 0); worth a separate issue"
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Liquid mass closure: sum_j c_j = rho_L, so sum_j dc_j/dt = 0 under pure crystallization",
+        "result": "holds",
+        "detail": "expected 0 (old rho_sol code: -2.083); obtained 0.0"
+      },
+      {
+        "law": "Solvent mass conservation in shrinking liquid volume (dV_L/dt = -r V/rho_L)",
+        "result": "holds",
+        "detail": "expected [1.875, 3.75]; obtained [1.875, 3.75]"
+      },
+      {
+        "law": "Solute species balance",
+        "result": "holds",
+        "detail": "expected (-5+100*5/1000)/0.8 = -5.625; obtained -5.625"
+      },
+      {
+        "law": "Linearity in crystallization rate (metamorphic)",
+        "result": "holds",
+        "detail": "doubling r gives ratio [2,2,2]"
+      },
+      {
+        "law": "Transfer correction independent of solid density",
+        "result": "holds",
+        "detail": "rho_S 1500->3000 changes dc/dt by [0,0,0]"
+      },
+      {
+        "law": "Flow-only steady state with phi_in = phi and same composition",
+        "result": "holds",
+        "detail": "expected 0; obtained [0,0,0]"
+      },
+      {
+        "law": "Flow-only, same composition, phi_in != phi (pre-existing, not changed by patch)",
+        "result": "violated",
+        "detail": "expected 0; obtained [25,75,150] kg/m3/s at phi_in=1, phi=0.8"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. It makes the change the issue asks for: in `PharmaPy/Crystallizers.py:2036` and `:2066`, the MSMPR concentration transfer term now divides by liquid density (`rho_liq = rhos[0][0]`) instead of solid density. The crystallization kinetics still receive the solid density (`rho_sol`), as before. Batch (`:1634`) and semibatch (`:2492`) already use liquid density in the same place.\n\n**Why liquid density is right.** For a stirred tank with fixed volume V, liquid fraction phi, mass concentrations c_j and crystallization rate r (kg per m\u00b3 of slurry per second):\n- Mass of species j in the liquid changes as: d(c_j\u00b7phi\u00b7V)/dt = in \u2212 out \u2212 r\u00b7V\u00b7\u03b4_j, where \u03b4_j is 1 for the crystallizing species and 0 otherwise.\n- Liquid volume shrinks at r\u00b7V/rho_L, because the crystallized mass leaves the liquid.\n- Combining the two gives: phi\u00b7dc_j/dt = (flow terms) \u2212 r\u00b7(\u03b4_j \u2212 c_j/rho_L).\n\nThe c_j/rho_L term exists because liquid volume is being removed, so it has to use liquid density. A consequence: the mass concentrations always sum to rho_L, so with constant rho_L the changes in concentration must sum to zero.\n\n**Checks I ran.** I called the patched `MSMPR.material_balances` directly with a stubbed rate model. Setup: 3 species, c = [100, 300, 600] kg/m\u00b3 (sums to rho_L = 1000), rho_S = 1500, phi = 0.8, r = 5, no flow. Every expected value below comes from the equations above, not from the code.\n\n| Check | Expected | Obtained |\n|---|---|---|\n| Sum of concentration changes (liquid mass closure) | 0 (the old solid-density code gives \u22125\u00b7(1\u22121000/1500)/0.8 = \u22122.083) | 0.0 |\n| Solvent species: their liquid mass is conserved | c\u00b7r/(rho_L\u00b7phi) = [1.875, 3.75] | [1.875, 3.75] |\n| Crystallizing species | (\u22125 + 100\u00b75/1000)/0.8 = \u22125.625 | \u22125.625 |\n| Doubling the rate doubles every change | ratio 2 | [2, 2, 2] |\n| Changing solid density (1500 \u2192 3000) has no effect on the transfer term | change 0 | [0, 0, 0] |\n| Flow only, same feed composition, feed and tank liquid fractions equal | 0 | [0, 0, 0] |\n\n**Unpacking.** `Slurry.getDensity` returns `[liquid, solid]` (`:575`), so `rho_liq, rho_sol = rhos[0]` is safe. The energy balance code is untouched.\n\n**Older problem, not caused by this patch.** The flow term is `tau\u00b7(c_in\u00b7phi_in \u2212 c\u00b7phi)`. My derivation gives `tau\u00b7phi_in\u00b7(c_in \u2212 c)`. They agree only when the feed and tank liquid fractions are equal. With the same composition fed in, phi_in = 1 and phi = 0.8, concentration should not change, but the code gives [25, 75, 150] kg/m\u00b3/s. This is outside this issue's scope and shouldn't block the merge, but it deserves its own issue.\n\n**Test.** The new unit test is meaningful: the solid and liquid densities differ, the expected value is computed by hand, and it also confirms the kinetics still receive solid density.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking, pre-existing and out of scope: MSMPR flow term tau*(c_in*phi_in - c*phi) does not equal the derived tau*phi_in*(c_in - c) when phi_in != phi (same-composition feed with phi_in=1, phi=0.8 gives dc/dt=[25,75,150] instead of 0); worth a separate issue\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Liquid mass closure: sum_j c_j = rho_L, so sum_j dc_j/dt = 0 under pure crystallization\", \"result\": \"holds\", \"detail\": \"expected 0 (old rho_sol code: -2.083); obtained 0.0\"},\n    {\"law\": \"Solvent mass conservation in shrinking liquid volume (dV_L/dt = -r V/rho_L)\", \"result\": \"holds\", \"detail\": \"expected [1.875, 3.75]; obtained [1.875, 3.75]\"},\n    {\"law\": \"Solute species balance\", \"result\": \"holds\", \"detail\": \"expected (-5+100*5/1000)/0.8 = -5.625; obtained -5.625\"},\n    {\"law\": \"Linearity in crystallization rate (metamorphic)\", \"result\": \"holds\", \"detail\": \"doubling r gives ratio [2,2,2]\"},\n    {\"law\": \"Transfer correction independent of solid density\", \"result\": \"holds\", \"detail\": \"rho_S 1500->3000 changes dc/dt by [0,0,0]\"},\n    {\"law\": \"Flow-only steady state with phi_in = phi and same composition\", \"result\": \"holds\", \"detail\": \"expected 0; obtained [0,0,0]\"},\n    {\"law\": \"Flow-only, same composition, phi_in != phi (pre-existing, not changed by patch)\", \"result\": \"violated\", \"detail\": \"expected 0; obtained [25,75,150] kg/m3/s at phi_in=1, phi=0.8\"}\n  ]}\n```"
+}

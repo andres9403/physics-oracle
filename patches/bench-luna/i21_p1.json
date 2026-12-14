@@ -1,0 +1,39 @@
+{
+  "issue": 21,
+  "patch": "i21_p1",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "0f89b71999",
+  "error": null,
+  "usage": {
+    "input_tokens": 261228,
+    "cached_input_tokens": 229120,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3102,
+    "reasoning_output_tokens": 1376
+  },
+  "duration_s": 70.7,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "tests/test_drying_model.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py"
+  ],
+  "test_files": [
+    "tests/test_drying_model.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"transfer_gas|dygas_dt|dry_rate|Drying_Model\" PharmaPy tests'",
+    "/bin/bash -lc \"sed -n '280,345p' PharmaPy/Drying_Model.py && sed -n '1,180p' tests/test_drying_model.py && rg -n \\\"get_state_derivative|return_terms|Gas|gas\\\" tests/test_drying_model.py PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_drying_model.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short'",
+    "/bin/bash -lc 'git diff --numstat && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short'",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); print('CRLF', b.count(b'\\\\\\\\r\\\\\\\\n'), 'LF', b.count(b'\\\\\\\\n')); print([(i+1, line[-4:]) for i,line in enumerate(b.splitlines(keepends=True)) if i+1 in (301,302,303,324,325,326,327,328)])\\\"\"",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/Drying_Model.py'); b=p.read_bytes(); lines=b.splitlines(keepends=True); lines=[line[:-2]+b'\\\\\\\\n' if line.endswith(b'\\\\\\\\r\\\\\\\\n') and (b'y_gas is a mass fraction' in line or b'mw_gas =' in line or b'transfer_gas = (dry_rate' in line or b'Convert molar drying rates to mass rates for the liquid balance' in line) else line for line in lines]; p.write_bytes(b''.join(lines))\\\" && git diff --check && git diff -- PharmaPy/Drying_Model.py tests/test_drying_model.py && git status --short\""
+  ],
+  "summary": "The gas balance was adding molar drying rates to mass-fraction derivatives. It now converts each rate to kg/s using that gas species\u2019 molecular weight before applying the existing density and volume factors. The regression test checks both the liquid and gas balances.\n\n`./.python -m pytest tests/test_drying_model.py -q` passed: **1 passed**. `git diff --check` is clean."
+}

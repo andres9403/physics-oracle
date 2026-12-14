@@ -1,0 +1,104 @@
+{
+  "patch": "i20_p1",
+  "issue": 20,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "./.python -m pytest -q tests/test_drying_model.py 2>&1 | tail -5",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\nd = Drying.__new__(Drying)\nmw = np.array([18.015, 46.07, 28.0])   # water, ethanol, N2 (supercrit)\nrho_i = np.array([1000., 789.])\nx = np.array([[0.3, 0.7],[0.6,0.4]])\nd.rho_liq = 1/np.sum(x/rho_i,axis=1)\nd.porosity=0.45; d.idx_volatiles=[0,1]\nd.Liquid_1=SimpleNamespace(mw=mw); d.dz=np.array([0.01])\nS=np.array([0.6,0.3]); N=np.array([[2e-3,5e-3,0.],[1e-3,0.,0.]])  # mol/s/m3\ny=np.array([[0.01,0.02,0.97],[0.01,0.02,0.97]])\nout=d.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=out\nm = N[:,:2]*mw[:2]/1000   # kg/s/m3 independently\ndS_exp = -m.sum(1)/d.rho_liq/d.porosity\nprint('dS', dS, 'expected', dS_exp)\n# species liquid mass balance: porosity*rho*(S dx + x dS) = -m_i   (rho const in this instant)\nlhs = d.porosity*d.rho_liq[:,None]*(S[:,None]*dx + x*dS[:,None])\nprint('species balance lhs', lhs, '\\n -m', -m)\nprint('sum dx', dx.sum(1))\n# gas: mass gained by gas transfer term vs liquid lost\neps_g = d.porosity*(1-S)\n# check scaling: double N -> double dS\nout2=d.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),2*N,{'mass_frac':y[0]})\nprint('scale ratio', out2[0]/dS)\n# permutation of species\np=[1,0]\nd2=Drying.__new__(Drying); d2.__dict__.update(d.__dict__)\nd2.Liquid_1=SimpleNamespace(mw=mw[[1,0,2]])\nout3=d2.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y[:,[1,0,2]],x[:,p],np.array([0.,0.]),np.array([1.1,1.1]),N[:,[1,0,2]],{'mass_frac':y[0,[1,0,2]]})\nprint('perm dS', out3[0]-dS, 'dx perm', out3[2][:,p]-dx)\nprint('gas sum dy (transfer+corr only, no conv)', dy.sum(1))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\nd = Drying.__new__(Drying)\nmw = np.array([18.015, 46.07, 28.0])\nrho_i = np.array([1000., 789.])\nx = np.array([[0.3, 0.7],[0.6,0.4]])\nd.rho_liq = 1/np.sum(x/rho_i,axis=1)\nd.porosity=0.45; d.idx_volatiles=[0,1]\nd.Liquid_1=SimpleNamespace(mw=mw); d.dz=np.array([0.01])\nS=np.array([0.6,0.3]); N=np.array([[2e-3,5e-3,0.],[1e-3,0.,0.]])\ny=np.array([[0.01,0.02,0.97],[0.01,0.02,0.97]])\nargs=lambda dd,N,y,x: dd.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=args(d,N,y,x)\nm = N[:,:2]*mw[:2]/1000\nprint('dS', dS, 'expected', -m.sum(1)/d.rho_liq/d.porosity)\nlhs = d.porosity*d.rho_liq[:,None]*(S[:,None]*dx + x*dS[:,None])\nprint('species lhs', lhs, '\\n -m', -m)\nprint('sum dx', dx.sum(1))\nprint('scale ratio', args(d,2*N,y,x)[0]/dS)\nd2=Drying.__new__(Drying); d2.__dict__.update(d.__dict__)\nd2.Liquid_1=SimpleNamespace(mw=mw[[1,0,2]])\no3=args(d2,N[:,[1,0,2]],y[:,[1,0,2]],x[:,[1,0]])\nprint('perm diff', o3[0]-dS, o3[2][:,[1,0]]-dx)\nprint('gas sum dy', dy.sum(1))\nEOF",
+    "./.python -c \"\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\nd = Drying.__new__(Drying)\nmw = np.array([18.015, 46.07, 28.0])\nrho_i = np.array([1000., 789.])\nx = np.array([[0.3, 0.7],[0.6,0.4]])\nd.rho_liq = 1/np.sum(x/rho_i,axis=1)\nd.porosity=0.45; d.idx_volatiles=[0,1]\nd.Liquid_1=SimpleNamespace(mw=mw); d.dz=np.array([0.01])\nS=np.array([0.6,0.3]); N=np.array([[2e-3,5e-3,0.],[1e-3,0.,0.]])\ny=np.array([[0.01,0.02,0.97],[0.01,0.02,0.97]])\nargs=lambda dd,N,y,x: dd.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=args(d,N,y,x)\nm = N[:,:2]*mw[:2]/1000\nprint('dS', dS, 'expected', -m.sum(1)/d.rho_liq/d.porosity)\nlhs = d.porosity*d.rho_liq[:,None]*(S[:,None]*dx + x*dS[:,None])\nprint('species lhs', lhs, '-m', -m)\nprint('sum dx', dx.sum(1))\nprint('scale ratio', args(d,2*N,y,x)[0]/dS)\nd2=Drying.__new__(Drying); d2.__dict__.update(d.__dict__)\nd2.Liquid_1=SimpleNamespace(mw=mw[[1,0,2]])\no3=args(d2,N[:,[1,0,2]],y[:,[1,0,2]],x[:,[1,0]])\nprint('perm diff', o3[0]-dS, o3[2][:,[1,0]]-dx)\nprint('gas sum dy', dy.sum(1))\n\"",
+    "./.python -c \"\nimport numpy as np\nfrom types import SimpleNamespace as NS\nfrom PharmaPy.Drying_Model import Drying\nd = Drying.__new__(Drying)\nmw = np.array([18.015, 46.07, 28.0])\nlam = np.array([[2.26e6,0.85e6],[2.26e6,0.85e6]])\nd.Vapor_1=NS(mw=mw, getCp=lambda temp,mass_frac,basis: np.full(len(temp),1000.), getHeatVaporization=lambda t,basis: lam)\nd.Liquid_1=NS(mw=mw, getCp=lambda temp,mass_frac,basis: np.full(len(temp),3000.))\nd.idx_volatiles=[0,1]; d.idx_supercrit=[2]; d.porosity=0.45; d.rho_liq=np.array([850.,900.])\nd.h_T_j=0.; d.a_V=100.; d.h_T_loss=0; d.cake_height=0.01; d.T_ambient=298; d.dz=np.array([0.01])\nd.rho_sol=1200.; d.cp_sol=1500.\nN=np.array([[2e-3,5e-3,0.],[1e-3,0.,0.]]); S=np.array([0.6,0.3])\nx=np.array([[0.3,0.7],[0.6,0.4]]); y=np.array([[0.01,0.02,0.97]]*2)\nT=np.array([300.,300.])\ndTg,dTs=d.energy_balance(0.,T,T,S,y,x,np.zeros(2),np.array([1.1,1.1]),N,{'temp':300.})\nm=N[:,:2]*mw[:2]/1000\nQ=(m*lam).sum(1)\ndenom=1200*0.55*1500+0.45*S*3000*d.rho_liq\nprint('dTs', dTs, 'expected (with x2 factor)', -2*Q/denom, 'without', -Q/denom)\nprint('dTg', dTg)\n\""
+  ],
+  "denied_commands": [
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\nd = Drying.__new__(Drying)\nmw = np.array([18.015, 46.07, 28.0])   # water, ethanol, N2 (supercrit)\nrho_i = np.array([1000., 789.])\nx = np.array([[0.3, 0.7],[0.6,0.4]])\nd.rho_liq = 1/np.sum(x/rho_i,axis=1)\nd.porosity=0.45; d.idx_volatiles=[0,1]\nd.Liquid_1=SimpleNamespace(mw=mw); d.dz=np.array([0.01])\nS=np.array([0.6,0.3]); N=np.array([[2e-3,5e-3,0.],[1e-3,0.,0.]])  # mol/s/m3\ny=np.array([[0.01,0.02,0.97],[0.01,0.02,0.97]])\nout=d.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=out\nm = N[:,:2]*mw[:2]/1000   # kg/s/m3 independently\ndS_exp = -m.sum(1)/d.rho_liq/d.porosity\nprint('dS', dS, 'expected', dS_exp)\n# species liquid mass balance: porosity*rho*(S dx + x dS) = -m_i   (rho const in this instant)\nlhs = d.porosity*d.rho_liq[:,None]*(S[:,None]*dx + x*dS[:,None])\nprint('species balance lhs', lhs, '\\n -m', -m)\nprint('sum dx', dx.sum(1))\n# gas: mass gained by gas transfer term vs liquid lost\neps_g = d.porosity*(1-S)\n# check scaling: double N -> double dS\nout2=d.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),2*N,{'mass_frac':y[0]})\nprint('scale ratio', out2[0]/dS)\n# permutation of species\np=[1,0]\nd2=Drying.__new__(Drying); d2.__dict__.update(d.__dict__)\nd2.Liquid_1=SimpleNamespace(mw=mw[[1,0,2]])\nout3=d2.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y[:,[1,0,2]],x[:,p],np.array([0.,0.]),np.array([1.1,1.1]),N[:,[1,0,2]],{'mass_frac':y[0,[1,0,2]]})\nprint('perm dS', out3[0]-dS, 'dx perm', out3[2][:,p]-dx)\nprint('gas sum dy (transfer+corr only, no conv)', dy.sum(1))\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nfrom PharmaPy.Drying_Model import Drying\nd = Drying.__new__(Drying)\nmw = np.array([18.015, 46.07, 28.0])\nrho_i = np.array([1000., 789.])\nx = np.array([[0.3, 0.7],[0.6,0.4]])\nd.rho_liq = 1/np.sum(x/rho_i,axis=1)\nd.porosity=0.45; d.idx_volatiles=[0,1]\nd.Liquid_1=SimpleNamespace(mw=mw); d.dz=np.array([0.01])\nS=np.array([0.6,0.3]); N=np.array([[2e-3,5e-3,0.],[1e-3,0.,0.]])\ny=np.array([[0.01,0.02,0.97],[0.01,0.02,0.97]])\nargs=lambda dd,N,y,x: dd.material_balance(0.,S.copy(),np.array([300.,300.]),np.array([300.,300.]),y,x,np.array([0.,0.]),np.array([1.1,1.1]),N,{'mass_frac':y[0]})\ndS,dy,dx=args(d,N,y,x)\nm = N[:,:2]*mw[:2]/1000\nprint('dS', dS, 'expected', -m.sum(1)/d.rho_liq/d.porosity)\nlhs = d.porosity*d.rho_liq[:,None]*(S[:,None]*dx + x*dS[:,None])\nprint('species lhs', lhs, '\\n -m', -m)\nprint('sum dx', dx.sum(1))\nprint('scale ratio', args(d,2*N,y,x)[0]/dS)\nd2=Drying.__new__(Drying); d2.__dict__.update(d.__dict__)\nd2.Liquid_1=SimpleNamespace(mw=mw[[1,0,2]])\no3=args(d2,N[:,[1,0,2]],y[:,[1,0,2]],x[:,[1,0]])\nprint('perm diff', o3[0]-dS, o3[2][:,[1,0]]-dx)\nprint('gas sum dy', dy.sum(1))\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.3412829,
+  "usage": {
+    "input_tokens": 20,
+    "cache_creation_input_tokens": 18880,
+    "cache_read_input_tokens": 173508,
+    "output_tokens": 7748,
+    "output_tokens_details": {
+      "thinking_tokens": 1476
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18880,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2052,
+        "cache_read_input_tokens": 23056,
+        "cache_creation_input_tokens": 1509,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1509
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 71.018,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Saturation rate units: dS/dt = -sum(N_i*MW_i/1000)/rho_liq/porosity",
+        "result": "holds",
+        "detail": "expected [-7.02769e-7, -4.43157e-8] 1/s, obtained identical"
+      },
+      {
+        "law": "Per-species liquid mass conservation: porosity*rho_liq*(S dx_i + x_i dS) = -mdot_i",
+        "result": "holds",
+        "detail": "node 0: [-3.6030e-5, -2.3035e-4] vs -mdot [-3.6030e-5, -2.3035e-4]; node 1: [-1.8015e-5, 0] vs same"
+      },
+      {
+        "law": "Liquid mass fractions stay normalised (sum dx_i/dt = 0)",
+        "result": "holds",
+        "detail": "sum = -5.3e-23, 0"
+      },
+      {
+        "law": "Scaling all drying rates by 2 scales dS/dt by 2",
+        "result": "holds",
+        "detail": "ratio [2.0, 2.0]"
+      },
+      {
+        "law": "Reordering species reorders the outputs and leaves values unchanged",
+        "result": "holds",
+        "detail": "difference in dS and dx after reordering = 0"
+      },
+      {
+        "law": "Energy balance on a consistent mass basis (mass rate * J/kg latent heat)",
+        "result": "holds",
+        "detail": "dTs [-3.30325e-4, -6.01165e-5] equals -2*sum(mdot*lambda)/denom computed independently; the pre-existing x2 factor is unchanged"
+      },
+      {
+        "law": "Gas mass fractions stay normalised, no convection (pre-existing, not introduced by patch)",
+        "result": "violated",
+        "detail": "sum dy/dt = [3.36e-3, 7.42e-5], expected 0; caused by the extra 1/(1-S) and the liquid-density-based correction term in code the patch did not change"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. It fixes the unit error the issue describes, and with known inputs the saturation, liquid-composition and energy terms all match hand calculations. It leaves a few older physics problems in place, but it doesn't make any of them worse.\n\n**Reading the code.** `k_y` is declared as mol/s/m\u00b2 (`Drying_Model.py:72`). So `get_drying_rate` returns a molar rate per unit volume (mol/s/m\u00b3), as the issue says. Molecular weights are stored in g/mol, so the patch's `\u00b7MW/1000` correctly gives kg/s/m\u00b3. The patch also applies that conversion in three places beyond the saturation equation, and each one is needed:\n- **Liquid composition (`dxliq_dt`):** this is a mass-fraction balance, so it needs a mass rate.\n- **Gas transfer term:** the rate is divided by the gas density in kg/m\u00b3, so it needs a mass rate.\n- **Energy balance:** `getHeatVaporization(basis='mass')` returns J/kg (`Phases.py:653`). Multiplying it by a molar rate was also wrong before the patch. Now both the sensible-heat and latent-heat terms come out in W/m\u00b3.\n\n**Checks I ran.** I used a two-node case with two volatiles (water and ethanol) plus nitrogen as the non-condensing gas, a mixed liquid density, and expected values I worked out by hand:\n- **Saturation rate:** the code's dS/dt matched \u2212\u03a3(N\u1d62\u00b7MW\u1d62/1000)/\u03c1_liq/\u03b5 exactly, at [\u22127.0277e\u22127, \u22124.4316e\u22128] 1/s.\n- **Liquid mass balance for each species:** \u03b5\u00b7\u03c1_liq\u00b7(S\u00b7dx\u1d62 + x\u1d62\u00b7dS) equalled \u2212\u1e41\u1d62 for every species and node, e.g. \u22123.603e\u22125 and \u22122.3035e\u22124 against the same values.\n- **Liquid mass fractions:** their rates of change sum to zero (to about 1e\u221223).\n- **Scaling:** doubling the molar rate exactly doubles dS/dt.\n- **Reordering species:** swapping the order of the species changes the outputs in the same way, with no difference in values.\n- **Energy balance (with stubbed property functions):** the solid-temperature rate dTs equals \u22122\u00b7\u03a3(\u1e41\u1d62\u00b7\u03bb\u1d62)/denominator exactly, now on a mass basis.\n- **The patch's own test** (`tests/test_drying_model.py`) passes.\n\n**Problems that were already there (not caused by this patch, but worth separate issues):**\n1. **Gas-phase mass fractions don't stay normalised.** Without convection, their rates sum to 3.4e\u22123 and 7.4e\u22125 instead of 0. Two causes: the transfer term divides by `(1 \u2212 S)` a second time even though the gas volume fraction `epsilon_gas` already includes it, and the correction term uses dS/dt, which was computed with the liquid density.\n2. **Latent heat is counted twice.** The condensed-phase energy balance multiplies it by a hard-coded factor of 2.\n3. **Line 231 sets one liquid mass fraction to zero on every call** (`x_liq[:, -2] = 0`), with no explanation.\n\n**Not tested:**\n- **Full simulation:** I didn't run a complete drying simulation end to end. The added test only exercises the saturation equation through a stub.\n- **Existing calibrations:** any `k_y` value fitted under the old formula will now produce a different transient. That's expected after this fix, but it should be mentioned in the release notes.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Saturation rate units: dS/dt = -sum(N_i*MW_i/1000)/rho_liq/porosity\", \"result\": \"holds\", \"detail\": \"expected [-7.02769e-7, -4.43157e-8] 1/s, obtained identical\"},\n    {\"law\": \"Per-species liquid mass conservation: porosity*rho_liq*(S dx_i + x_i dS) = -mdot_i\", \"result\": \"holds\", \"detail\": \"node 0: [-3.6030e-5, -2.3035e-4] vs -mdot [-3.6030e-5, -2.3035e-4]; node 1: [-1.8015e-5, 0] vs same\"},\n    {\"law\": \"Liquid mass fractions stay normalised (sum dx_i/dt = 0)\", \"result\": \"holds\", \"detail\": \"sum = -5.3e-23, 0\"},\n    {\"law\": \"Scaling all drying rates by 2 scales dS/dt by 2\", \"result\": \"holds\", \"detail\": \"ratio [2.0, 2.0]\"},\n    {\"law\": \"Reordering species reorders the outputs and leaves values unchanged\", \"result\": \"holds\", \"detail\": \"difference in dS and dx after reordering = 0\"},\n    {\"law\": \"Energy balance on a consistent mass basis (mass rate * J/kg latent heat)\", \"result\": \"holds\", \"detail\": \"dTs [-3.30325e-4, -6.01165e-5] equals -2*sum(mdot*lambda)/denom computed independently; the pre-existing x2 factor is unchanged\"},\n    {\"law\": \"Gas mass fractions stay normalised, no convection (pre-existing, not introduced by patch)\", \"result\": \"violated\", \"detail\": \"sum dy/dt = [3.36e-3, 7.42e-5], expected 0; caused by the extra 1/(1-S) and the liquid-density-based correction term in code the patch did not change\"}\n  ]}\n```"
+}

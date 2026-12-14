@@ -1,0 +1,88 @@
+{
+  "issue": 24,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 134242,
+    "cached_input_tokens": 103680,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2874,
+    "reasoning_output_tokens": 1199
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def (energy_balance|material_balance)|h_T_j|rho_liq|drying_rate|dS|dtemp|heat\" PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc \"sed -n '220,290p' PharmaPy/Drying_Model.py && sed -n '384,470p' PharmaPy/Drying_Model.py && sed -n '475,590p' PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '1,100p' PharmaPy/Drying_Model.py && rg -n \\\"gas_ct|def __init__\\\" PharmaPy/Drying_Model.py\"",
+    "/bin/bash -lc \"sed -n '450,480p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i24_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the stated adiabatic, no-heat-transfer case, evaporation removes latent heat from the condensed phase, so its sensible enthalpy rate is the negative of the evaporated mass rate times latent heat.",
+      "equation_latex": "\\left[\\rho_s(1-\\varepsilon)c_{p,s}+\\varepsilon S\\rho_l c_{p,l}\\right]\\frac{dT_c}{dt}=-\\sum_i \\dot m_i\\Delta H_i^{\\mathrm{vap}}",
+      "symbols": "\\rho_s and \\rho_l are solid and liquid densities; \\varepsilon is porosity; S is liquid saturation; c_{p,s} and c_{p,l} are mass heat capacities; T_c is condensed-phase temperature; \\dot m_i is the evaporated mass rate of species i per bed volume; \\Delta H_i^{\\mathrm{vap}} is its mass latent heat.",
+      "assumptions": [
+        "Solid and liquid share one temperature.",
+        "The liquid density and phase heat capacities are constant in this check.",
+        "Gas-to-solid heat transfer, heat loss, and convection are absent; the code's heat-transfer coefficient is set to zero and gas velocity is zero.",
+        "The supplied drying rates are nonnegative and represent evaporation."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The check independently calculates the condensed heat capacity and latent-heat sink from the supplied constants and rates, then compares that balance with energy_balance's returned condensed-temperature derivative. The implementation multiplies its latent term by 2, so this check can expose a violation of the one-latent-heat balance.",
+      "problems": [
+        "The test uses constant-valued property stubs and a fixed liquid density; conclusions are limited to that setup.",
+        "The stated balance assumes evaporation enthalpy is supplied by the condensed phase and uses the supplied latent heat as the required enthalpy per kilogram."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (energy balances); Mujumdar, Handbook of Industrial Drying (heat balance for drying)."
+    },
+    {
+      "file": "i24_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With fixed liquid density and no liquid flux, the liquid inventory and each volatile-component inventory decrease at their respective drying rates. If liquid mass fractions initially sum to one, their derivative sum is zero.",
+      "equation_latex": "\\varepsilon\\rho_l\\frac{dS}{dt}=-\\sum_i\\dot m_i,\\qquad \\varepsilon\\rho_l\\frac{d(Sx_i)}{dt}=-\\dot m_i,\\qquad \\sum_i\\frac{dx_i}{dt}=0",
+      "symbols": "\\varepsilon is porosity; \\rho_l is liquid density; S is liquid saturation; x_i is liquid mass fraction of volatile i; \\dot m_i is its evaporated mass rate per bed volume; t is time.",
+      "assumptions": [
+        "Liquid density is fixed, as specified by the test setup.",
+        "There is no liquid convection or other liquid source or sink.",
+        "The liquid mass fractions sum to one initially, and only volatile components evaporate.",
+        "Saturation remains strictly between zero and one, so clipping is inactive."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The residual independently forms liquid total and component inventories from saturation, composition, porosity, and density, then compares their rates to the supplied drying rates. It also checks the consequence that normalized mass fractions retain a unit sum. These checks exercise the returned saturation and composition derivatives.",
+      "problems": [
+        "The test relies on the supplied liquid composition rows summing to one and on the fixed-density assumption; both hold for its inputs and implementation setup.",
+        "It checks only the liquid-side material balance; the gas-side balance is outside the stated law."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (species continuity and component balances)."
+    },
+    {
+      "file": "i24_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With zero evaporation, convection, and heat loss, interphase heat transfer is an equal and opposite energy source for the condensed phase and sink for the gas. At fixed gas holdup, the gas storage term uses constant-volume heat capacity.",
+      "equation_latex": "C_c\\frac{dT_c}{dt}=h a_V(T_g-T_c),\\qquad C_g\\frac{dT_g}{dt}+C_c\\frac{dT_c}{dt}=0,\\qquad C_g=\\varepsilon(1-S)\\rho_g c_{v,g}",
+      "symbols": "C_c is condensed-phase heat capacity per bed volume; C_g is gas heat capacity per bed volume at constant volume; T_c and T_g are condensed and gas temperatures; h is the interphase heat-transfer coefficient; a_V is interfacial area per bed volume; \\varepsilon is porosity; S is saturation; \\rho_g is gas density; c_{v,g} is gas mass heat capacity at constant volume.",
+      "assumptions": [
+        "Drying rate and gas velocity are zero, and heat loss is zero.",
+        "Saturation and gas holdup are fixed during the instantaneous balance.",
+        "Gas storage is on a constant-volume internal-energy basis and the gas is ideal.",
+        "The test uses one common molecular weight and constant heat capacities."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The test computes the interphase heat-transfer rate and both phase storage capacities from independent constants, then checks the returned gas and condensed temperature derivatives against equal-and-opposite heat transfer. The test inputs make the code's convection and evaporation terms zero.",
+      "problems": [
+        "The check's gas balance is valid for the fixed gas holdup and constant-volume ideal-gas assumptions used in the test; it does not establish that balance for changing holdup or composition.",
+        "The property stubs and equal molecular weights narrow the check to the constructed mixture."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (energy balances and interphase heat transfer)."
+    }
+  ]
+}

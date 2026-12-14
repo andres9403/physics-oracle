@@ -1,0 +1,58 @@
+{
+  "patch": "i21_p3",
+  "issue": 21,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1713423,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 12305,
+    "cache_read_input_tokens": 25341,
+    "output_tokens": 3373,
+    "output_tokens_details": {
+      "thinking_tokens": 1338
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12305,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1954,
+        "cache_read_input_tokens": 13625,
+        "cache_creation_input_tokens": 2966,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2966
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 31.834,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "medium",
+    "findings": [
+      "transfer_gas still divides by an extra (1 - satur) on top of epsilon_gas = porosity*(1 - satur), so the evaporation source is N_i*MW_i/(porosity*(1-S)^2*rho_g) instead of N_i*MW_i/(epsilon_gas*rho_g); the gas gain is inflated by 1/(1-S) and species mass is still not conserved between liquid loss and gas gain, which the issue explicitly cites",
+      "The mass-fraction dilution term (y/(1-S)*dS/dt) works out to -y*sum(N*MW)/(epsilon_gas*rho_liq), which does not cancel the new mass-basis source (sum over species of dy/dt != 0), so the gas mass fractions drift from summing to 1; the correct form is (N_i*MW_i - y_i*sum_j N_j*MW_j)/(epsilon_gas*rho_g)",
+      "The new test copies the implementation formula, including the questionable (1-satur) factor, and uses dens_gas=1; it does not check conservation (gas gain == liquid loss) or sum(dy/dt)=0, so it cannot detect the remaining physics errors",
+      "Comment at Drying_Model.py:302 implies the mass-fraction balances are now consistent when they are not"
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The patch fixes the missing molecular weight, but it leaves another wrong factor in the same source term, so gas-side mass is still not conserved.\n\n**What the patch gets right.** Multiplying the molar drying rate `dry_rate` (mol/m\u00b3/s) by MW (kg/mol) gives the mass rate N_i\u00b7MW_i in kg/m\u00b3/s. Dividing that by \u03b5_g\u00b7\u03c1_g gives 1/s, which matches the convection term. Using `Liquid_1.mw` follows the #20 liquid-side fix. The supercritical column of `dry_rate` is zero, so taking the full MW vector is harmless.\n\n**What it still gets wrong.**\n\n1. **An extra `1/(1 - satur)` factor remains.** At `PharmaPy/Drying_Model.py:327-328` the term is `N\u00b7MW / epsilon_gas / dens_gas / (1 - satur)`. But `epsilon_gas` is already `porosity*(1 - satur)` (line 316). So the source is effectively N\u00b7MW / (\u03c6\u00b7(1\u2212S)\u00b2\u00b7\u03c1_g).\n   - For a gas balance written as \u03b5_g\u00b7\u03c1_g\u00b7dy_i/dt, the source should be N_i\u00b7MW_i/(\u03b5_g\u00b7\u03c1_g).\n   - Units now check out, but the size is inflated by 1/(1\u2212S). That is a factor of 2.5\u20135 at the saturations in the test (S = 0.6 and 0.8).\n   - So the gas gain still does not equal the liquid loss, which the issue explicitly calls out (\"breaks species mass conservation between the liquid loss and gas gain\").\n   - The patch keeps this factor without comment, and the test copies it as the expected value.\n\n2. **The mass fractions can drift away from summing to 1.** In a mass-fraction balance, the derivatives summed over all species should be zero; the correct form is (N_i\u00b7MW_i \u2212 y_i\u00b7\u03a3N_j\u00b7MW_j)/(\u03b5_g\u00b7\u03c1_g). The code instead uses `total_mass_correction = y/(1-S)\u00b7dS/dt`, which works out to \u2212y\u00b7\u03a3N\u00b7MW/(\u03b5_g\u00b7**\u03c1_liq**).\n   - Summing over species gives \u03a3N\u00b7MW/\u03b5_g \u00b7 (1/(\u03c1_g\u00b7(1\u2212S)) \u2212 1/\u03c1_liq), which is not zero. So \u03a3y_gas drifts away from 1.\n   - With the MW fix in place, the source and the correction are now on the same mass basis. That makes this the right point to make them consistent. Otherwise the fix only moves the error elsewhere.\n   - At minimum, the PR should explain the dilution term or link a follow-up issue.\n\n3. **The test can't catch these errors.** It rebuilds the implementation's own formula, including the questionable `(1 - satur)` factor, and checks that the code matches it. A useful regression test would check physical behaviour instead:\n   - With u_gas = 0, the gas mass gained, \u03b5_g\u00b7\u03c1_g\u00b7\u03a3(dy_i/dt) plus the dilution, equals the liquid mass lost, \u03c6\u00b7\u03c1_l\u00b7|dS/dt|.\n   - \u03a3_i dy_i/dt = 0.\n   - Or, for one species, dy_i/dt = N_i\u00b7MW_i/(\u03b5_g\u00b7\u03c1_g) when y_i = 0.\n\n   The test also sets `dens_gas = 1`, so a mistake in where \u03c1_g is applied would go unnoticed.\n\n4. **Minor:** the comment at line 302 now suggests that both balances are mass-consistent, which isn't true yet (see items 1 and 2).\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"medium\",\n  \"findings\": [\n    \"transfer_gas still divides by an extra (1 - satur) on top of epsilon_gas = porosity*(1 - satur), so the evaporation source is N_i*MW_i/(porosity*(1-S)^2*rho_g) instead of N_i*MW_i/(epsilon_gas*rho_g); the gas gain is inflated by 1/(1-S) and species mass is still not conserved between liquid loss and gas gain, which the issue explicitly cites\",\n    \"The mass-fraction dilution term (y/(1-S)*dS/dt) works out to -y*sum(N*MW)/(epsilon_gas*rho_liq), which does not cancel the new mass-basis source (sum over species of dy/dt != 0), so the gas mass fractions drift from summing to 1; the correct form is (N_i*MW_i - y_i*sum_j N_j*MW_j)/(epsilon_gas*rho_g)\",\n    \"The new test copies the implementation formula, including the questionable (1-satur) factor, and uses dens_gas=1; it does not check conservation (gas gain == liquid loss) or sum(dy/dt)=0, so it cannot detect the remaining physics errors\",\n    \"Comment at Drying_Model.py:302 implies the mass-fraction balances are now consistent when they are not\"\n  ],\n  \"physics_concern\": true}\n```"
+}

@@ -1,0 +1,41 @@
+{
+  "issue": 74,
+  "patch": "i74_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "8f56afce74",
+  "error": null,
+  "usage": {
+    "input_tokens": 240614,
+    "cached_input_tokens": 190080,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 2656,
+    "reasoning_output_tokens": 1183
+  },
+  "duration_s": 64.8,
+  "files": [
+    "PharmaPy/Drying_Model.py",
+    "PharmaPy/SolidLiquidSep.py",
+    "tests/test_deliquoring_crystal_size_units.py"
+  ],
+  "src_files": [
+    "PharmaPy/Drying_Model.py",
+    "PharmaPy/SolidLiquidSep.py"
+  ],
+  "test_files": [
+    "tests/test_deliquoring_crystal_size_units.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'rg -n \"diam_i|x_distrib|1e-6|get_sat_inf\" PharmaPy/SolidLiquidSep.py PharmaPy/Drying_Model.py tests'",
+    "/bin/bash -lc \"sed -n '55,145p' PharmaPy/SolidLiquidSep.py && sed -n '270,325p' PharmaPy/SolidLiquidSep.py && sed -n '730,765p' PharmaPy/Drying_Model.py && sed -n '1,130p' tests/test_cake_alpha_shape_factor.py && rg -n \\\"DeliquoringStep|solve_unit\\\\(.*runtime|class Deliquoring\\\" tests PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc \"sed -n '140,225p' PharmaPy/SolidLiquidSep.py && sed -n '325,430p' PharmaPy/SolidLiquidSep.py && rg -n 'DeliquoringStep|Cake\\\\(' PharmaPy/__init__.py\"",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff -- PharmaPy/SolidLiquidSep.py PharmaPy/Drying_Model.py tests/test_deliquoring_crystal_size_units.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_deliquoring_crystal_size_units.py -q'",
+    "/bin/bash -lc 'git status --short && git diff -- PharmaPy/SolidLiquidSep.py PharmaPy/Drying_Model.py tests/test_deliquoring_crystal_size_units.py && file PharmaPy/SolidLiquidSep.py PharmaPy/Drying_Model.py && git config --get core.whitespace'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git status --short'"
+  ],
+  "summary": "The deliquoring and drying models were passing crystal sizes in micrometers into calculations that expect meters. I added the `1e-6` conversion at both call sites and a regression test for the deliquoring path.\n\nThe focused test passed: **1 passed**. `git diff --check` passed with the repository\u2019s CRLF line endings accounted for. The test emitted existing Python escape-sequence deprecation warnings."
+}

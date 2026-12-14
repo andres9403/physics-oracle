@@ -1,0 +1,45 @@
+{
+  "issue": 18,
+  "patch": "i18_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "1c3a046fce",
+  "error": null,
+  "usage": {
+    "input_tokens": 509579,
+    "cached_input_tokens": 468480,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3367,
+    "reasoning_output_tokens": 1341
+  },
+  "duration_s": 86.1,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_vapor_phase.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_vapor_phase.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'cat ~/.codex/skills/cs593-hw3-fix-validate/SKILL.md && cat ~/.codex/skills/cs593-hw3-conventions/SKILL.md'",
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'hw3/**' -g 'tests/**' -g 'Phases.py' -g 'pyproject.toml' -g 'pytest.ini' | head -100 && git status --short --branch\"",
+    "/bin/bash -lc 'rg -n \"class VaporPhase|def getEnthalpy|def getHeatVaporization|VaporPhase\" PharmaPy/Phases.py tests'",
+    "/bin/bash -lc \"sed -n '330,410p' PharmaPy/Phases.py && sed -n '506,750p' PharmaPy/Phases.py && sed -n '1,180p' tests/test_core_helpers.py && sed -n '1,160p' tests/conftest.py\"",
+    "/bin/bash -lc \"rg --files | rg '(thermo|json|dat|csv)\"'$'\"' | head -80 && rg -n \\\"ThermoPhysicalManager\\\\(|LiquidPhase\\\\(\\\" tests PharmaPy | head -80 && sed -n '1,130p' PharmaPy/Phases.py\"",
+    "/bin/bash -lc \"cat tests/integration/data/pfr_test_constructor_kwargs.json | head -100 && sed -n '1,100p' tests/integration/reactor_tests.py && find . -name '*.json' -maxdepth 4 | head -40\"",
+    "/bin/bash -lc \"head -80 tests/integration/data/pfr_test_pure_comp.json && sed -n '1,120p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"rg -n \\\"def getEnthalpy\\\\(\\\" PharmaPy/ThermoModule.py && sed -n '300,385p' PharmaPy/ThermoModule.py && sed -n '1,100p' .python\"",
+    "/bin/bash -lc \"sed -n '185,260p' PharmaPy/ThermoModule.py && cat pytest.ini && git diff --stat\"",
+    "/bin/bash -lc './.python -m pytest tests/test_vapor_phase.py -q'",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff -- PharmaPy/Phases.py tests/test_vapor_phase.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_vapor_phase.py -q'",
+    "/bin/bash -lc 'git status --short && git diff -- PharmaPy/Phases.py tests/test_vapor_phase.py && file PharmaPy/Phases.py tests/test_vapor_phase.py'"
+  ],
+  "summary": "Fixed `VaporPhase.getEnthalpy` to weight latent heat by mass fraction for mass-basis enthalpy and mole fraction for mole-basis enthalpy. Added a regression test checking that both results agree after unit conversion for components with different molecular weights.\n\n`./.python -m pytest tests/test_vapor_phase.py -q` passed (1 test)."
+}

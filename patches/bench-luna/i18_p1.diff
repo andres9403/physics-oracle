@@ -1,0 +1,38 @@
+diff --git a/PharmaPy/Phases.py b/PharmaPy/Phases.py
+index abec161..60d3e55 100644
+--- a/PharmaPy/Phases.py
++++ b/PharmaPy/Phases.py
+@@ -727,7 +727,8 @@ class VaporPhase(ThermoPhysicalManager):
+ 
+         # Collect terms
+         if total_h:
+-            hVap = hSens + np.dot(deltaVap, mole_frac)
++            frac = mass_frac if basis == 'mass' else mole_frac
++            hVap = hSens + np.dot(deltaVap, frac)
+ 
+         else:
+             hVap = hSens + deltaVap
+diff --git a/tests/test_vapor_enthalpy.py b/tests/test_vapor_enthalpy.py
+new file mode 100644
+index 0000000..10bf80b
+--- /dev/null
++++ b/tests/test_vapor_enthalpy.py
+@@ -0,0 +1,18 @@
++from pathlib import Path
++
++import numpy as np
++
++from PharmaPy.Phases import VaporPhase
++
++
++def test_mass_and_mole_basis_vapor_enthalpy_are_consistent():
++    data_path = (Path(__file__).parent / 'integration' / 'data' /
++                 'pfr_test_pure_comp.json')
++    phase = VaporPhase(str(data_path), temp=400, moles=1,
++                       mole_frac=[0.5, 0.5, 0, 0])
++
++    enthalpy_mass = phase.getEnthalpy(basis='mass')
++    enthalpy_mole = phase.getEnthalpy(basis='mole')
++    enthalpy_mass_from_mole = enthalpy_mole * 1000 / phase.mw_av
++
++    assert np.isclose(enthalpy_mass, enthalpy_mass_from_mole)

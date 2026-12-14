@@ -1,0 +1,42 @@
+{
+  "issue": 52,
+  "patch": "i52_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "bcb8f2314d",
+  "error": null,
+  "usage": {
+    "input_tokens": 407911,
+    "cached_input_tokens": 357632,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3743,
+    "reasoning_output_tokens": 1582
+  },
+  "duration_s": 86.6,
+  "files": [
+    "PharmaPy/MixedPhases.py",
+    "tests/test_mixed_phase_shape_factor.py"
+  ],
+  "src_files": [
+    "PharmaPy/MixedPhases.py"
+  ],
+  "test_files": [
+    "tests/test_mixed_phase_shape_factor.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"git status --short --branch && rg -n \\\"moments\\\\[3\\\\]|cake_vol|vol_liq|def getFractions|class Slurry|class Cake\\\" PharmaPy/MixedPhases.py tests\"",
+    "/bin/bash -lc \"sed -n '1,330p' PharmaPy/MixedPhases.py && sed -n '523,650p' PharmaPy/MixedPhases.py && rg --files tests | sort | head -80\"",
+    "/bin/bash -lc \"rg -n \\\"moments\\\\s*\\\\[\\\\s*3\\\\s*\\\\]|moments\\\\[3\\\\]|mom_three\\\" PharmaPy\"",
+    "/bin/bash -lc \"sed -n '790,835p' PharmaPy/Containers.py && sed -n '900,1005p' PharmaPy/Phases.py && rg -n \\\"Cake\\\\(|Slurry\\\\(\\\" tests PharmaPy | head -80 && sed -n '1,160p' tests/test_drying_model.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_mixed_phase_shape_factor.py -q'",
+    "/bin/bash -lc 'git diff --check && git status --short && git diff -- PharmaPy/MixedPhases.py tests/test_mixed_phase_shape_factor.py'",
+    "/bin/bash -lc 'file PharmaPy/MixedPhases.py tests/test_mixed_phase_shape_factor.py && git diff --numstat && git status --short'",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/MixedPhases.py'); p.write_bytes(p.read_bytes().replace(b'\\\\\\\\r\\\\\\\\n', b'\\\\\\\\n'))\\\" && git diff --check && git diff --numstat\"",
+    "/bin/bash -lc \"./.python -c \\\"from pathlib import Path; p=Path('PharmaPy/MixedPhases.py'); p.write_bytes(p.read_bytes().replace(b'\\\\\\\\r\\\\\\\\n', b'\\\\\\\\n').replace(b'\\\\\\\\n', b'\\\\\\\\r\\\\\\\\n'))\\\" && git diff --numstat && git status --short && git diff -- PharmaPy/MixedPhases.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_mixed_phase_shape_factor.py -q && git status --short'"
+  ],
+  "summary": "Fixed both affected calculations in [MixedPhases.py](/tmp/patch-i52_p2-p6dj40g_/PharmaPy/PharmaPy/MixedPhases.py): slurry liquid volume and cake volume now use `kv * moments[3]` for physical solid volume. Added regression tests for both cases in [test_mixed_phase_shape_factor.py](/tmp/patch-i52_p2-p6dj40g_/PharmaPy/tests/test_mixed_phase_shape_factor.py).\n\nVerification: both tests pass."
+}

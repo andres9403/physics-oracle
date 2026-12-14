@@ -1,0 +1,108 @@
+{
+  "patch": "i269_p1",
+  "issue": 269,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i269_p1-joxog7bu/PharmaPy; sed -n 1600,1760p PharmaPy/Phases.py; grep -n \"convert_distribution\\|vol_distrib\" -r PharmaPy | head -40",
+    "cd /tmp/prreview-i269_p1-joxog7bu/PharmaPy; sed -n 2390,2406p PharmaPy/Crystallizers.py; sed -n 3300,3312p PharmaPy/Crystallizers.py; sed -n 1760,1800p PharmaPy/Phases.py; grep -n \"def getMoments\" -A40 PharmaPy/Phases.py | head -60",
+    "cd /tmp/prreview-i269_p1-joxog7bu/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase\ndb='tests/Flowsheet/data/compound_database.json'\nx=np.array([0.,50.,100.,150.]); N=np.array([0.,8e6,1e6,0.])\nfor kv in (0.1,0.2,0.5,0.523599,1.0):\n    s=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=kv,x_distrib=x,distrib=N)\n    f=s.convert_distribution(num_distr=s.distrib)\n    # independent: bin volume kv*N*dx*x^3 / total kv*mu3\n    bv=kv*N*50*(x*1e-6)**3; print(kv,f,f.sum(), bv/bv.sum(), 'vol',s.vol, kv*1e-4)\n# scaling N -> fractions invariant\ns=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=0.5,x_distrib=x,distrib=N)\nprint('scale', s.convert_distribution(num_distr=7*N))\n# 2D\nf2=s.convert_distribution(num_distr=np.vstack([N,3*N,np.array([0,1e6,8e6,0.])]))\nprint('2D',f2, f2.sum(1))\n# nonzero endpoint uniform: rect sum vs trap\nN2=np.array([1e6,8e6,1e6,2e6])\nf=s.convert_distribution(num_distr=N2); bv=N2*50*x**3; trap=np.trapz(N2*x**3,x)\nprint('endloaded',f.sum(), bv.sum()/trap)\n# geometric\nxg=np.array([50.,100.,200.,400.]); sg=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=0.5,x_distrib=xg,distrib=N)\nfor kv in (0.2,1.0):\n    sg.kv=kv; print('geo',kv,sg.convert_distribution(num_distr=N), sg.dx)\n# round trip vol->num->vol nonuniform-ish: use uniform zero-ended\nxr=np.array([50.,100.,150.,200.,250.]); fr=np.array([0,.2,.3,.5,0])\nfor kv in (0.2,1.0):\n    sr=SolidPhase(db,mass_frac=[1,0,0,0,0],kv=kv,x_distrib=xr,distrib=np.array([0,1e6,1e6,1e6,0.]))\n    m=sr.vol*sr.getDensity()\n    n=sr.convert_distribution(vol_distr=fr,mass=m)\n    back=sr.convert_distribution(num_distr=n)\n    # independent: solid volume from n: kv*trap(n x^3)*1e-18 vs m/rho\n    print('rt',kv,back, kv*np.trapz(n*xr**3,xr)*1e-18, m/sr.getDensity())\nEOF",
+    "cd /tmp/prreview-i269_p1-joxog7bu/PharmaPy; timeout 110 ./.python -m pytest -q tests/test_phase_names_and_distribution.py tests/test_crystallizer_parameter_evaluations.py 2>&1 | tail -8; grep -rn \"kv\\b.*vol_distrib\\|vol_distrib\" tests | grep -v \"parameter_evaluations\" | head",
+    "cd /tmp/prreview-i269_p1-joxog7bu/PharmaPy; ./.python - <<'EOF' 2>&1 | grep -v Warn | tail -8\nimport sys, numpy as np; sys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T, inspect, pathlib\ndp=None\nimport glob; print(glob.glob('tests/**/conftest.py',recursive=True))\nsrc=inspect.getsource(T.make_unit); print(src[:300])\nEOF"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i269_p1-joxog7bu/PharmaPy; ./.python - <<'EOF' 2>&1 | grep -v Warn | tail -8\nimport sys, numpy as np; sys.path.insert(0,'tests')\nimport test_crystallizer_parameter_evaluations as T, inspect, pathlib\ndp=None\nimport glob; print(glob.glob('tests/**/conftest.py',recursive=True))\nsrc=inspect.getsource(T.make_unit); print(src[:300])\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.26931920000000004,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 18324,
+    "cache_read_input_tokens": 120204,
+    "output_tokens": 4890,
+    "output_tokens_details": {
+      "thinking_tokens": 997
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18324,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2035,
+        "cache_read_input_tokens": 22331,
+        "cache_creation_input_tokens": 1678,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1678
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 47.102,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "shape-factor invariance of volume fractions (kv cancels)",
+        "result": "holds",
+        "detail": "kv in {0.1,0.2,0.5,0.5236,1.0}: fractions [0,.5,.5,0], sum 1.0000 for all; independent kv*N*dx*x^3/sum gives [0,.5,.5,0]"
+      },
+      {
+        "law": "solid volume basis V = kv*mu3",
+        "result": "holds",
+        "detail": "phase.vol = kv*1e-4 m^3 for every kv tested"
+      },
+      {
+        "law": "extensive scaling: N -> 7N leaves fractions unchanged",
+        "result": "holds",
+        "detail": "[0,.5,.5,0] vs [0,.5,.5,0]"
+      },
+      {
+        "law": "row-wise normalization for 2D (time x bins) input",
+        "result": "holds",
+        "detail": "row [0,1e6,8e6,0]: expected 0.01538/0.98462, obtained the same; each row sums to 1"
+      },
+      {
+        "law": "geometric grid kv invariance and independent bin-volume / trapezoid ratio",
+        "result": "holds",
+        "detail": "expected 5.657e14/1.8e15=0.31427 and 1.131e15/1.8e15=0.62854; obtained the same at kv=0.2 and kv=1.0"
+      },
+      {
+        "law": "volume->number->volume round trip (zero-ended uniform grid)",
+        "result": "holds",
+        "detail": "[0,.2,.3,.5,0] recovered exactly at kv=0.2 and 1.0; kv*trap(n x^3)=1.2375e-4 = m/rho"
+      },
+      {
+        "law": "documented quadrature mismatch (end-loaded profile)",
+        "result": "holds",
+        "detail": "fraction sum 1.6279 = independent rect/trap ratio 1.6279; pre-existing, documented, out of scope"
+      },
+      {
+        "law": "crystallizer vol_distrib publication",
+        "result": "holds",
+        "detail": "new FVM test at kv=0.5 on nonuniform grid uses kv-free independent expectation; 39/39 tests pass"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. The fix removes the extra `kv` from the numerator of the number-to-volume branch in `PharmaPy/Phases.py:1701`. The total solid volume is `kv\u00b7\u03bc\u2083`, so `kv` should cancel, and dividing by the shape-factor-free `\u03bc\u2083` is now consistent with that. Both crystallizer `vol_distrib` paths (`Crystallizers.py:2400` and `:3307`) call this one function, so they get the fix too.\n\n**What I ran:** expected values were computed by hand or with `np.trapz`, never taken from the code under review.\n\n- **Shape-factor sweep** with `kv` = 0.1, 0.2, 0.5, 0.5236 (\u03c0/6) and 1.0 on the issue's fixture. Every case gives `[0, .5, .5, 0]`, summing to 1.0000. The hand-computed bin volumes `kv\u00b7N\u00b7dx\u00b7x\u00b3` normalized to their sum give the same vector. The phase's `vol` equals `kv\u00b71e-4 m\u00b3` exactly for each `kv`.\n- **Scaling (number):** multiplying the number distribution by 7 leaves the fractions unchanged, as an intensive result should.\n- **Batch of distributions at once (2D input):** each row normalizes on its own. Row `[0, 1e6, 8e6, 0]` gives 0.01538 / 0.98462, which matches the hand calculation 1.25e11 / 8.125e12.\n- **Geometric grid:** the result does not depend on `kv`; at both 0.2 and 1.0 it is `[0, 0.31427, 0.62854, 0]`. By hand, the bin volumes 5.657e14 and 1.131e15 divided by the trapezoidal third moment 1.8e15 give the same numbers. These fractions sum to 0.943 rather than 1. That is the separate rectangle-versus-trapezoid mismatch the issue already describes; the patch documents it and does not fold it into this fix, as the issue asked.\n- **End-loaded uniform profile:** the sum is 1.628, which exactly equals the independent ratio of rectangular bin sum to trapezoidal moment. Again this is the documented quadrature mismatch, not the shape factor.\n- **Round trip volume \u2192 number \u2192 volume** on a zero-ended uniform 5-point grid with fractions `[0, .2, .3, .5, 0]`, at `kv` = 0.2 and 1.0. The fractions come back exactly. The solid volume rebuilt from the intermediate number density, `kv\u00b7trap(n\u00b7x\u00b3)` = 1.2375e-4 at `kv` = 0.2, equals mass/density.\n- **Tests:** `pytest` on the two touched test files gives 39 passed. The new crystallizer test uses `kv = 0.5` on an unequally spaced grid and builds its expected values without `kv`, so it would have failed on the old code. That makes it a real check of the publication path.\n\n**Minor points, none blocking:**\n- In the updated provisional test, the new values 0.5/0.5 and 4/165, 128/165 are exactly twice the old ones (1/`kv` with `kv` = 0.5). The separate assertion that refreshed widths reach the conversion is kept.\n- Reported `vol_distrib` values for any `kv` \u2260 1 grow by a factor of 1/`kv`. The patch notes this in docstrings, but it deserves a line in the changelog.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"shape-factor invariance of volume fractions (kv cancels)\", \"result\": \"holds\", \"detail\": \"kv in {0.1,0.2,0.5,0.5236,1.0}: fractions [0,.5,.5,0], sum 1.0000 for all; independent kv*N*dx*x^3/sum gives [0,.5,.5,0]\"},\n    {\"law\": \"solid volume basis V = kv*mu3\", \"result\": \"holds\", \"detail\": \"phase.vol = kv*1e-4 m^3 for every kv tested\"},\n    {\"law\": \"extensive scaling: N -> 7N leaves fractions unchanged\", \"result\": \"holds\", \"detail\": \"[0,.5,.5,0] vs [0,.5,.5,0]\"},\n    {\"law\": \"row-wise normalization for 2D (time x bins) input\", \"result\": \"holds\", \"detail\": \"row [0,1e6,8e6,0]: expected 0.01538/0.98462, obtained the same; each row sums to 1\"},\n    {\"law\": \"geometric grid kv invariance and independent bin-volume / trapezoid ratio\", \"result\": \"holds\", \"detail\": \"expected 5.657e14/1.8e15=0.31427 and 1.131e15/1.8e15=0.62854; obtained the same at kv=0.2 and kv=1.0\"},\n    {\"law\": \"volume->number->volume round trip (zero-ended uniform grid)\", \"result\": \"holds\", \"detail\": \"[0,.2,.3,.5,0] recovered exactly at kv=0.2 and 1.0; kv*trap(n x^3)=1.2375e-4 = m/rho\"},\n    {\"law\": \"documented quadrature mismatch (end-loaded profile)\", \"result\": \"holds\", \"detail\": \"fraction sum 1.6279 = independent rect/trap ratio 1.6279; pre-existing, documented, out of scope\"},\n    {\"law\": \"crystallizer vol_distrib publication\", \"result\": \"holds\", \"detail\": \"new FVM test at kv=0.5 on nonuniform grid uses kv-free independent expectation; 39/39 tests pass\"}\n  ]}\n```"
+}

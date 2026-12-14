@@ -1,0 +1,82 @@
+{
+  "issue": 21,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 55511,
+    "cached_input_tokens": 25344,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4062,
+    "reasoning_output_tokens": 2483
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,430p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i21_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For zero initial vapor fractions and no convection, interphase transfer changes each gas species and liquid species at rates proportional to the same mass transfer rate; their species ratios therefore match, independent of molar mass.",
+      "equation_latex": "\\frac{\\partial_t y_i}{\\partial_t y_j}=\\frac{\\dot m_i}{\\dot m_j}=\\frac{-\\varepsilon\\rho_L\\left(S\\,\\partial_t x_i+x_i\\,\\partial_t S\\right)}{-\\varepsilon\\rho_L\\left(S\\,\\partial_t x_j+x_j\\,\\partial_t S\\right)}",
+      "symbols": "$y_i$: gas mass fraction of species $i$; $x_i$: liquid mass fraction; $S$: liquid saturation; $\\varepsilon$: cake porosity; $\\rho_L$: liquid density; $\\dot m_i$: mass transfer rate of species $i$ per bed volume; $\\partial_t$: time derivative.",
+      "assumptions": [
+        "The gas starts with zero volatile mass fractions, and has no convection or other species source terms in the tested state.",
+        "The limiter is one and liquid density is shared across species at a node.",
+        "The tested transfer rates are nonzero so the ratios are defined."
+      ],
+      "code_under_test": "Calls Drying.unit_model, which obtains molar rates from get_drying_rate, converts them to mass rates in the proposed patch, then passes them through material_balance. It compares gas derivative ratios with liquid mass-loss ratios reconstructed from the returned derivatives.",
+      "exercises_change": true,
+      "reasoning": "With zero volatile gas fractions, both the gas uptake and liquid loss are driven by the same component mass rates. The common gas storage factors and liquid density/porosity factors cancel in species ratios. The test computes those ratios from returned derivatives and uses different-molar-mass species, so a molar-to-mass basis error would be exposed.",
+      "problems": [
+        "It checks only the ratio, so it would not detect a common multiplicative error in all component rates.",
+        "The assertion is undefined if either selected component rate is zero; the chosen inputs give positive rates for the compared species."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (species continuity equations, mass basis)."
+    },
+    {
+      "file": "i21_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Under the stated ideal-activity and zero-vapor-fraction conditions, the molar linear-driving-force flux converts to mass flux by multiplying by molar mass; the liquid mass loss and gas uptake must reflect that same component mass flux.",
+      "equation_latex": "N_i=k_y a_V\\left(\\frac{\\gamma_i\\tilde{x}_i p_i^{\\mathrm{sat}}}{P}-\\tilde{y}_i\\right),\\qquad -\\varepsilon\\rho_L\\left(S\\,\\partial_t x_i+x_i\\,\\partial_t S\\right)=N_iM_i,\\qquad \\frac{\\partial_t y_i}{\\partial_t y_j}=\\frac{N_iM_i}{N_jM_j}",
+      "symbols": "$N_i$: molar drying rate per bed volume; $k_y$: molar transfer coefficient on a mole-fraction driving force; $a_V$: interfacial area per bed volume; $\\gamma_i$: activity coefficient; $\\tilde{x}_i,\\tilde{y}_i$: liquid and gas mole fractions; $p_i^{\\mathrm{sat}}$: saturation pressure; $P$: gas pressure; $M_i$: molar mass; $x_i,y_i,S,\\varepsilon,\\rho_L$: liquid mass fraction, gas mass fraction, saturation, porosity, and liquid density.",
+      "assumptions": [
+        "The stubbed activity coefficients are one, and the test uses the model's modified-Raoult equilibrium relation.",
+        "The selected volatile species have positive fluxes; vapor-side volatile mass fractions and convection are zero.",
+        "Liquid density follows the test's ideal-mixture specific-volume rule and is constant over the instantaneous balance."
+      ],
+      "code_under_test": "Calls Drying.unit_model and checks liquid mass loss against independently calculated molar-rate-times-molar-mass values, then checks the gas derivative ratio against the independently calculated mass-rate ratio.",
+      "exercises_change": true,
+      "reasoning": "The independent expected rate uses liquid mole fractions, saturation pressures, pressure, the configured transfer coefficient and area, then converts molar rate to mass rate. Under the stated assumptions this matches the mass-basis balance in the patch and tests both the absolute liquid conversion and relative gas uptake.",
+      "problems": [
+        "The exact liquid-rate comparison relies on the test's ideal-mixture density and the same node state used by the model; that is appropriate for these stubs but does not establish behavior for nonideal density models.",
+        "Only two volatile species are included in the assertions, so a species-specific error in the omitted volatile could escape."
+      ],
+      "reference": "Seader, Henley & Roper, Separation Process Principles (interphase mass transfer and driving-force relations)."
+    },
+    {
+      "file": "i21_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "When material_balance receives component drying rates on a mass basis, zero gas composition and zero velocity make gas uptake ratios match the corresponding liquid mass-loss ratios.",
+      "equation_latex": "\\frac{\\partial_t y_i}{\\partial_t y_j}=\\frac{S\\,\\partial_t x_i+x_i\\,\\partial_t S}{S\\,\\partial_t x_j+x_j\\,\\partial_t S}",
+      "symbols": "$y_i$: gas mass fraction; $x_i$: liquid mass fraction; $S$: liquid saturation; $\\partial_t$: time derivative. The input drying rates are component mass rates per bed volume.",
+      "assumptions": [
+        "The input dry_rate array is interpreted as mass rates, as required by the patched material_balance contract.",
+        "The volatile gas fractions are zero and gas velocity is zero, so the balance has no composition correction or convective contribution for the selected species.",
+        "The compared component rates are nonzero."
+      ],
+      "code_under_test": "Calls Drying.material_balance directly with mass-basis component rates, then compares gas derivative ratios to liquid mass-loss ratios reconstructed from saturation and liquid composition derivatives.",
+      "exercises_change": true,
+      "reasoning": "For the patched balance, both phase equations consume the same mass-rate components. The shared gas storage denominator cancels in the gas ratio, while the shared liquid density and porosity factors cancel in the liquid ratio. The selected rates and molar masses make a leftover molar-to-mass conversion detectable.",
+      "problems": [
+        "The direct material_balance call bypasses unit_model and therefore does not test the proposed conversion of get_drying_rate output from molar to mass basis.",
+        "The test's chosen dry_rate values are mass rates by contract; interpreting them as molar rates would invalidate the asserted law for the pre-patch balance."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena (species continuity equations, mass basis)."
+    }
+  ]
+}

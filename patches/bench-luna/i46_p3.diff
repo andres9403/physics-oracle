@@ -1,0 +1,74 @@
+diff --git a/PharmaPy/Crystallizers.py b/PharmaPy/Crystallizers.py
+index bc4f17a..79b9d74 100644
+--- a/PharmaPy/Crystallizers.py
++++ b/PharmaPy/Crystallizers.py
+@@ -2033,7 +2033,7 @@ class MSMPR(_BaseCryst):
+         obtain a heat rate in [J/s].
+         """
+ 
+-        rho_sol = rhos[0][1]
++        rho_liq, rho_sol = rhos[0]
+ 
+         input_flow = u_inputs['Inlet']['vol_flow']  # [m**3/s]
+ 
+@@ -2063,7 +2063,7 @@ class MSMPR(_BaseCryst):
+ 
+         # [kg/m**3/s] both terms
+         flow_term = tau_inv * (input_conc*phi_in[0] - c_tank*phi)
+-        transf_term = transf * (self.kron_jtg - c_tank / rho_sol)
++        transf_term = transf * (self.kron_jtg - c_tank / rho_liq)
+         dcomp_dt = 1 / phi * (flow_term - transf_term)
+ 
+         if self.basis == 'mass_frac':
+diff --git a/tests/test_crystallizer_energy_balances.py b/tests/test_crystallizer_energy_balances.py
+index efb2eba..be43991 100644
+--- a/tests/test_crystallizer_energy_balances.py
++++ b/tests/test_crystallizer_energy_balances.py
+@@ -132,6 +132,47 @@ def test_msmpr_adiabatic_energy_balance_has_no_jacket_equation():
+     assert np.ndim(dtemp_dt) == 0
+ 
+ 
++def test_msmpr_concentration_transfer_uses_liquid_density():
++    cryst = MSMPR.__new__(MSMPR)
++    cryst.method = "moments"
++    cryst.num_distr = 4
++    cryst.scale = 1.0
++    cryst.basis = "mass_conc"
++    cryst.kron_jtg = 0.05  # [m**3/kg]
++    cryst.Solid_1 = type("Solid", (), {"kv": 0.5})()
++    cryst.Liquid_1 = StubPhase()
++
++    kinetic_densities = []
++
++    def method_of_moments(distrib, mass_conc, temp, params, rho_solid):
++        kinetic_densities.append(rho_solid)
++        return np.zeros(4), np.array([10.0])  # [kg/m**3/s]
++
++    cryst.method_of_moments = method_of_moments
++    mu_n = np.array([0.0, 0.0, 0.0, 0.2])
++    mass_conc = np.array([100.0])  # [kg/m**3]
++    rates, _ = cryst.material_balances(
++        time=0.0,
++        params={},
++        u_inputs={
++            "Inlet": {"vol_flow": 0.0, "mu_n": np.zeros(4)},
++            "Liquid_1": {"mass_conc": np.zeros(1)},
++        },
++        rhos=[np.array([1000.0, 2000.0]), np.array([1000.0, 2000.0])],
++        mu_n=mu_n,
++        distrib=np.zeros(4),
++        mass_conc=mass_conc,
++        temp=300.0,
++        temp_ht=None,
++        vol=1.0,
++        phi_in=np.array([1.0, 0.0]),
++    )
++
++    expected = -(10.0 * (0.05 - 100.0 / 1000.0)) / (1.0 - 0.5 * 0.2)
++    assert rates[-1] == pytest.approx(expected)
++    assert kinetic_densities == [2000.0]
++
++
+ def test_semibatch_jacket_uses_utility_inputs():
+     cryst = SemibatchCryst.__new__(SemibatchCryst)
+     _common_energy_attrs(cryst)

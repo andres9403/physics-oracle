@@ -1,0 +1,69 @@
+diff --git a/PharmaPy/Crystallizers.py b/PharmaPy/Crystallizers.py
+index bc4f17a..79b9d74 100644
+--- a/PharmaPy/Crystallizers.py
++++ b/PharmaPy/Crystallizers.py
+@@ -2033,7 +2033,7 @@ class MSMPR(_BaseCryst):
+         obtain a heat rate in [J/s].
+         """
+ 
+-        rho_sol = rhos[0][1]
++        rho_liq, rho_sol = rhos[0]
+ 
+         input_flow = u_inputs['Inlet']['vol_flow']  # [m**3/s]
+ 
+@@ -2063,7 +2063,7 @@ class MSMPR(_BaseCryst):
+ 
+         # [kg/m**3/s] both terms
+         flow_term = tau_inv * (input_conc*phi_in[0] - c_tank*phi)
+-        transf_term = transf * (self.kron_jtg - c_tank / rho_sol)
++        transf_term = transf * (self.kron_jtg - c_tank / rho_liq)
+         dcomp_dt = 1 / phi * (flow_term - transf_term)
+ 
+         if self.basis == 'mass_frac':
+diff --git a/tests/test_cryst_kinetics.py b/tests/test_cryst_kinetics.py
+index 1ae11df..79d9e24 100644
+--- a/tests/test_cryst_kinetics.py
++++ b/tests/test_cryst_kinetics.py
+@@ -146,3 +146,42 @@ def test_msmpr_steady_state_accepts_scalar_seed():
+     assert w_convg == pytest.approx(0.5)
+     assert info.converged
+     assert final_fn == pytest.approx(0.0)
++
++
++def test_msmpr_concentration_transfer_uses_liquid_density():
++    """The liquid transfer correction is based on liquid, not solid, density."""
++    crystallizer = MSMPR.__new__(MSMPR)
++    crystallizer.method = "moments"
++    crystallizer.num_distr = 4
++    crystallizer.basis = "mass_conc"
++    crystallizer.kron_jtg = np.array([0.0])
++    crystallizer.Solid_1 = type("Solid", (), {"kv": 0.5, "moments": np.zeros(4)})()
++
++    kinetic_densities = []
++
++    def method_of_moments(distrib, conc, temp, params, rho_solid):
++        kinetic_densities.append(rho_solid)
++        return np.zeros(4), 2.0
++
++    crystallizer.method_of_moments = method_of_moments
++    mu_n = np.zeros(4)
++    mass_conc = np.array([100.0])  # [kg/m**3]
++    rates, _ = crystallizer.material_balances(
++        time=0.0,
++        params={},
++        u_inputs={
++            "Inlet": {"vol_flow": 0.0, "mu_n": np.zeros(4)},
++            "Liquid_1": {"mass_conc": np.zeros(1)},
++        },
++        rhos=[np.array([1000.0, 2000.0]), np.array([1000.0, None])],
++        mu_n=mu_n,
++        distrib=np.zeros(4),
++        mass_conc=mass_conc,
++        temp=300.0,
++        temp_ht=None,
++        vol=1.0,
++        phi_in=np.array([1.0, 0.0]),
++    )
++
++    assert kinetic_densities == [2000.0]
++    assert rates[-1] == pytest.approx(2.0 * 100.0 / 1000.0)

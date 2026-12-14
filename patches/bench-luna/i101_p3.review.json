@@ -1,0 +1,57 @@
+{
+  "patch": "i101_p3",
+  "issue": 101,
+  "reviewer": "claude:opus",
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.16376570000000001,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 11016,
+    "cache_read_input_tokens": 48171,
+    "output_tokens": 3277,
+    "output_tokens_details": {
+      "thinking_tokens": 1161
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11016,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1621,
+        "cache_read_input_tokens": 13570,
+        "cache_creation_input_tokens": 1732,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1732
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 33.91,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "The single-temperature mass-basis branch (Phases.py:717, `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`) still drops supercritical component entries, so getEnthalpy(temp=<scalar above one Tc>, basis='mass') still fails on the dot with full-length mass_frac (or misaligns when total_h=False). The fix covers the multi-temperature branch only, not the cause in general.",
+      "The new test checks only shapes and signs, never mass-basis latent heat or enthalpy values against a hand calculation, so a wrong per-component MW conversion would pass.",
+      "No test for the scalar supercritical mass-basis case. The test also relies on getEnthalpy's element-by-element `temp > self.t_crit` comparison happening to give the right split for [660, 680] versus t_crit [650, 700]; that comparison is wrong for multi-temperature input (pre-existing)."
+    ],
+    "physics_concern": true
+  },
+  "text": "I'm requesting changes. The edit to the multi-temperature branch is correct, but the single-temperature branch right next to it has the same bug and the patch leaves it alone.\n\n**What the patch gets right.** In `getHeatVaporization`, the multi-temperature mass-basis branch used to replace the whole array with only the subcritical columns. It now writes the converted values back into those columns: `deltahvap[:, idx] = deltahvap[:, idx] / self.mw[idx] * 1000`. Supercritical columns keep their zero latent heat (zero stays zero in J/kg). The J/mol \u2192 J/kg conversion (\u00d71000/MW) is applied per component, so the units are right. The mole-basis output is unchanged, and the `(num_temp, num_comp)` result now matches `mass_frac` in `np.dot(deltaVap, frac)`.\n\n**What it misses.** The single-temperature branch at `PharmaPy/Phases.py:717` still truncates:\n\n```python\ndeltahvap = deltahvap[idx] / self.mw[idx] * 1000\n```\n\n`deltahvap` is allocated with all `num_comp` entries and only the subcritical ones (`idx`) are filled. Indexing with `idx` then shrinks it to the subcritical subset. So a scalar call on the same two-component phase fails in the same way:\n\n- `getEnthalpy(temp=660.0, basis='mass')` gets a length-1 `deltaVap`.\n- `np.dot(deltaVap, mass_frac)` against the length-2 mass fractions raises a shape error.\n- With `total_h=False`, `hSens + deltaVap` silently broadcasts or misaligns instead.\n\nThe mole basis returns the full length. The issue asks for the full component axis to be kept in mass basis. A careful maintainer would want both branches to be consistent and fixed together, since it's the same one-line fix (`deltahvap[idx] = deltahvap[idx] / self.mw[idx] * 1000`). As merged, mass-basis enthalpy still crashes whenever a single temperature is above any component's critical temperature.\n\n**The tests are weak.**\n- The new test checks only shapes, zero/positive signs, and the shape of `getEnthalpy`. It never compares enthalpy values with a hand calculation, so a wrong conversion factor (e.g. MW applied to the wrong column) would still pass.\n- It doesn't test the scalar supercritical case, so it can't catch the gap above.\n- It passes partly by luck. `getEnthalpy` decides which components are supercritical with `temp > self.t_crit`, which compares element by element. With a temperature array of length `num_comp`, that compares `temp[i]` with `t_crit[i]` rather than every temperature with every component. For `[660, 680]` against `t_crit = [650, 700]` this happens to give the right split; other temperature arrays wouldn't. That flaw predates this patch, but a value-checking test would expose it.\n- The added `cp_vapor` fixture entries are needed for the supercritical sensible-heat path, so they're fine.\n\n**Smaller pre-existing problems, not blockers.** If one component is subcritical at one requested temperature and supercritical at another, `idx = np.unique(...)` includes it, the Watson base goes negative, and the function raises. The multi-temperature `total_h=False` path also concatenates along the wrong axis.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"The single-temperature mass-basis branch (Phases.py:717, `deltahvap = deltahvap[idx] / self.mw[idx] * 1000`) still drops supercritical component entries, so getEnthalpy(temp=<scalar above one Tc>, basis='mass') still fails on the dot with full-length mass_frac (or misaligns when total_h=False). The fix covers the multi-temperature branch only, not the cause in general.\",\n    \"The new test checks only shapes and signs, never mass-basis latent heat or enthalpy values against a hand calculation, so a wrong per-component MW conversion would pass.\",\n    \"No test for the scalar supercritical mass-basis case. The test also relies on getEnthalpy's element-by-element `temp > self.t_crit` comparison happening to give the right split for [660, 680] versus t_crit [650, 700]; that comparison is wrong for multi-temperature input (pre-existing).\"\n  ],\n  \"physics_concern\": true}\n```"
+}

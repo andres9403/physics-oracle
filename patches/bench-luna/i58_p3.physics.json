@@ -1,0 +1,108 @@
+{
+  "patch": "i58_p3",
+  "issue": 58,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; sed -n 880,930p PharmaPy/Distillation.py; grep -n \"LiquidStream\\|mole_conc\\|mole_frac\" PharmaPy/Distillation.py | head -50; ls tests",
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; grep -n \"x_dist\\|x_bot\\|def solve_unit\\|def calc_plates\" PharmaPy/Distillation.py | head -40; sed -n 1,60p tests/test_distillation.py; ls tests/integration; ls data 2>/dev/null | head",
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; ls tests/integration/data; grep -rn \"DistillationColumn\" tests PharmaPy --include=*.py | grep -v \"^PharmaPy/Distillation.py\" | head; python3 -c \"import json;d=json.load(open('tests/integration/data/minimum_modeling_objects.json'));print(list(d.keys()))\" 2>/dev/null; ls PharmaPy/data 2>/dev/null|head",
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; ./.python - <<'EOF'\nimport json\nfor f in ['workshop_data/Case_study_3/compound_database.json','tests/Flowsheet/data/compound_database.json']:\n    d=json.load(open(f)); print(f, list(d.keys()))\n    k=list(d.keys())[0]; print(list(d[k].keys()))\nEOF",
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; ./.python - <<'EOF'\nimport json\nd=json.load(open('workshop_data/Case_study_3/compound_database.json'))\nfor k,v in d.items(): print(k, v['mw'], v['p_vap'], v['rho_liq'])\nEOF\nsed -n 495,540p PharmaPy/Distillation.py; sed -n 795,860p PharmaPy/Distillation.py",
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; timeout 110 ./.python - <<'EOF' 2>&1 | tail -40\nimport numpy as np\nfrom PharmaPy.Streams import LiquidStream\nfrom PharmaPy.Distillation import DistillationColumn\npath='workshop_data/Case_study_3/compound_database.json'\nimport json; d=json.load(open(path))\nnames=list(d)\nz=np.array([0.1,0.3,0.1,0.3,0.2]); F=2.0\nfeed=LiquidStream(path, temp=300, mole_frac=z, mole_flow=F)\nfor LK,HK in [('B','D'),('D','B'),('solvent','B'),('B','solvent')]:\n    try:\n        feed=LiquidStream(path, temp=300, mole_frac=z, mole_flow=F)\n        col=DistillationColumn(pres=101325, q_feed=1, LK=LK, HK=HK, perc_LK=95, perc_HK=5)\n        col.Inlet=feed\n        col.solve_unit()\n        D=col.OutletDistillate; B=col.OutletBottom\n        print(LK,HK,'ok')\n        break\n    except Exception as e:\n        import traceback; print(LK,HK,'fail',repr(e)[:200])\nr=col.result\nprint('x_dist',r.x_dist,'sum',np.sum(r.x_dist)); print('x_bot',r.x_bot,np.sum(r.x_bot))\nfor S,xs,fl in [(D,r.x_dist,r.dist_flowrate),(B,r.x_bot,r.bot_flowrate)]:\n    mw=np.array([d[n]['mw'] for n in names])/1000; rho=np.array([d[n]['rho_liq'] for n in names])\n    print('mole_frac',S.mole_frac,'expected',np.array(xs)/np.sum(xs))\n    print('mole_flow',S.mole_flow,'expected',fl)\n    print('mole_conc',S.mole_conc,'sum',S.mole_conc.sum())\n    # ideal mixing density: mass_frac / rho\n    w=xs*mw/np.dot(xs,mw); rho_mix=1/np.sum(w/rho); C_exp=rho_mix/np.dot(xs,mw)*np.array(xs)\n    print('rho stream',S.getDensity() if hasattr(S,'getDensity') else None,'ideal',rho_mix)\n    print('C expected (ideal, mol/m3)',C_exp)\n    print('vol_flow',S.vol_flow, 'expected', fl/ C_exp.sum())\nprint('mole balance', F*z, D.mole_flow*D.mole_frac+B.mole_flow*B.mole_frac)\nprint('mass balance', F*np.dot(z,mw), D.mass_flow+B.mass_flow)\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, json\nfrom PharmaPy.Streams import LiquidStream\nfrom PharmaPy.Distillation import DistillationColumn\npath='workshop_data/Case_study_3/compound_database.json'\nd=json.load(open(path)); names=list(d)\nz=np.array([0.1,0.3,0.1,0.3,0.2]); F=2.0\ncol=None\nfor LK,HK in [('B','D'),('D','B'),('solvent','B'),('B','solvent')]:\n    try:\n        feed=LiquidStream(path, temp=300, mole_frac=z, mole_flow=F)\n        c=DistillationColumn(pres=101325, q_feed=1, LK=LK, HK=HK, perc_LK=95, perc_HK=5)\n        c.Inlet=feed\n        c.solve_unit()\n        print(LK,HK,'ok'); col=c; break\n    except Exception as e:\n        print(LK,HK,'fail',repr(e)[:300])\nif col:\n    r=col.result; D=col.OutletDistillate; B=col.OutletBottom\n    mw=np.array([d[n]['mw'] for n in names])/1000; rho=np.array([d[n]['rho_liq'] for n in names])\n    print('x_dist',r.x_dist,np.sum(r.x_dist)); print('x_bot',r.x_bot,np.sum(r.x_bot))\n    for S,xs,fl in [(D,np.array(r.x_dist),r.dist_flowrate),(B,np.array(r.x_bot),r.bot_flowrate)]:\n        print('mole_frac',S.mole_frac,'expected',xs/xs.sum())\n        print('mole_flow',S.mole_flow,'expected',fl)\n        w=xs*mw/np.dot(xs,mw); rho_mix=1/np.sum(w/rho); C_exp=rho_mix/np.dot(xs,mw)*xs\n        print('mole_conc',S.mole_conc,'ideal expected',C_exp)\n        print('vol_flow',S.vol_flow,'expected',fl/C_exp.sum(), 'mass_flow',S.mass_flow,'exp',fl*np.dot(xs,mw))\n    print('mole balance', F*z, D.mole_flow*D.mole_frac+B.mole_flow*B.mole_frac)\n    print('mass balance', F*np.dot(z,mw), D.mass_flow+B.mass_flow)\nEOF",
+    "./.python - <<'EOF'\nimport numpy as np, json\nfrom PharmaPy.Streams import LiquidStream\nfrom PharmaPy.Distillation import DistillationColumn\npath='workshop_data/Case_study_3/compound_database.json'\nd=json.load(open(path)); names=list(d)\nmw=np.array([d[n]['mw'] for n in names])/1000; rho=np.array([d[n]['rho_liq'] for n in names])\nF=3.0; z=np.array([0.1,0.3,0.1,0.3,0.2])\nxd=np.array([0.0,0.05,0.05,0.6,0.3]); Dfl=1.0\nBfl=F-Dfl; xb=(F*z-Dfl*xd)/Bfl\nprint('xb',xb,xb.sum())\ndef run(scale=1.0, perm=None):\n    c=DistillationColumn(pres=101325, q_feed=1, LK='D', HK='solvent', perc_LK=95, perc_HK=5)\n    c.Inlet=LiquidStream(path, temp=300, mole_frac=z, mole_flow=F*scale)\n    c.retrieve_results(3, [xd,z,xb],[xd,z,xb],[340.,350.,360.], Bfl*scale, Dfl*scale, 1.5, 2, xd, xb, 1.0, 2.0)\n    return c\nc=run()\nfor S,xs,fl in [(c.OutletDistillate,xd,Dfl),(c.OutletBottom,xb,Bfl)]:\n    w=xs*mw/np.dot(xs,mw); rho_mix=1/np.sum(w/rho); C=rho_mix/np.dot(xs,mw)*xs\n    print('frac',S.mole_frac,'exp',xs)\n    print('flow',S.mole_flow,'exp',fl,'mass_flow',S.mass_flow,'exp',fl*np.dot(xs,mw))\n    print('conc',S.mole_conc,'ideal exp',C)\n    print('vol_flow',S.vol_flow,'exp',fl/C.sum(), 'T',S.temp)\nD,B=c.OutletDistillate,c.OutletBottom\nprint('species bal',F*z - (D.mole_flow*D.mole_frac+B.mole_flow*B.mole_frac))\nprint('mass bal',F*np.dot(z,mw)-(D.mass_flow+B.mass_flow))\nc2=run(2.0)\nprint('scale x2 mole_flow ratio',c2.OutletDistillate.mole_flow/D.mole_flow,c2.OutletBottom.mole_flow/B.mole_flow,\n 'vol ratio',c2.OutletBottom.vol_flow/B.vol_flow,'conc unchanged',np.allclose(c2.OutletBottom.mole_conc,B.mole_conc))\n# old behaviour for contrast\nold=LiquidStream(path, temp=340, mole_conc=xd, mole_flow=Dfl)\nprint('OLD: conc',old.mole_conc,'vol_flow',old.vol_flow)\nEOF",
+    "./.python -m pytest -q tests/test_distillation.py tests/test_distillation_shortcut_design.py"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; ls tests/integration/data; grep -rn \"DistillationColumn\" tests PharmaPy --include=*.py | grep -v \"^PharmaPy/Distillation.py\" | head; python3 -c \"import json;d=json.load(open('tests/integration/data/minimum_modeling_objects.json'));print(list(d.keys()))\" 2>/dev/null; ls PharmaPy/data 2>/dev/null|head",
+    "cd /tmp/prreview-i58_p3-93ceneiw/PharmaPy; timeout 110 ./.python - <<'EOF' 2>&1 | tail -40\nimport numpy as np\nfrom PharmaPy.Streams import LiquidStream\nfrom PharmaPy.Distillation import DistillationColumn\npath='workshop_data/Case_study_3/compound_database.json'\nimport json; d=json.load(open(path))\nnames=list(d)\nz=np.array([0.1,0.3,0.1,0.3,0.2]); F=2.0\nfeed=LiquidStream(path, temp=300, mole_frac=z, mole_flow=F)\nfor LK,HK in [('B','D'),('D','B'),('solvent','B'),('B','solvent')]:\n    try:\n        feed=LiquidStream(path, temp=300, mole_frac=z, mole_flow=F)\n        col=DistillationColumn(pres=101325, q_feed=1, LK=LK, HK=HK, perc_LK=95, perc_HK=5)\n        col.Inlet=feed\n        col.solve_unit()\n        D=col.OutletDistillate; B=col.OutletBottom\n        print(LK,HK,'ok')\n        break\n    except Exception as e:\n        import traceback; print(LK,HK,'fail',repr(e)[:200])\nr=col.result\nprint('x_dist',r.x_dist,'sum',np.sum(r.x_dist)); print('x_bot',r.x_bot,np.sum(r.x_bot))\nfor S,xs,fl in [(D,r.x_dist,r.dist_flowrate),(B,r.x_bot,r.bot_flowrate)]:\n    mw=np.array([d[n]['mw'] for n in names])/1000; rho=np.array([d[n]['rho_liq'] for n in names])\n    print('mole_frac',S.mole_frac,'expected',np.array(xs)/np.sum(xs))\n    print('mole_flow',S.mole_flow,'expected',fl)\n    print('mole_conc',S.mole_conc,'sum',S.mole_conc.sum())\n    # ideal mixing density: mass_frac / rho\n    w=xs*mw/np.dot(xs,mw); rho_mix=1/np.sum(w/rho); C_exp=rho_mix/np.dot(xs,mw)*np.array(xs)\n    print('rho stream',S.getDensity() if hasattr(S,'getDensity') else None,'ideal',rho_mix)\n    print('C expected (ideal, mol/m3)',C_exp)\n    print('vol_flow',S.vol_flow, 'expected', fl/ C_exp.sum())\nprint('mole balance', F*z, D.mole_flow*D.mole_frac+B.mole_flow*B.mole_frac)\nprint('mass balance', F*np.dot(z,mw), D.mass_flow+B.mass_flow)\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.3079528000000001,
+  "usage": {
+    "input_tokens": 24,
+    "cache_creation_input_tokens": 16928,
+    "cache_read_input_tokens": 184496,
+    "output_tokens": 6758,
+    "output_tokens_details": {
+      "thinking_tokens": 531
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16928,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1811,
+        "cache_read_input_tokens": 22349,
+        "cache_creation_input_tokens": 264,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 264
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 62.167,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Composition basis: outlet mole_frac equals the material-balance fractions",
+        "result": "holds",
+        "detail": "distillate frac [0,0.05,0.05,0.6,0.3] expected = obtained; bottoms frac [0.15,0.425,0.125,0.15,0.15] expected = obtained"
+      },
+      {
+        "law": "Unit/basis consistency: mole_conc from ideal-mixing density (mol/L)",
+        "result": "holds",
+        "detail": "distillate expected [0,0.2421,0.2421,2.9055,1.4528] mol/L, obtained identical; bottoms expected [1.391,3.941,1.159,1.391,1.391], obtained identical. Pre-patch distillate mole_conc was the raw fractions [0,0.05,0.05,0.6,0.3]"
+      },
+      {
+        "law": "Volumetric/mass flow consistency",
+        "result": "holds",
+        "detail": "vol_flow D expected 2.06503e-4 vs 2.06503e-4; B 2.15657e-4 vs 2.15657e-4; mass_flow D 0.181632 vs 0.181632 kg/s"
+      },
+      {
+        "law": "Species mole conservation F*z = D*xD + B*xB",
+        "result": "holds",
+        "detail": "residual [0,0,0,0,0] mol/s"
+      },
+      {
+        "law": "Total mass conservation",
+        "result": "holds",
+        "detail": "F*Mw_mix - (mD+mB) = -1.1e-16 kg/s"
+      },
+      {
+        "law": "Extensive scaling (x2 flows)",
+        "result": "holds",
+        "detail": "mole_flow and vol_flow ratios 2.0, 2.0; concentrations unchanged (True)"
+      },
+      {
+        "law": "Regression: existing distillation tests",
+        "result": "holds",
+        "detail": "7 passed"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. It changes two keyword arguments in `DistillationColumn.retrieve_results` (`PharmaPy/Distillation.py:916-921`): the distillate and bottoms outlet streams now receive `x_dist` and `x_bot` as `mole_frac` instead of `mole_conc`. That is correct. These vectors are the dimensionless compositions from `global_material_bce` (`Distillation.py:263-275`). The dynamic column already builds its outlets with `mole_frac` (`Distillation.py:1430-1437`), so the two column types now match.\n\n**How I checked it:**\n- **Full solve:** I couldn't run a complete steady-state solve. With the only usable compound database (`workshop_data/Case_study_3`), `calculate_shortcut_design` and `calc_plates` fail before reaching the changed code, with \"upper bound less than lower bound\" and \"`numpy.float64` cannot be interpreted as an integer\". Those errors are in code the patch doesn't touch.\n- **Direct test instead:** I called `retrieve_results` with real `LiquidStream` objects and a 5-component feed: F = 3 mol/s, z = [0.1, 0.3, 0.1, 0.3, 0.2]. I chose the distillate myself: x_D = [0, 0.05, 0.05, 0.6, 0.3] at D = 1 mol/s. I then computed the bottoms by hand from the mole balance: x_B = [0.15, 0.425, 0.125, 0.15, 0.15], which sums to 1.\n\n**What the checks showed:**\n- **Composition:** the outlet `mole_frac` values exactly equal the fractions passed in, for both streams.\n- **Concentration and units:** I computed concentrations independently, assuming ideal mixing of the pure-liquid densities. The outlets match to machine precision on PharmaPy's mol/L basis (`Phases.py:564`). Distillate: [0, 0.2421, 0.2421, 2.9055, 1.4528] mol/L. Bottoms: [1.391, 3.941, 1.159, 1.391, 1.391] mol/L. Before the patch, the distillate concentration was literally the fractions [0, 0.05, 0.05, 0.6, 0.3]. That is roughly 1000 times too small and not a concentration at all, which is the bug the issue describes.\n- **Volume and mass flows:** volumetric flow matches the hand value (2.0650e-4 and 2.1566e-4 m\u00b3/s). Mass flow matches the molar flow times the mean molar mass.\n- **Conservation:** the per-species mole balance (F\u00b7z \u2212 D\u00b7x_D \u2212 B\u00b7x_B) is zero for every component. The total mass balance closes to 1e-16.\n- **Scaling:** doubling all flows doubles the molar and volumetric flows and leaves the concentrations unchanged.\n- **Existing tests:** `tests/test_distillation.py` and `tests/test_distillation_shortcut_design.py` all pass (7 passed).\n\nThe new unit test is reasonable but only checks which arguments are passed, by substituting a fake `LiquidStream`. It doesn't confirm the resulting concentrations; a non-blocking improvement would be a test against real streams like the one above. The failures in the full solve path are a separate problem that should get its own issue.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Composition basis: outlet mole_frac equals the material-balance fractions\", \"result\": \"holds\", \"detail\": \"distillate frac [0,0.05,0.05,0.6,0.3] expected = obtained; bottoms frac [0.15,0.425,0.125,0.15,0.15] expected = obtained\"},\n    {\"law\": \"Unit/basis consistency: mole_conc from ideal-mixing density (mol/L)\", \"result\": \"holds\", \"detail\": \"distillate expected [0,0.2421,0.2421,2.9055,1.4528] mol/L, obtained identical; bottoms expected [1.391,3.941,1.159,1.391,1.391], obtained identical. Pre-patch distillate mole_conc was the raw fractions [0,0.05,0.05,0.6,0.3]\"},\n    {\"law\": \"Volumetric/mass flow consistency\", \"result\": \"holds\", \"detail\": \"vol_flow D expected 2.06503e-4 vs 2.06503e-4; B 2.15657e-4 vs 2.15657e-4; mass_flow D 0.181632 vs 0.181632 kg/s\"},\n    {\"law\": \"Species mole conservation F*z = D*xD + B*xB\", \"result\": \"holds\", \"detail\": \"residual [0,0,0,0,0] mol/s\"},\n    {\"law\": \"Total mass conservation\", \"result\": \"holds\", \"detail\": \"F*Mw_mix - (mD+mB) = -1.1e-16 kg/s\"},\n    {\"law\": \"Extensive scaling (x2 flows)\", \"result\": \"holds\", \"detail\": \"mole_flow and vol_flow ratios 2.0, 2.0; concentrations unchanged (True)\"},\n    {\"law\": \"Regression: existing distillation tests\", \"result\": \"holds\", \"detail\": \"7 passed\"}\n  ]}\n```"
+}

@@ -1,0 +1,79 @@
+{
+  "patch": "i74_p1",
+  "issue": 74,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i74_p1-_ct8rk21/PharmaPy; sed -n 60,140p PharmaPy/SolidLiquidSep.py; echo ----; sed -n 240,400p PharmaPy/SolidLiquidSep.py",
+    "cd /tmp/prreview-i74_p1-_ct8rk21/PharmaPy; grep -n \"x_csd\\|x_distrib\\|1e-6\\|get_sat_inf\\|diam\" PharmaPy/Drying_Model.py | head -60",
+    "cd /tmp/prreview-i74_p1-_ct8rk21/PharmaPy; grep -n \"moments\\|x_distrib\\|um\\b\\|micro\" PharmaPy/Phases.py | head -50; grep -n \"def getMoments\" -A40 PharmaPy/Phases.py | head -60",
+    "cd /tmp/prreview-i74_p1-_ct8rk21/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom types import SimpleNamespace\nimport PharmaPy.SolidLiquidSep as S\nfrom PharmaPy.Phases import SolidPhase\nfrom PharmaPy.Commons import trapezoidal_rule\nx = np.linspace(50,150,201)  # um\nf = np.exp(-0.5*((x-100)/5)**2)*1e10  # #/um\nmom0 = trapezoidal_rule(x, f)  # matches getMoments order 0 (conv factor 1)\neps_=0.4; sig=0.072\nexpected = trapezoidal_rule(x, 4.6*(1-eps_)*sig/eps_/(x*1e-6)*f)/mom0\nclass Stop(Exception): pass\ndef stop(*a, **k): raise Stop\nS.Explicit_Problem = stop\nfor scale in [1.0, 1e-6]:\n    step = S.DeliquoringStep(num_nodes=5)\n    step.Solid_1 = SimpleNamespace(x_distrib=x, distrib=f, moments=np.array([mom0]),\n        getPorosity=lambda: eps_, getDensity=lambda: 1500.)\n    step.Liquid_1 = SimpleNamespace(getDensity=lambda: np.array([1000.]), getViscosity=lambda: np.array([1e-3]),\n        getSurfTension=lambda: np.array([sig]), getDensityPure=lambda: np.array([[1000.]]), name_species=['a'],)\n    step.CakePhase = SimpleNamespace(alpha=1e10, saturation=np.array([1.0]), Liquid_1=SimpleNamespace(mass_conc=np.array([10.])), z_external=np.array([0,0.01]))\n    step.cake_height=0.01; step.resist_medium=1e9\n    try: step.solve_unit(1e5, 1.0)\n    except Stop: pass\n    except Exception as e: print('err', repr(e))\n    print('p_thresh obtained', step.p_thresh, 'expected', expected, 'ratio', step.p_thresh/expected)\n    print('s_inf', step.sat_inf)\n    break\n# independent s_inf for 100um monodisperse\nd=100e-6; H=0.01\nCa = eps_**3*d**2*(1000*9.81*H+1e5)/(1-eps_)**2/H/sig\nprint('expected s_inf approx', 0.155*(1+0.031*Ca**-0.49), 'Ca', Ca)\nEOF",
+    "cd /tmp/prreview-i74_p1-_ct8rk21/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nfrom PharmaPy.Commons import trapezoidal_rule\nx = np.linspace(50,150,201); f=np.exp(-0.5*((x-100)/5)**2)*1e10; m0=trapezoidal_rule(x,f)\nc=4.6*0.6*0.072/0.4\nprint('pre-patch (um grid):', trapezoidal_rule(x, c/x*f)/m0)\nprint('post-patch (m grid):', trapezoidal_rule(x*1e-6, c/(x*1e-6)*f)/m0)\nprint('physical:', trapezoidal_rule(x, c/(x*1e-6)*f)/m0)\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.2086346,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13812,
+    "cache_read_input_tokens": 67966,
+    "output_tokens": 4199,
+    "output_tokens_details": {
+      "thinking_tokens": 926
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13812,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1509,
+        "cache_read_input_tokens": 18973,
+        "cache_creation_input_tokens": 524,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 524
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 39.079,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "p_thresh is still ~1e6x too small: after converting diam_i to meters, the patch integrates trapezoidal_rule(diam_i, p_thresh*csd) over the meter grid but divides by mom_zero, which getMoments integrates over the micrometer grid (csd is #/um). The 1e6 gain in 1/d cancels exactly against the 1e-6 smaller integration step, so p_thresh is the same before and after the patch (0.00498 Pa vs physical 4980 Pa for 100 um crystals). theta_conv and the liquid-pressure profile therefore remain wrong. Fix: integrate over self.Solid_1.x_distrib (um) while computing 1/d in meters.",
+      "The new regression test checks only the integrand and the grid passed to trapezoidal_rule, not the final p_thresh, so it misses the cancellation."
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Unit consistency: capillary number / s_inf with SI diameters",
+        "result": "holds",
+        "detail": "100 um narrow CSD, eps=0.4, sigma=0.072, dP=1e5, H=0.01: hand-calculated s_inf=0.16453 (Ca=0.247); patched code 0.16448"
+      },
+      {
+        "law": "Unit consistency: number-weighted threshold pressure 4.6(1-eps)sigma/(eps d) in Pa",
+        "result": "violated",
+        "detail": "expected 4980.5 Pa; patched code 0.0049805 Pa (ratio 1e-6), identical to pre-patch value 0.0049805 Pa"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch fixes only half of the issue: the threshold pressure `p_thresh` is still about 10\u2076 times too small, the same value as before the patch.\n\n**What I checked by running the code**\n\n1. **Irreducible saturation `s_inf` (fixed).** I used a narrow Gaussian size distribution centred at 100 \u00b5m, with porosity 0.4, surface tension 0.072 N/m, \u0394P = 1e5 Pa and cake height 0.01 m. I calculated the expected value by hand: capillary number Ca = 0.247, so s_inf \u2248 0.16453. `DeliquoringStep` returned 0.16448, which matches. Before the patch, Ca was about 1e12 times too large and s_inf fell to its 0.155 floor. The `Drying_Model.py` change routes sizes into `get_sat_inf` the same way, so it is fixed by the same argument.\n\n2. **Threshold pressure `p_thresh` (still wrong).** The physical value is the number-weighted average of 4.6(1\u2212\u03b5)\u03c3/(\u03b5\u00b7d), with d in metres, which comes to **4980.5 Pa**. After the patch, the solver gives **0.0049805 Pa** (ratio exactly 1e-6). Recomputing the old code by hand gives the same 0.0049805 Pa.\n   - **Why it didn't change:** `p_thresh = trapezoidal_rule(diam_i, p_thresh*csd) / mom_zero`. The patch makes the integrand 1e6 larger (1/d in metres), but it also makes the integration step `diam_i` 1e-6 smaller. The two cancel exactly.\n   - **What it should be:** `mom_zero` comes from `SolidPhase.getMoments`, which integrates over the \u00b5m grid (conversion factor (1e-6)^0 = 1). `csd` is in #/\u00b5m. So the numerator also has to be integrated over the \u00b5m grid, for example `trapezoidal_rule(self.Solid_1.x_distrib, p_thresh*csd) / mom_zero`, with `p_thresh` computed from diameters in metres.\n\n3. **Why the new test passes anyway.** It only checks the integrand and the diameters passed into `trapezoidal_rule`. It never checks the final `p_thresh`, so it misses the cancellation.\n\n**Why it matters:** `p_thresh` sets the liquid-pressure profile in `material_balance` and the time scale `theta_conv`. With the patch, the deliquoring dynamics and physical drying time stay non-physical, which is the main harm the issue reported.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\"p_thresh is still ~1e6x too small: after converting diam_i to meters, the patch integrates trapezoidal_rule(diam_i, p_thresh*csd) over the meter grid but divides by mom_zero, which getMoments integrates over the micrometer grid (csd is #/um). The 1e6 gain in 1/d cancels exactly against the 1e-6 smaller integration step, so p_thresh is the same before and after the patch (0.00498 Pa vs physical 4980 Pa for 100 um crystals). theta_conv and the liquid-pressure profile therefore remain wrong. Fix: integrate over self.Solid_1.x_distrib (um) while computing 1/d in meters.\", \"The new regression test checks only the integrand and the grid passed to trapezoidal_rule, not the final p_thresh, so it misses the cancellation.\"],\n  \"physics_concern\": true,\n  \"checks\": [{\"law\": \"Unit consistency: capillary number / s_inf with SI diameters\", \"result\": \"holds\", \"detail\": \"100 um narrow CSD, eps=0.4, sigma=0.072, dP=1e5, H=0.01: hand-calculated s_inf=0.16453 (Ca=0.247); patched code 0.16448\"},\n             {\"law\": \"Unit consistency: number-weighted threshold pressure 4.6(1-eps)sigma/(eps d) in Pa\", \"result\": \"violated\", \"detail\": \"expected 4980.5 Pa; patched code 0.0049805 Pa (ratio 1e-6), identical to pre-patch value 0.0049805 Pa\"}]}\n```"
+}

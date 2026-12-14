@@ -1,0 +1,81 @@
+{
+  "issue": 81,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 67494,
+    "cached_input_tokens": 48768,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3464,
+    "reasoning_output_tokens": 1946
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '1,240p' PharmaPy/Drying_Model.py && sed -n '240,540p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i81_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For the model\u2019s clipped relative-permeability law, gas flow at saturation at or below irreducible saturation follows Darcy\u2019s law with k_rg=1.",
+      "equation_latex": "u_g = \\frac{k}{\\mu_g}\\frac{\\Delta P}{L},\\qquad k=\\frac{1}{\\alpha\\rho_s(1-\\varepsilon)},\\qquad S\\le S_\\infty\\Rightarrow k_{rg}=1",
+      "symbols": "u_g is superficial gas velocity [m/s]; k is intrinsic cake permeability [m^2]; \u03bc_g is gas viscosity [Pa\u00b7s]; \u0394P/L is the pressure gradient [Pa/m]; \u03b1 is specific cake resistance [m/kg]; \u03c1_s is solid density [kg/m^3]; \u03b5 is porosity [-]; S is liquid saturation [-]; S_\u221e is irreducible saturation [-]; k_rg is gas relative permeability [-].",
+      "assumptions": [
+        "The model uses its stated relative-permeability curve, which clips reduced saturation to zero below S_\u221e and therefore sets k_rg=1 there.",
+        "Darcy flow applies, and the test holds viscosity and pressure gradient fixed.",
+        "The check targets the velocity calculated in unit_model; it does not validate how solve_unit initializes k_perm."
+      ],
+      "code_under_test": "Drying.unit_model; captures the velocity passed to the stubbed material_balance.",
+      "exercises_change": true,
+      "reasoning": "The snapshot computes velocity using a mean-saturation divisor, whereas the patch uses k_perm*k_ra*dPg_dz/visc_gas. Below S_inf, the patch\u2019s clipped curve gives k_ra=1, so the expected Darcy velocity follows. The test varies saturation below S_inf and checks the captured velocity against that value.",
+      "problems": [
+        "The test assigns k_perm directly, so it does not check solve_unit\u2019s calculation k_perm=1/(alpha*rho_sol*(1-porosity)).",
+        "The k_rg=1 conclusion is specific to the model\u2019s chosen clipped curve; it is not a universal statement about every porous medium with residual liquid."
+      ],
+      "reference": "Bear, Dynamics of Fluids in Porous Media (1972); Wakeman and Tarleton, Solid/Liquid Separation: Principles of Industrial Filtration (2005)."
+    },
+    {
+      "file": "i81_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a gas species absent at the instant considered, with zero gas velocity, its mass-fraction derivative equals its source per bed volume divided by gas mass holdup per bed volume.",
+      "equation_latex": "\\left.\\frac{\\partial y_i}{\\partial t}\\right|_{y_i=0,\\,u_g=0}=\\frac{R_i}{\\varepsilon(1-S)\\rho_g}",
+      "symbols": "y_i is gas mass fraction of species i [-]; R_i is its mass source per bed volume [kg/(m^3\u00b7s)]; \u03b5 is bed porosity [-]; S is liquid saturation [-]; \u03c1_g is gas density [kg/m^3]; u_g is superficial gas velocity [m/s].",
+      "assumptions": [
+        "Gas holdup per bed volume is \u03b5(1-S)\u03c1_g.",
+        "The species has y_i=0 at the instant evaluated, so terms proportional to y_i vanish.",
+        "Gas velocity is zero, removing convection; R_i is already on a mass basis per bed volume."
+      ],
+      "code_under_test": "Drying.material_balance, specifically the species transfer term in dygas_dt.",
+      "exercises_change": true,
+      "reasoning": "In the snapshot, transfer_gas divides by epsilon_gas, dens_gas, and an additional (1-satur). For y_i=0 and u_gas=0, the other species-balance terms vanish, leaving a source divided by \u03b5(1-S)\u03c1_g. The test uses positive sources and nonzero gas holdup, so the extra divisor produces a measurable mismatch.",
+      "problems": [
+        "The test checks a zero gas mass fraction for the sourced species while other gas fractions are nonzero; this is a valid instantaneous state, though it is not a normalized composition if interpreted as having only those listed species without the other fractions summing to one."
+      ],
+      "reference": "Bird, Stewart, and Lightfoot, Transport Phenomena, 2nd ed. (2002), species continuity equations."
+    },
+    {
+      "file": "i81_c3.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "With pressure gradient, viscosity, and other local state variables held fixed, the model\u2019s Darcy velocity is node-local in saturation, nonincreasing with saturation, and zero at full liquid saturation.",
+      "equation_latex": "u_g(z_j)=\\frac{k\\,k_{rg}(S_j)}{\\mu_g}\\frac{\\partial P}{\\partial z},\\qquad \\frac{\\partial u_g(z_j)}{\\partial S_m}=0\\ (m\\ne j),\\qquad \\frac{d k_{rg}}{dS}\\le 0,\\qquad k_{rg}(1)=0",
+      "symbols": "u_g(z_j) is superficial gas velocity at node j [m/s]; k is intrinsic permeability [m^2]; k_rg is relative gas permeability [-]; S_j and S_m are liquid saturations [-]; \u03bc_g is gas viscosity [Pa\u00b7s]; \u2202P/\u2202z is pressure gradient [Pa/m].",
+      "assumptions": [
+        "The model uses pointwise Darcy flow with a relative-permeability factor determined by local saturation.",
+        "The test fixes gas composition, temperature, pressure gradient, and viscosity across nodes.",
+        "The model\u2019s clipped relative-permeability expression is nonincreasing in saturation and equals zero at S=1."
+      ],
+      "code_under_test": "Drying.unit_model; captures node velocities passed to the stubbed material_balance under two saturation profiles.",
+      "exercises_change": true,
+      "reasoning": "The patch computes relative permeability from each node\u2019s clipped reduced saturation. This makes velocity independent of other nodes\u2019 saturations, nonincreasing with local saturation, and zero at S=1. The three residual components probe those properties; the first compares a node with unchanged local saturation while altering the other nodes.",
+      "problems": [
+        "The locality comparison changes other nodes but holds all non-saturation inputs fixed; that control is necessary because the full model\u2019s viscosity also depends on local gas state.",
+        "The check verifies the stated properties for the selected saturation values and fixed conditions, not every possible state or parameter value."
+      ],
+      "reference": "Bear, Dynamics of Fluids in Porous Media (1972); Wakeman and Tarleton, Solid/Liquid Separation: Principles of Industrial Filtration (2005)."
+    }
+  ]
+}

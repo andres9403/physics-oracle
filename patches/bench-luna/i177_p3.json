@@ -1,0 +1,45 @@
+{
+  "issue": 177,
+  "patch": "i177_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "71ef40544b",
+  "error": null,
+  "usage": {
+    "input_tokens": 498945,
+    "cached_input_tokens": 459392,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 5159,
+    "reasoning_output_tokens": 2202
+  },
+  "duration_s": 124.1,
+  "files": [
+    "PharmaPy/Phases.py",
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Phases.py"
+  ],
+  "test_files": [
+    "tests/test_phases_vapor_enthalpy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g '*phase*' -g '*enthalpy*' -g 'test*.py' | head -200 && git status --short --branch\"",
+    "/bin/bash -lc \"sed -n '690,820p' PharmaPy/Phases.py && sed -n '1,260p' tests/test_phases_vapor_enthalpy.py && sed -n '180,235p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '810,930p' PharmaPy/Phases.py && rg -n 'def getEnthalpy|return np.vstack|integral' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '235,305p' PharmaPy/ThermoModule.py && rg -n 'cp_vapor|t_crit' tests/test_phases_vapor_enthalpy.py tests | head -100\"",
+    "/bin/bash -lc \"sed -n '1,260p' tests/test_phases_vapor_latent_heat_shape.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py && git status --short'",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_latent_heat_shape.py -q'",
+    "/bin/bash -lc \"sed -n '868,879l' PharmaPy/Phases.py && git diff --stat && git status --short\"",
+    "/bin/bash -lc 'git diff -- PharmaPy/Phases.py tests/test_phases_vapor_enthalpy.py'",
+    "/bin/bash -lc 'file PharmaPy/Phases.py && git show HEAD:PharmaPy/Phases.py | file - && git diff --numstat -- PharmaPy/Phases.py && git diff --check -- tests/test_phases_vapor_enthalpy.py'",
+    "/bin/bash -lc './.python -m pytest tests/test_phases_vapor_enthalpy.py tests/test_phases_vapor_latent_heat_shape.py -q'",
+    "/bin/bash -lc \"git diff --stat && git status --short && nl -ba PharmaPy/Phases.py | sed -n '870,878p' && nl -ba tests/test_phases_vapor_enthalpy.py | sed -n '70,150p'\""
+  ],
+  "summary": "Fixed `VaporPhase.getEnthalpy` to concatenate and reorder per-species enthalpies along the species axis in [Phases.py](/tmp/patch-i177_p3-jabrfaal/PharmaPy/PharmaPy/Phases.py:875). Added independent Watson and sensible-heat checks for equal and unequal subsets on both bases, plus a total-enthalpy check in [test_phases_vapor_enthalpy.py](/tmp/patch-i177_p3-jabrfaal/PharmaPy/tests/test_phases_vapor_enthalpy.py:76).\n\nVerification: 12 tests passed across the enthalpy and latent-heat regression files."
+}

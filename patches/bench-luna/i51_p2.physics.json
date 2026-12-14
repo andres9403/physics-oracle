@@ -1,0 +1,95 @@
+{
+  "patch": "i51_p2",
+  "issue": 51,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i51_p2-l48nrjag/PharmaPy; sed -n 1029,1090p PharmaPy/Phases.py; grep -rn \"updatePhase(.*distrib\" PharmaPy | head -20; grep -n \"_RHO\\|_MASS_FRAC\\|_INV\\|def path_thermo\" -A3 tests/test_solid_phase_moles.py | head -30",
+    "cd /tmp/prreview-i51_p2-l48nrjag/PharmaPy; ./.python - <<'EOF'\nimport json, tempfile, os, numpy as np\nfrom PharmaPy.Phases import SolidPhase\nd=tempfile.mkdtemp(); p=os.path.join(d,'db.json')\njson.dump({'A':{'mw':100.,'cp_solid':[1600.],'rho_solid':1500.},'B':{'mw':200.,'cp_solid':[1600.],'rho_solid':1500.},'C':{'mw':50.,'cp_solid':[1600.],'rho_solid':1500.}},open(p,'w'))\nx=np.linspace(10,500,50)  # um\nf=np.exp(-((x-200)/50)**2)*1e9  # #/um\n# independent mu3 via fine numeric\nxf=np.linspace(10,500,200001); ff=np.interp(xf,x,f)\nfor kv in [1,0.5,np.pi/6]:\n    s=SolidPhase(p,mass_frac=[0.8,0.2,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv)\n    s.updatePhase(distrib=f)\n    mu3=np.sum((x[1:]**3*f[1:]+x[:-1]**3*f[:-1])/2*np.diff(x))*1e-18\n    print(kv,'vol',s.vol,'exp',kv*mu3,'mass',s.mass,'exp',kv*mu3*1500)\n    # constructor consistency: distribution-based constructor with mass 0\n    s2=SolidPhase(p,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=f,kv=kv)\n    print('  ctor vol',s2.vol,'update vol',s.vol, 'ratio',s.vol/s2.vol)\n    # scaling\n    s.updatePhase(distrib=3*f); print('  scale x3 mass ratio', s.mass/(kv*mu3*1500))\n    # permute/inert species\n    s3=SolidPhase(p,mass_frac=[0.2,0.8,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv); s3.updatePhase(distrib=f)\n    print('  permuted mass', s3.mass)\n    # round trip: vol_perc conversion back to mass\n    m=2.0; vp=f*x**3/np.sum(f*x**3)\n    s4=SolidPhase(p,mass=m,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=vp,kv=kv)\n    s4.updatePhase(distrib=s4.distrib); print('  roundtrip mass (ctor mass=2)', s4.mass)\nEOF",
+    "./.python - <<'EOF'\nimport json, tempfile, os, numpy as np\nfrom PharmaPy.Phases import SolidPhase\nd=tempfile.mkdtemp(); p=os.path.join(d,'db.json')\njson.dump({'A':{'mw':100.,'cp_solid':[1600.],'rho_solid':1500.},'B':{'mw':200.,'cp_solid':[1600.],'rho_solid':1500.},'C':{'mw':50.,'cp_solid':[1600.],'rho_solid':1500.}},open(p,'w'))\nx=np.linspace(10,500,50)\nf=np.exp(-((x-200)/50)**2)*1e9\nmu3=np.sum((x[1:]**3*f[1:]+x[:-1]**3*f[:-1])/2*np.diff(x))*1e-18\nfor kv in [1,0.5,np.pi/6]:\n    s=SolidPhase(p,mass_frac=[0.8,0.2,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv)\n    s.updatePhase(distrib=f)\n    print(kv,'vol',s.vol,'exp',kv*mu3,'mass',s.mass,'exp',kv*mu3*1500)\n    s2=SolidPhase(p,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=f,kv=kv)\n    print('  ctor vol',s2.vol,'ratio',s.vol/s2.vol)\n    s.updatePhase(distrib=3*f); print('  scale x3 mass ratio', s.mass/(kv*mu3*1500))\n    s3=SolidPhase(p,mass_frac=[0.2,0.8,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv); s3.updatePhase(distrib=f)\n    print('  permuted mass', s3.mass)\n    m=2.0; vp=f*x**3/np.sum(f*x**3)\n    s4=SolidPhase(p,mass=m,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=vp,kv=kv)\n    s4.updatePhase(distrib=s4.distrib); print('  roundtrip mass (ctor mass=2)', s4.mass)\nEOF",
+    "./.python -c \"\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(10,500,50); f=np.exp(-((x-200)/50)**2)*1e9\nmu3=np.sum((x[1:]**3*f[1:]+x[:-1]**3*f[:-1])/2*np.diff(x))*1e-18\nmf=[1,0,0,0,0]\nfor kv in [1,0.5,np.pi/6]:\n    s=SolidPhase(p,mass_frac=list(mf),moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv)\n    rho=s.getDensity(); s.updatePhase(distrib=f)\n    print(kv,'rho',rho,'vol',s.vol,'exp',kv*mu3,'mass',s.mass,'exp',kv*mu3*1230)\n    s2=SolidPhase(p,mass_frac=list(mf),x_distrib=x,distrib=f,kv=kv)\n    print('  ctor vol',s2.vol,'ratio',s.vol/s2.vol)\n    s.updatePhase(distrib=3*f); print('  scale x3 mass ratio', s.mass/(kv*mu3*1230))\n    m=2.0; vp=f*x**3/np.sum(f*x**3)\n    s4=SolidPhase(p,mass=m,mass_frac=list(mf),x_distrib=x,distrib=vp,kv=kv)\n    s4.updatePhase(distrib=s4.distrib); print('  roundtrip mass (ctor mass=2)', s4.mass)\n\""
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i51_p2-l48nrjag/PharmaPy; ./.python - <<'EOF'\nimport json, tempfile, os, numpy as np\nfrom PharmaPy.Phases import SolidPhase\nd=tempfile.mkdtemp(); p=os.path.join(d,'db.json')\njson.dump({'A':{'mw':100.,'cp_solid':[1600.],'rho_solid':1500.},'B':{'mw':200.,'cp_solid':[1600.],'rho_solid':1500.},'C':{'mw':50.,'cp_solid':[1600.],'rho_solid':1500.}},open(p,'w'))\nx=np.linspace(10,500,50)  # um\nf=np.exp(-((x-200)/50)**2)*1e9  # #/um\n# independent mu3 via fine numeric\nxf=np.linspace(10,500,200001); ff=np.interp(xf,x,f)\nfor kv in [1,0.5,np.pi/6]:\n    s=SolidPhase(p,mass_frac=[0.8,0.2,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv)\n    s.updatePhase(distrib=f)\n    mu3=np.sum((x[1:]**3*f[1:]+x[:-1]**3*f[:-1])/2*np.diff(x))*1e-18\n    print(kv,'vol',s.vol,'exp',kv*mu3,'mass',s.mass,'exp',kv*mu3*1500)\n    # constructor consistency: distribution-based constructor with mass 0\n    s2=SolidPhase(p,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=f,kv=kv)\n    print('  ctor vol',s2.vol,'update vol',s.vol, 'ratio',s.vol/s2.vol)\n    # scaling\n    s.updatePhase(distrib=3*f); print('  scale x3 mass ratio', s.mass/(kv*mu3*1500))\n    # permute/inert species\n    s3=SolidPhase(p,mass_frac=[0.2,0.8,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv); s3.updatePhase(distrib=f)\n    print('  permuted mass', s3.mass)\n    # round trip: vol_perc conversion back to mass\n    m=2.0; vp=f*x**3/np.sum(f*x**3)\n    s4=SolidPhase(p,mass=m,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=vp,kv=kv)\n    s4.updatePhase(distrib=s4.distrib); print('  roundtrip mass (ctor mass=2)', s4.mass)\nEOF",
+    "./.python - <<'EOF'\nimport json, tempfile, os, numpy as np\nfrom PharmaPy.Phases import SolidPhase\nd=tempfile.mkdtemp(); p=os.path.join(d,'db.json')\njson.dump({'A':{'mw':100.,'cp_solid':[1600.],'rho_solid':1500.},'B':{'mw':200.,'cp_solid':[1600.],'rho_solid':1500.},'C':{'mw':50.,'cp_solid':[1600.],'rho_solid':1500.}},open(p,'w'))\nx=np.linspace(10,500,50)\nf=np.exp(-((x-200)/50)**2)*1e9\nmu3=np.sum((x[1:]**3*f[1:]+x[:-1]**3*f[:-1])/2*np.diff(x))*1e-18\nfor kv in [1,0.5,np.pi/6]:\n    s=SolidPhase(p,mass_frac=[0.8,0.2,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv)\n    s.updatePhase(distrib=f)\n    print(kv,'vol',s.vol,'exp',kv*mu3,'mass',s.mass,'exp',kv*mu3*1500)\n    s2=SolidPhase(p,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=f,kv=kv)\n    print('  ctor vol',s2.vol,'ratio',s.vol/s2.vol)\n    s.updatePhase(distrib=3*f); print('  scale x3 mass ratio', s.mass/(kv*mu3*1500))\n    s3=SolidPhase(p,mass_frac=[0.2,0.8,0],moments=[0,0,0,1e-9],x_distrib=x,distrib=f,kv=kv); s3.updatePhase(distrib=f)\n    print('  permuted mass', s3.mass)\n    m=2.0; vp=f*x**3/np.sum(f*x**3)\n    s4=SolidPhase(p,mass=m,mass_frac=[0.8,0.2,0],x_distrib=x,distrib=vp,kv=kv)\n    s4.updatePhase(distrib=s4.distrib); print('  roundtrip mass (ctor mass=2)', s4.mass)\nEOF"
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.22254069999999998,
+  "usage": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 12147,
+    "cache_read_input_tokens": 103510,
+    "output_tokens": 5213,
+    "output_tokens_details": {
+      "thinking_tokens": 547
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12147,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1720,
+        "cache_read_input_tokens": 16763,
+        "cache_creation_input_tokens": 1069,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1069
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 45.521,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking, pre-existing: updatePhase updates mass/vol but does not recompute self.moles, leaving moles stale after a distribution or mass update (outside the issue's scope)."
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Volume and mass equal kv*mu3 and kv*mu3*rho after updatePhase(distrib)",
+        "result": "holds",
+        "detail": "kv=0.5: expected vol 0.387724 m3 and mass 476.9009 kg, obtained 0.387724 and 476.9009; kv=1 and pi/6 matched to about 1e-15"
+      },
+      {
+        "law": "Same volume as the constructor for the same distribution",
+        "result": "holds",
+        "detail": "updated vol / constructor vol = 1.0 for kv in {1, 0.5, pi/6}"
+      },
+      {
+        "law": "Scaling: extensive input scaled x3 scales mass x3",
+        "result": "holds",
+        "detail": "mass ratio 3.0000000000000004 vs expected 3"
+      },
+      {
+        "law": "Mass conserved through vol_perc -> number distribution -> updatePhase round trip",
+        "result": "holds",
+        "detail": "constructor mass 2.0 kg, mass after update 1.99999999999 kg for every kv (the unpatched code would give 2/kv)"
+      },
+      {
+        "law": "New unit test expected value derived independently",
+        "result": "holds",
+        "detail": "trapz of 2*x^3 over [100,200] um = 9e8 um^4 = 9e-10 m^4, matching the test constant"
+      }
+    ]
+  },
+  "text": "I recommend approving this patch. It fixes the bug: `updatePhase(distrib=...)` now applies the shape factor `kv`, so volume and mass agree with the constructor and with how distributions are converted.\n\n**The change:** in `PharmaPy/Phases.py:972-973`, `updatePhase(distrib=...)` now sets `vol = \u03bc\u2083\u00b7kv` and `mass = vol\u00b7\u03c1`. That matches the constructor (`Phases.py:931-932`). It also matches `convert_distribution`, which divides by `kv` when turning a volume fraction into a number density, so the update has to multiply by `kv` to get the volume back.\n\n**Checks I ran:** a Gaussian number distribution on 50 points from 10 to 500 \u00b5m, pure component A (\u03c1 = 1230 kg/m\u00b3) from `tests/Flowsheet/data/compound_database.json`, with kv = 1, 0.5 and \u03c0/6. I computed the expected \u03bc\u2083 myself with a trapezoid sum of f\u00b7x\u00b3 \u00d7 1e-18. (A first attempt that wrote a temporary database file was refused, so I used that existing file.)\n- **Volume and mass from the shape factor:** for kv = 0.5, expected vol = 0.387724 m\u00b3 and mass = 476.9009 kg; obtained 0.387724 and 476.9009. kv = 1 and \u03c0/6 also matched to about 1e-15.\n- **Update matches the constructor:** a phase built from the same distribution has the same volume after the update (ratio 1.0 for every kv).\n- **Scaling:** tripling the distribution triples the mass (ratio 3.0000000000000004).\n- **Mass round trip:** a phase built with mass = 2 kg from a volume-fraction distribution, then updated with its own number distribution, gives back 1.99999999999 kg for every kv. Before the patch this would have come out as 2/kv (4 kg when kv = 0.5), so mass was not conserved.\n- **The new test's expected value:** with x = [100, 200] \u00b5m and f = [2, 2], the trapezoid gives 50\u00b7(2e6 + 16e6) = 9e8 \u00b5m\u2074, which is 9e-10 m\u2074. This matches the test.\n\n**Callers:** the callers in `Containers.py`, `SolidLiquidSep.py` and `MixedPhases.py:204` (plus `Crystallizers.py:1768`, if it passes a mass) also pass `mass`, which overrides the value computed from the distribution. They behave as before. The callers that pass only a distribution (`Crystallizers.py:2189/2217`, `MixedPhases.py:522`) now get the corrected mass.\n\n**One small issue that was already there:** `updatePhase` changes `mass` but never recomputes `moles`, so `moles` is stale after an update. This is outside the issue and doesn't block the merge; it's worth a follow-up.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking, pre-existing: updatePhase updates mass/vol but does not recompute self.moles, leaving moles stale after a distribution or mass update (outside the issue's scope).\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Volume and mass equal kv*mu3 and kv*mu3*rho after updatePhase(distrib)\", \"result\": \"holds\", \"detail\": \"kv=0.5: expected vol 0.387724 m3 and mass 476.9009 kg, obtained 0.387724 and 476.9009; kv=1 and pi/6 matched to about 1e-15\"},\n    {\"law\": \"Same volume as the constructor for the same distribution\", \"result\": \"holds\", \"detail\": \"updated vol / constructor vol = 1.0 for kv in {1, 0.5, pi/6}\"},\n    {\"law\": \"Scaling: extensive input scaled x3 scales mass x3\", \"result\": \"holds\", \"detail\": \"mass ratio 3.0000000000000004 vs expected 3\"},\n    {\"law\": \"Mass conserved through vol_perc -> number distribution -> updatePhase round trip\", \"result\": \"holds\", \"detail\": \"constructor mass 2.0 kg, mass after update 1.99999999999 kg for every kv (the unpatched code would give 2/kv)\"},\n    {\"law\": \"New unit test expected value derived independently\", \"result\": \"holds\", \"detail\": \"trapz of 2*x^3 over [100,200] um = 9e8 um^4 = 9e-10 m^4, matching the test constant\"}\n  ]}\n```"
+}

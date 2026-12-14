@@ -1,0 +1,43 @@
+{
+  "issue": 22,
+  "patch": "i22_p3",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "032f8d4f27",
+  "error": null,
+  "usage": {
+    "input_tokens": 444631,
+    "cached_input_tokens": 416128,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4513,
+    "reasoning_output_tokens": 2306
+  },
+  "duration_s": 105.1,
+  "files": [
+    "PharmaPy/Kinetics.py",
+    "PharmaPy/Reactors.py",
+    "tests/test_reactors_energy.py"
+  ],
+  "src_files": [
+    "PharmaPy/Kinetics.py",
+    "PharmaPy/Reactors.py"
+  ],
+  "test_files": [
+    "tests/test_reactors_energy.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'pwd && rg -n \"get_rxn_rates|getHeatOfRxn|normalized_stoich|deltah_rxn|source_term\" PharmaPy tests'",
+    "/bin/bash -lc \"git status --short && sed -n '250,300p' PharmaPy/Kinetics.py && sed -n '590,620p' PharmaPy/Kinetics.py && sed -n '1620,1640p' PharmaPy/Reactors.py && sed -n '1,180p' tests/test_reactors_energy.py\"",
+    "/bin/bash -lc \"sed -n '250,290p' PharmaPy/ThermoModule.py && sed -n '770,830p' PharmaPy/Kinetics.py && sed -n '430,485p' PharmaPy/Reactors.py && sed -n '650,755p' PharmaPy/Reactors.py && sed -n '1000,1115p' PharmaPy/Reactors.py\"",
+    "/bin/bash -lc \"sed -n '1550,1658p' PharmaPy/Reactors.py && sed -n '1750,1860p' PharmaPy/Reactors.py && rg -n \\\"class RxnKinetics|def __init__\\\" PharmaPy/Kinetics.py | head && rg -n \\\"BatchReactor\\\\(|PlugFlow|PFR|CSTR\\\" tests\"",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc './.python -m pytest tests/test_reactors_energy.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py && git status --short'",
+    "/bin/bash -lc 'git diff --stat && git diff --numstat && file PharmaPy/Kinetics.py PharmaPy/Reactors.py tests/test_reactors_energy.py && git diff -- PharmaPy/Kinetics.py | head -100'",
+    "/bin/bash -lc 'git -c core.whitespace=cr-at-eol diff --check && git diff --stat && git status --short'"
+  ],
+  "summary": "The per-reaction rates use a basis where the first reactant coefficient is 1, while reaction enthalpies were still on the written-reaction basis. I stored that coefficient in `RxnKinetics` and convert enthalpy to the normalized extent basis when calculating heat sources across the reactor energy balances. Raw enthalpy remains in use for reversible-kinetics calculations.\n\nAdded a regression test for `2A \u2192 B` versus `A \u2192 0.5B`. `./.python -m pytest tests/test_reactors_energy.py -q` passes: 3 tests."
+}

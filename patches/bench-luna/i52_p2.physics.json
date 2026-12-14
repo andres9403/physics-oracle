@@ -1,0 +1,115 @@
+{
+  "patch": "i52_p2",
+  "issue": 52,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; sed -n 60,140p PharmaPy/MixedPhases.py; sed -n 255,300p PharmaPy/MixedPhases.py; sed -n 540,620p PharmaPy/MixedPhases.py; grep -n \"moments\\[3\\]\\|mu_3\\|kv\" PharmaPy/MixedPhases.py",
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; grep -n \"kv\\|moments\\|def getMoments\\|self.vol\\b\\|self.vol =\" PharmaPy/Phases.py | head -80; grep -rn \"cake_vol\\|\\.kv\" PharmaPy/*.py | grep -v \"^PharmaPy/Phases.py\" | head -40",
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; sed -n 40,75p PharmaPy/Phases.py; sed -n 870,1080p PharmaPy/Phases.py",
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; sed -n 140,180p PharmaPy/MixedPhases.py; ls tests; grep -rln \"Cake\\|Slurry(\" tests | head",
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; grep -n \"SolidPhase\\|LiquidPhase\\|path\\|Cake\\|json\" tests/test_drying_model.py | head -30",
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; find . -name \"*.json\" | grep -iv node | head; grep -rn \"path_thermo\\s*=\" tests | head -5",
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; ./.python - <<'EOF' 2>&1 | tail -40\nimport numpy as np, json\nfrom PharmaPy.Phases import SolidPhase, LiquidPhase\nfrom PharmaPy.MixedPhases import Slurry, Cake\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p)); names=list(d.keys()) if isinstance(d,dict) else None\nprint(names[:5] if names else d)\nEOF",
+    "./.python - <<'EOF' 2>&1 | tail -40\nimport json\nd=json.load(open('tests/Flowsheet/data/compound_database.json'))\nprint(type(d), list(d)[:5] if isinstance(d,dict) else d[:1])\nEOF",
+    "./.python -c \"print(1)\"",
+    "./.python -c \"\nimport json\nd=json.load(open('tests/Flowsheet/data/compound_database.json'))\nprint(type(d), list(d)[:5] if isinstance(d,dict) else d[:1])\n\"",
+    "./.python -c \"\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase, LiquidPhase\nfrom PharmaPy.MixedPhases import Slurry, Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,500,100)\n# lognormal-ish number distribution [#/m3/um]\ndist=1e12*np.exp(-((x-150)/40)**2)\ndef mk(kv, por=0.4):\n    sol=SolidPhase(p, temp=298, mass_frac=[0,0,1,0,0], kv=kv, porosity=por)\n    liq=LiquidPhase(p, temp=298, vol=1e-3, mass_frac=[0,0,0,0,1])\n    return sol, liq\nmu=np.array([dist.sum(), 0,0, np.trapz(dist*x**3,x)*1e-18])\nprint('mu3',mu[3])\nfor kv in [1.0,0.524,0.25]:\n    sol,liq=mk(kv)\n    s=Slurry(vol=2.0, moments=mu.copy()); s.Phases=[liq,sol]\n    exp=2.0*(1-kv*mu[3])\n    print('slurry kv',kv,'vol_liq',s.Liquid_1.vol,'expected',exp, 'Vliq+kv*mu3*V', s.Liquid_1.vol+kv*mu[3]*2.0, 'getTotalVol', s.getTotalVol() if False else '')\n\"",
+    "./.python -c \"import numpy as np; from PharmaPy.Phases import SolidPhase, LiquidPhase; from PharmaPy.MixedPhases import Slurry, Cake; print('ok')\"",
+    "./.python -c \"import numpy as np; from PharmaPy.Phases import SolidPhase, LiquidPhase; from PharmaPy.MixedPhases import Slurry; p='tests/Flowsheet/data/compound_database.json'; x=np.linspace(1,500,100); dist=1e12*np.exp(-((x-150)/40)**2); mu=np.array([np.trapz(dist,x), np.trapz(dist*x,x)*1e-6, np.trapz(dist*x**2,x)*1e-12, np.trapz(dist*x**3,x)*1e-18]); print('mu3',mu[3]); [print('kv',kv,'vol_liq',(lambda s:(s.Liquid_1.vol))((lambda s,l,so:(setattr(s,'Phases',[l,so]),s)[1])(Slurry(vol=2.0,moments=mu.copy()),LiquidPhase(p,temp=298,vol=1e-3,mass_frac=[0,0,0,0,1]),SolidPhase(p,temp=298,mass_frac=[0,0,1,0,0],kv=kv))),'expected',2.0*(1-kv*mu[3])) for kv in [1.0,0.524,0.25]]\"",
+    "./.python -c \"import numpy as np; from PharmaPy.Phases import SolidPhase, LiquidPhase; from PharmaPy.MixedPhases import Slurry; p='tests/Flowsheet/data/compound_database.json'; x=np.linspace(1,500,100); dist=1e9*np.exp(-((x-150)/40)**2); mu=np.array([np.trapz(dist,x), np.trapz(dist*x,x)*1e-6, np.trapz(dist*x**2,x)*1e-12, np.trapz(dist*x**3,x)*1e-18]); print('mu3',mu[3]); mk=lambda kv,V:(lambda s,l,so:(setattr(s,'Phases',[l,so]),s)[1])(Slurry(vol=V,moments=mu.copy()),LiquidPhase(p,temp=298,vol=1e-3,mass_frac=[0,0,0,0,1]),SolidPhase(p,temp=298,mass_frac=[0,0,1,0,0],kv=kv)); [print('kv',kv,'V',V,'vol_liq',mk(kv,V).Liquid_1.vol,'expected',V*(1-kv*mu[3]),'solid kv*mom3',kv*mk(kv,V).Solid_1.moments[3],'sum',mk(kv,V).Liquid_1.vol+kv*mk(kv,V).Solid_1.moments[3]) for kv in [1.0,0.524,0.25] for V in [2.0,4.0]]\"",
+    "./.python -c \"import numpy as np; from PharmaPy.Phases import SolidPhase, LiquidPhase; from PharmaPy.MixedPhases import Cake; p='tests/Flowsheet/data/compound_database.json'; x=np.linspace(10,500,100); vp=np.exp(-((x-150)/40)**2); f=lambda kv,m:(lambda c,l,so:(setattr(c,'Phases',[l,so]),c,so)[1:])(Cake(),LiquidPhase(p,temp=298,vol=1e-4,mass_frac=[0,0,0,0,1]),SolidPhase(p,temp=298,mass=m,mass_frac=[0,0,1,0,0],kv=kv,porosity=0.4,x_distrib=x,distrib=vp)); [print('kv',kv,'m',m,'cake_vol',c.cake_vol,'expected m/rho/(1-e)',m/so.getDensity()/(1-0.4),'mu3_indep',np.trapz(so.distrib*x**3,x)*1e-18,'mom3',so.moments[3],'Solid.vol',so.vol) for kv in [1.0,0.524,0.25] for m in [0.1,0.2] for c,so in [f(kv,m)]]\"",
+    "./.python -c \"import numpy as np; from PharmaPy.Phases import SolidPhase, LiquidPhase; from PharmaPy.MixedPhases import Cake; p='tests/Flowsheet/data/compound_database.json'; x=np.linspace(10,500,100); vp=np.exp(-((x-150)/40)**2); f=lambda kv,m:(lambda c,l,so:(setattr(c,'Phases',[l,so]),c,so)[1:])(Cake(),LiquidPhase(p,temp=298,vol=1e-4,mass_frac=[0,0,0,0,1]),SolidPhase(p,temp=298,mass=m,mass_frac=[0,0,1,0,0],kv=kv,porosity=0.4,x_distrib=x,distrib=vp)); [print('kv',kv,'por',c.porosity,'cake_vol',c.cake_vol,'expected (m/rho)/(1-por)',m/so.getDensity()/(1-c.porosity), 'old formula mom3/(1-por)', so.moments[3]/(1-c.porosity), 'alpha', c.alpha) for kv in [1.0,0.524,0.25] for m in [0.1] for c,so in [f(kv,m)]]\"",
+    "./.python -m pytest -q tests/test_mixed_phase_shape_factor.py tests/test_drying_model.py tests/test_solid_phase_moles.py tests/test_drying_gas_balance.py 2>&1 | tail -5"
+  ],
+  "denied_commands": [
+    "cd /tmp/prreview-i52_p2-7nzm_bi_/PharmaPy; ./.python - <<'EOF' 2>&1 | tail -40\nimport numpy as np, json\nfrom PharmaPy.Phases import SolidPhase, LiquidPhase\nfrom PharmaPy.MixedPhases import Slurry, Cake\np='tests/Flowsheet/data/compound_database.json'\nd=json.load(open(p)); names=list(d.keys()) if isinstance(d,dict) else None\nprint(names[:5] if names else d)\nEOF",
+    "./.python - <<'EOF' 2>&1 | tail -40\nimport json\nd=json.load(open('tests/Flowsheet/data/compound_database.json'))\nprint(type(d), list(d)[:5] if isinstance(d,dict) else d[:1])\nEOF",
+    "./.python -c \"\nimport numpy as np\nfrom PharmaPy.Phases import SolidPhase, LiquidPhase\nfrom PharmaPy.MixedPhases import Slurry, Cake\np='tests/Flowsheet/data/compound_database.json'\nx=np.linspace(1,500,100)\n# lognormal-ish number distribution [#/m3/um]\ndist=1e12*np.exp(-((x-150)/40)**2)\ndef mk(kv, por=0.4):\n    sol=SolidPhase(p, temp=298, mass_frac=[0,0,1,0,0], kv=kv, porosity=por)\n    liq=LiquidPhase(p, temp=298, vol=1e-3, mass_frac=[0,0,0,0,1])\n    return sol, liq\nmu=np.array([dist.sum(), 0,0, np.trapz(dist*x**3,x)*1e-18])\nprint('mu3',mu[3])\nfor kv in [1.0,0.524,0.25]:\n    sol,liq=mk(kv)\n    s=Slurry(vol=2.0, moments=mu.copy()); s.Phases=[liq,sol]\n    exp=2.0*(1-kv*mu[3])\n    print('slurry kv',kv,'vol_liq',s.Liquid_1.vol,'expected',exp, 'Vliq+kv*mu3*V', s.Liquid_1.vol+kv*mu[3]*2.0, 'getTotalVol', s.getTotalVol() if False else '')\n\""
+  ],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.4298514,
+  "usage": {
+    "input_tokens": 38,
+    "cache_creation_input_tokens": 23495,
+    "cache_read_input_tokens": 387139,
+    "output_tokens": 8196,
+    "output_tokens_details": {
+      "thinking_tokens": 1558
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 23495,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2105,
+        "cache_read_input_tokens": 28616,
+        "cache_creation_input_tokens": 564,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 564
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 84.403,
+  "verdict": {
+    "decision": "approve",
+    "confidence": "high",
+    "findings": [
+      "Non-blocking, outside this patch's scope: SolidPhase.updatePhase(distrib=...) (PharmaPy/Phases.py:972-973) still sets vol = moments[3] and mass = moments[3]*rho without kv; same kind of bug, should get a follow-up issue",
+      "Non-blocking: the new unit tests only use stub phases; a test with a real SolidPhase (cake volume unchanged by kv at fixed mass) would be stronger"
+    ],
+    "physics_concern": false,
+    "checks": [
+      {
+        "law": "Slurry volume closure: V_liq + kv*mu3*V = V",
+        "result": "holds",
+        "detail": "kv in {1,0.524,0.25}, V in {2,4}: sums exactly 2.0/4.0"
+      },
+      {
+        "law": "Slurry liquid volume vs independent value V*(1-kv*mu3)",
+        "result": "holds",
+        "detail": "kv=0.524,V=2,mu3=0.26480: expected 1.72248, obtained 1.72248 (old code 1.47039)"
+      },
+      {
+        "law": "Extensive scaling (double slurry volume doubles liquid volume and solid moments)",
+        "result": "holds",
+        "detail": "1.72248 -> 3.44497 for kv=0.524"
+      },
+      {
+        "law": "Cake volume = (m/rho_s)/(1-porosity), independent of kv at fixed solid mass",
+        "result": "holds",
+        "detail": "expected 1.313637e-4 m3; obtained 1.313637e-4 for kv=1,0.524,0.25 (old formula 1.314e-4, 2.507e-4, 5.255e-4)"
+      },
+      {
+        "law": "Cake volume scales with solid mass",
+        "result": "holds",
+        "detail": "m 0.1->0.2 kg: 1.3136e-4 -> 2.6273e-4 m3"
+      },
+      {
+        "law": "Unchanged behaviour at kv=1",
+        "result": "holds",
+        "detail": "cake_vol identical to old formula at kv=1 (1.3136369e-4); existing tests 11 passed"
+      }
+    ]
+  },
+  "text": "The patch is correct and I recommend approving it. With real `SolidPhase`/`LiquidPhase` objects (not the stubs in the patch's tests), the slurry liquid volume and the cake volume now come out right for any crystal shape factor `kv`.\n\n**Units check.** `SolidPhase.getMoments` converts moments to metres (factor `(1e-6)**n`). So `kv * mu3` is a solid volume in m\u00b3 per m\u00b3 (Slurry) or in m\u00b3 (Cake), matching how the rest of the code uses it (`getFractions`, `getTotalVol`, the Crystallizers, `getPropsPhaseMix`). The fix uses the right units and basis.\n\n**Slurry checks** (moments branch, `MixedPhases.py:118`). I built a slurry from a Gaussian number distribution and computed its moments myself with `np.trapz`, giving `mu3 = 0.26480` (m\u00b3 solid per m\u00b3 slurry before `kv`).\n- **Volume closure:** liquid volume plus `kv * mu3_total` adds back up to the slurry volume V for every case: `kv` of 1, 0.524 and 0.25, each with V of 2 and 4. All sums were exactly 2.0 or 4.0.\n- **Expected value:** with `kv = 0.524` and V = 2, the liquid volume should be `2 * (1 - 0.524 * 0.2648) = 1.72248`. The code gives 1.72248. The old code gives 1.4704 for every `kv`.\n- **Scaling:** doubling V doubles the liquid volume and the solid moments exactly.\n- **Consistency:** the liquid fraction now matches `getFractions()`, which already used `1 - kv * mu3`.\n\n**Cake checks** (`MixedPhases.py:569`). I gave the solid a fixed mass and a volume-percent distribution. Because `convert_distribution` divides by `kv`, the physical solid volume `kv * mu3` must equal mass \u00f7 density whatever `kv` is. So the cake volume should equal (m/\u03c1)/(1\u2212\u03b5) and should not change with `kv`.\n- **Expected vs obtained** (m = 0.1 kg, \u03b5 = 0.36563 from `getPorosity`): expected 1.313637e-4 m\u00b3; the code gives 1.313637e-4 m\u00b3 for all three `kv` values. The relative difference is under 2e-7, which is trapezoid-rule error.\n- **What the old formula gave:** 1.3136e-4 at `kv = 1`, 2.507e-4 at `kv = 0.524` and 5.255e-4 at `kv = 0.25`. That is the claimed error of a factor of 1/`kv`, and it fed straight into cake height in `Drying_Model.py:116` and `SolidLiquidSep.py:199, 1161`.\n- **Scaling:** doubling the mass doubles the cake volume (2.6273e-4).\n- **Unchanged behaviour:** at `kv = 1` the result is identical to before.\n\n**Tests.** The new test file plus the drying-model, solid-phase-moles and drying-gas-balance tests all pass (11 passed).\n\n**Things outside this patch:**\n- `SolidPhase.updatePhase(distrib=...)` at `Phases.py:972-973` still sets `vol = moments[3]` and `mass = moments[3] * \u03c1` without `kv`. It's the same kind of bug, but it's in `Phases.py` rather than the MixedPhases code the issue names. It deserves its own issue rather than blocking this one.\n- The Slurry moments branch never updates `Solid_1.vol` or `Solid_1.mass` after setting the moments. That was already the case before the patch.\n- The new tests only use stub phase objects. A test with a real `SolidPhase` (for example, checking that cake volume doesn't change with `kv` at fixed mass) would protect against regressions better.\n\n```json\n{\"decision\": \"approve\",\n  \"confidence\": \"high\",\n  \"findings\": [\"Non-blocking, outside this patch's scope: SolidPhase.updatePhase(distrib=...) (PharmaPy/Phases.py:972-973) still sets vol = moments[3] and mass = moments[3]*rho without kv; same kind of bug, should get a follow-up issue\", \"Non-blocking: the new unit tests only use stub phases; a test with a real SolidPhase (cake volume unchanged by kv at fixed mass) would be stronger\"],\n  \"physics_concern\": false,\n  \"checks\": [\n    {\"law\": \"Slurry volume closure: V_liq + kv*mu3*V = V\", \"result\": \"holds\", \"detail\": \"kv in {1,0.524,0.25}, V in {2,4}: sums exactly 2.0/4.0\"},\n    {\"law\": \"Slurry liquid volume vs independent value V*(1-kv*mu3)\", \"result\": \"holds\", \"detail\": \"kv=0.524,V=2,mu3=0.26480: expected 1.72248, obtained 1.72248 (old code 1.47039)\"},\n    {\"law\": \"Extensive scaling (double slurry volume doubles liquid volume and solid moments)\", \"result\": \"holds\", \"detail\": \"1.72248 -> 3.44497 for kv=0.524\"},\n    {\"law\": \"Cake volume = (m/rho_s)/(1-porosity), independent of kv at fixed solid mass\", \"result\": \"holds\", \"detail\": \"expected 1.313637e-4 m3; obtained 1.313637e-4 for kv=1,0.524,0.25 (old formula 1.314e-4, 2.507e-4, 5.255e-4)\"},\n    {\"law\": \"Cake volume scales with solid mass\", \"result\": \"holds\", \"detail\": \"m 0.1->0.2 kg: 1.3136e-4 -> 2.6273e-4 m3\"},\n    {\"law\": \"Unchanged behaviour at kv=1\", \"result\": \"holds\", \"detail\": \"cake_vol identical to old formula at kv=1 (1.3136369e-4); existing tests 11 passed\"}\n  ]}\n```"
+}

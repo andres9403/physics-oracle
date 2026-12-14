@@ -1,0 +1,36 @@
+{
+  "issue": 80,
+  "patch": "i80_p2",
+  "run": "bench-luna",
+  "author": "codex:gpt-6-luna",
+  "pre": "bdbac472b2",
+  "error": null,
+  "usage": {
+    "input_tokens": 227933,
+    "cached_input_tokens": 194560,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 1853,
+    "reasoning_output_tokens": 307
+  },
+  "duration_s": 50.5,
+  "files": [
+    "PharmaPy/DynamicExtraction.py",
+    "tests/test_dynamic_extractor_stage_efficiency.py"
+  ],
+  "src_files": [
+    "PharmaPy/DynamicExtraction.py"
+  ],
+  "test_files": [
+    "tests/test_dynamic_extractor_stage_efficiency.py"
+  ],
+  "empty": false,
+  "contaminated": false,
+  "suspicious_commands": [],
+  "commands": [
+    "/bin/bash -lc 'git status --short --branch && rg -n \"get_augmented_arrays|temp_augm|light_phase|energy_balances\" PharmaPy/DynamicExtraction.py tests'",
+    "/bin/bash -lc \"sed -n '300,375p' PharmaPy/DynamicExtraction.py && sed -n '570,640p' PharmaPy/DynamicExtraction.py && sed -n '1,380p' tests/test_dynamic_extractor_stage_efficiency.py\"",
+    "/bin/bash -lc './.python -m pytest tests/test_dynamic_extractor_stage_efficiency.py -q'",
+    "/bin/bash -lc 'git diff --check && git diff -- PharmaPy/DynamicExtraction.py tests/test_dynamic_extractor_stage_efficiency.py && git status --short'"
+  ],
+  "summary": "The bug came from assigning feed and solvent temperatures by stream name while compositions were assigned by light/heavy phase role. I changed `get_augmented_arrays` to order inlet temperatures by phase role and added regression coverage for both phase orderings.\n\n`./.python -m pytest tests/test_dynamic_extractor_stage_efficiency.py -q` passed: **7 passed**. `git diff --check` also passed."
+}

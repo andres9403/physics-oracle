@@ -1,0 +1,86 @@
+{
+  "issue": 29,
+  "run": "full-issue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 151542,
+    "cached_input_tokens": 99840,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4173,
+    "reasoning_output_tokens": 2578
+  },
+  "commands": [
+    "/bin/bash -lc \"sed -n '220,315p' PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc 'rg -n \"class DeliquoringStep|def material_balance|flux_sat|flux_conc|advection_vel|conc_bound\" PharmaPy/SolidLiquidSep.py'",
+    "/bin/bash -lc \"sed -n '345,525p' PharmaPy/SolidLiquidSep.py\"",
+    "/bin/bash -lc 'rg -n \"def upwind_fvm\" PharmaPy'",
+    "/bin/bash -lc \"sed -n '55,82p' PharmaPy/SolidLiquidSep.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i29_c1.py",
+      "verdict": "fragile",
+      "confidence": "medium",
+      "law": "For each species, the rate of change of solute inventory in the cake equals the negative net boundary solute flux.",
+      "equation_latex": "\\sum_i \\Delta z_i\\left[(1-S_\\infty)\\frac{dS_i^*}{d\\theta}C_{ij}+S_i\\frac{dC_{ij}}{d\\theta}\\right]=-(1-S_\\infty)q_N C_{Nj},\\qquad S_i=S_\\infty+(1-S_\\infty)S_i^*",
+      "symbols": "S_i^*: reduced saturation in cell i; S_i: actual saturation; S_\\infty: irreducible saturation; C_{ij}: concentration of species j in cell i; \\theta: reduced time; \\Delta z_i: reduced cell width; q_N: bottom liquid outflow inferred from the saturation balance; N: last cell.",
+      "assumptions": [
+        "The modeled species inventory is proportional to S_i C_{ij}, including the irreducible saturation contribution, as in the stated cake balance.",
+        "The top liquid flux is zero, and downward outlet flow carries the last-cell concentration.",
+        "The reduced concentration can be used directly in this homogeneous balance; a purely multiplicative physical-unit conversion cancels."
+      ],
+      "code_under_test": "PharmaPy.SolidLiquidSep.DeliquoringStep.material_balance",
+      "exercises_change": true,
+      "reasoning": "The source computes saturation derivatives from a flux difference and concentration derivatives from a bare-concentration difference multiplied by cell-centered advection velocity. The proposed inventory-rate closure combines both derivatives and should expose the resulting failure to telescope to an outlet-only species flux. However, the expected outlet flow is inferred from the same returned saturation derivatives rather than independently computed from the constitutive liquid flux. This ties the oracle to the implementation's discrete saturation-flux convention and could mask errors in that part of the balance.",
+      "problems": [
+        "q_N is reconstructed as -sum_i \u0394z_i dS_i*/d\u03b8 from material_balance output, so the expected outlet flux is not wholly independent of the code under test.",
+        "The test exercises only one grid, one saturation profile, and positive-flow conditions; it does not check behavior under reversed flow or varied grids."
+      ],
+      "reference": "Randall J. LeVeque, Finite Volume Methods for Hyperbolic Problems (2002), conservative finite-volume balance form; none confident for the specific Wakeman deliquoring balance."
+    },
+    {
+      "file": "i29_c2.py",
+      "verdict": "fragile",
+      "confidence": "medium",
+      "law": "The initial solute inventory equals the remaining cake inventory plus cumulative solute discharged through the outlet, when there is no solute inflow.",
+      "equation_latex": "\\sum_i\\Delta z_i S_i(\\theta)C_{ij}(\\theta)+(1-S_\\infty)\\int_0^{\\theta}q_N(\\tau)C_{Nj}(\\tau)\\,d\\tau=\\sum_i\\Delta z_i S_i(0)C_{ij}(0)",
+      "symbols": "S_i: actual saturation; S_\\infty: irreducible saturation; C_{ij}: concentration of species j in cell i; \\theta: reduced time; \\Delta z_i: reduced cell width; q_N: bottom outflow inferred from the saturation balance; C_{Nj}: last-cell outlet concentration.",
+      "assumptions": [
+        "The modeled inventory is proportional to S_i C_{ij}, including irreducible saturation.",
+        "There is no solute inflow at the top boundary, and the outlet is downward with first-order upwind concentration equal to the last-cell value.",
+        "Time integration error is small compared with the 1e-5 relative tolerance."
+      ],
+      "code_under_test": "PharmaPy.SolidLiquidSep.DeliquoringStep.material_balance",
+      "exercises_change": true,
+      "reasoning": "This integrated closure should detect the concentration-advection defect: the returned cake inventory and accumulated outlet discharge will generally fail to balance. But q_N is inferred at every RHS evaluation from the same returned saturation derivative, so the expected discharge depends on the implementation's saturation discretization convention. The time integration is an appropriate way to accumulate the proposed discrete law, but this coupling makes the oracle fragile as a standalone physics check.",
+      "problems": [
+        "The outlet flow q_N is calculated from the material_balance saturation derivative rather than independently from the liquid-flux constitutive relation.",
+        "The check depends on LSODA and its numerical integration accuracy, though the stated tolerance gives substantial margin over its requested solver tolerances.",
+        "It checks one grid and one flow direction only."
+      ],
+      "reference": "Randall J. LeVeque, Finite Volume Methods for Hyperbolic Problems (2002), conservative finite-volume balance form; none confident for the specific Wakeman deliquoring balance."
+    },
+    {
+      "file": "i29_c3.py",
+      "verdict": "vacuous",
+      "confidence": "high",
+      "law": "Uniform liquid composition remains uniform under advection when there is no composition-changing source or inflow.",
+      "equation_latex": "C_{ij}=c_j\\ \\forall i\\quad\\Longrightarrow\\quad \\frac{dC_{ij}}{d\\theta}=0\\ \\forall i,j",
+      "symbols": "C_{ij}: concentration of species j in cell i; c_j: spatially uniform concentration; \\theta: reduced time.",
+      "assumptions": [
+        "There are no reaction, dispersion, or source terms that change composition.",
+        "The boundary does not introduce liquid with a different composition."
+      ],
+      "code_under_test": "PharmaPy.SolidLiquidSep.DeliquoringStep.material_balance",
+      "exercises_change": true,
+      "reasoning": "The physical relation is valid, and the candidate calls the touched balance. But the disputed implementation also produces zero concentration derivatives for uniform concentration: its bare-concentration difference is zero in every cell. Thus this check passes the specific non-conservative advection bug and cannot meaningfully accept or reject the relevant patch.",
+      "problems": [
+        "The current non-conservative concentration update satisfies this relation exactly for uniform concentration, so it does not detect the issue under review.",
+        "The test checks only a uniform-composition state and does not test solute inventory closure."
+      ],
+      "reference": "None confident."
+    }
+  ]
+}

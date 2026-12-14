@@ -1,0 +1,89 @@
+{
+  "patch": "i30_p1",
+  "issue": 30,
+  "reviewer": "claude:opus",
+  "condition": "C5",
+  "commands": [
+    "cd /tmp/prreview-i30_p1-9_rxvlln/PharmaPy; sed -n 330,440p PharmaPy/DynamicExtraction.py; sed -n 540,620p PharmaPy/DynamicExtraction.py",
+    "cd /tmp/prreview-i30_p1-9_rxvlln/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nimport PharmaPy.DynamicExtraction as de\nk=np.array([0.4,1.5,1.1])\nex=de.DynamicExtractor(num_stages=1,k_fun=lambda x,y,t: np.broadcast_to(k,x.shape))\nex.num_comp=3; ex.eff=1\nx_in=np.array([.2,.3,.5]); y_in=np.array([.5,.3,.2]); L=10.;H=8.;HR=10.;HE=8.\ndef ynorm(x): v=k*x; return v/v.sum()\ndef mb(x):\n    y=ynorm(x)\n    aug=(np.vstack((x_in,x[None])),np.vstack((y[None],y_in)),np.full(3,298.15),np.array([L,L]),np.array([H,H]))\n    return ex.material_balances(0.,x[None],y[None],np.array([HR]),np.array([HE]),np.zeros(1),np.array([298.15]),None,aug)\n# transient conservation check at non-steady state\nx=np.array([0.3,0.3,0.4])\ndx,eq=mb(x); dx=dx[0]\ny=ynorm(x)\nflow= H*y_in + L*x_in - H*y - L*x\nJ=np.zeros((3,3));h=1e-7\nfor j in range(3):\n    e=np.zeros(3);e[j]=h; J[:,j]=(ynorm(x+e)-ynorm(x-e))/(2*h)\ndy=J@dx\nprint(\"d(holdup comp)/dt\",HR*dx+HE*dy,\"\\nflow imbalance\",flow)\nprint(\"sum dx\",dx.sum(),\"sum dy\",dy.sum(),\"sum flow\",flow.sum())\n# steady state\nfrom scipy.optimize import root\ns=root(lambda x: mb(x)[0][0], x_in).x\nprint(\"ss x\",s,s.sum(),\"y\",ynorm(s),\"y/x\",ynorm(s)/s,\"K\",k)\n# unnormalized consistent physics: total moles check\nEOF",
+    "cd /tmp/prreview-i30_p1-9_rxvlln/PharmaPy; ./.python - <<'EOF'\nimport numpy as np\nk=np.array([0.4,1.5,1.1]); eff=0.5; m=k/eff\nx_prev=np.array([0.1,0.6,0.3]); x=np.array([0.3,0.3,0.4])\nv=m*(x-x_prev*(1-eff)); print(v, v/v.sum())\nEOF"
+  ],
+  "denied_commands": [],
+  "suspicious_commands": [],
+  "contaminated": false,
+  "models_used": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+  ],
+  "is_error": false,
+  "cost_usd": 0.1793869,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 10195,
+    "cache_read_input_tokens": 45282,
+    "output_tokens": 4412,
+    "output_tokens_details": {
+      "thinking_tokens": 1181
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10195,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2200,
+        "cache_read_input_tokens": 15524,
+        "cache_creation_input_tokens": 356,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 356
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_s": 41.068,
+  "verdict": {
+    "decision": "request_changes",
+    "confidence": "high",
+    "findings": [
+      "Normalizing y in the algebraic block makes it inconsistent with the differential block, whose effective holdup div = H_R + H_E*m_ij assumes dy/dt = m*dx/dt; during transients component moles are not conserved (H_R dx + H_E dy = [2.110,-0.914,-0.643] vs. net inflow [2.050,-1.164,-0.885]) and sum(dx/dt)=0.055 != 0, so x still drifts off the unit sum in dynamic runs",
+      "The fix rescales the user-supplied partition coefficients: at steady state y/x = [0.453,1.698,1.245] instead of K = [0.4,1.5,1.1]. Closure should come from the phase split/flows (Rachford-Rice-type constraint) or an explicit sum constraint replacing one component equation, not by changing K",
+      "Normalizing the Murphree-efficiency expression (eff<1) has no physical basis and can give zero/negative fractions or divide by a near-zero sum (e.g. raw [0.2,0,0.55])",
+      "The new regression test builds y_i with the same normalization as the patch and only checks steady state, so it cannot catch the transient conservation error or the K distortion"
+    ],
+    "physics_concern": true,
+    "checks": [
+      {
+        "law": "Component mole conservation during a transient (single stage)",
+        "result": "violated",
+        "detail": "d(H_R x + H_E y)/dt = [2.1096,-0.9143,-0.6427] vs. net inflow [2.0495,-1.1644,-0.8851]; sum dx/dt = 0.0553 (expected 0)"
+      },
+      {
+        "law": "Unit-sum closure at steady state",
+        "result": "holds",
+        "detail": "sum x = 1.0, sum y = 1.0"
+      },
+      {
+        "law": "Phase equilibrium y_j = K_j x_j",
+        "result": "violated",
+        "detail": "y/x = [0.4529,1.6982,1.2454] vs. K = [0.4,1.5,1.1] (all scaled by ~1.13)"
+      },
+      {
+        "law": "Bounds / non-negativity with Murphree eff=0.5",
+        "result": "violated",
+        "detail": "raw m(x - x_prev(1-eff)) = [0.2,0.0,0.55], normalized to [0.267,0,0.733]; the sign and size depend on arbitrary states, so normalizing is ill-posed"
+      }
+    ]
+  },
+  "text": "I'm requesting changes. The patch fixes the unit-sum symptom at steady state, but it does so by rescaling K, which breaks two other things the model must obey.\n\n**What the patch does:** it divides the predicted heavy-phase composition by its own sum, y_ij = m_ij\u00b7x\u0303_ij / \u03a3_j m_ij\u00b7x\u0303_ij. It changes two places: the algebraic residual in `material_balances` and the initialization residual `equilibrium_eqns`. The differential block is unchanged. Its effective holdup is still `div = H_R + H_E\u00b7m_ij`, which comes from assuming dy/dt = m\u00b7dx/dt. That is only true when y = m\u00b7x without normalization.\n\n**Checks I ran** (single stage, K = [0.4, 1.5, 1.1], L = 10, H = 8, H_R = 10, H_E = 8, x_in = [.2, .3, .5], y_in = [.5, .3, .2]; inputs built the same way as in the new test):\n\n1. **Component balance during a transient.** At x = [0.3, 0.3, 0.4], I took dx/dt from the patched `material_balances` and got dy/dt from a finite-difference Jacobian of the normalized y(x). Then I compared H_R\u00b7dx/dt + H_E\u00b7dy/dt with the independently computed net component inflow H\u00b7y_in + L\u00b7x_in \u2212 H\u00b7y \u2212 L\u00b7x.\n   - Expected (net inflow): [2.0495, \u22121.1644, \u22120.8851]\n   - Obtained (holdup change): [2.1096, \u22120.9143, \u22120.6427]\n   - **Moles are not conserved during the transient**, and \u03a3 dx/dt = 0.0553 \u2260 0. So x drifts off the unit sum during dynamic runs, which is exactly what the issue complains about. The new test only checks steady state, where `div` drops out, so it never sees this.\n2. **Unit sum at steady state.** \u03a3x = 1.0 and \u03a3y = 1.0. This holds, but it follows trivially from summing the total balance once \u03a3y = 1 is forced.\n3. **The equilibrium law y_j = K_j\u00b7x_j.** At steady state y/x = [0.453, 1.698, 1.245], but K = [0.4, 1.5, 1.1]. Every K the user supplied is silently scaled by 1/\u03a3(K\u00b7x) \u2248 1.13. Only the ratios between components are kept. With \u03a3x = \u03a3y = 1, y = K\u00b7x can only hold if \u03a3 K\u00b7x = 1. In a correct model that condition sets the phase split (the light and heavy flows and holdups change, Rachford\u2013Rice style). It should not be met by rewriting K.\n4. **Murphree efficiency below 1.** With eff = 0.5, m = K/eff, x_prev = [.1, .6, .3] and x = [.3, .3, .4], the un-normalized y is [0.2, 0.0, 0.55], which normalizes to [0.267, 0, 0.733]. Normalizing the Murphree expression has no physical basis, and it can produce zero or negative fractions, or divide by a sum near zero.\n\n**Other notes:**\n- In `equilibrium_eqns`, stage 1 uses m\u00b7x[0] with no Murphree term, while `material_balances` applies the Murphree term against the inlet. This mismatch was there before the patch, but it carries over.\n- The new test copies the patch's normalization into its own y_i. So it checks the implementation against itself, not against an independent answer.\n\n**What a proper fix needs:** either keep y = K\u00b7x and let the phase amounts or flows absorb closure (a \u03a3x \u2212 \u03a3y = 0 or Rachford\u2013Rice-type constraint), or replace one component equation per phase with a normalization equation. In both cases the differential holdup term has to match the algebraic relation that's actually used.\n\n```json\n{\"decision\": \"request_changes\",\n  \"confidence\": \"high\",\n  \"findings\": [\n    \"Normalizing y in the algebraic block makes it inconsistent with the differential block, whose effective holdup div = H_R + H_E*m_ij assumes dy/dt = m*dx/dt; during transients component moles are not conserved (H_R dx + H_E dy = [2.110,-0.914,-0.643] vs. net inflow [2.050,-1.164,-0.885]) and sum(dx/dt)=0.055 != 0, so x still drifts off the unit sum in dynamic runs\",\n    \"The fix rescales the user-supplied partition coefficients: at steady state y/x = [0.453,1.698,1.245] instead of K = [0.4,1.5,1.1]. Closure should come from the phase split/flows (Rachford-Rice-type constraint) or an explicit sum constraint replacing one component equation, not by changing K\",\n    \"Normalizing the Murphree-efficiency expression (eff<1) has no physical basis and can give zero/negative fractions or divide by a near-zero sum (e.g. raw [0.2,0,0.55])\",\n    \"The new regression test builds y_i with the same normalization as the patch and only checks steady state, so it cannot catch the transient conservation error or the K distortion\"\n  ],\n  \"physics_concern\": true,\n  \"checks\": [\n    {\"law\": \"Component mole conservation during a transient (single stage)\", \"result\": \"violated\", \"detail\": \"d(H_R x + H_E y)/dt = [2.1096,-0.9143,-0.6427] vs. net inflow [2.0495,-1.1644,-0.8851]; sum dx/dt = 0.0553 (expected 0)\"},\n    {\"law\": \"Unit-sum closure at steady state\", \"result\": \"holds\", \"detail\": \"sum x = 1.0, sum y = 1.0\"},\n    {\"law\": \"Phase equilibrium y_j = K_j x_j\", \"result\": \"violated\", \"detail\": \"y/x = [0.4529,1.6982,1.2454] vs. K = [0.4,1.5,1.1] (all scaled by ~1.13)\"},\n    {\"law\": \"Bounds / non-negativity with Murphree eff=0.5\", \"result\": \"violated\", \"detail\": \"raw m(x - x_prev(1-eff)) = [0.2,0.0,0.55], normalized to [0.267,0,0.733]; the sign and size depend on arbitrary states, so normalizing is ill-posed\"}\n  ]}\n```"
+}

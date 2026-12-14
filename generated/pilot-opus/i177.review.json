@@ -1,0 +1,89 @@
+{
+  "issue": 177,
+  "run": "pilot-opus",
+  "reviewer": "codex:gpt-6.1-sol",
+  "error": null,
+  "usage": {
+    "input_tokens": 104491,
+    "cached_input_tokens": 73472,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4425,
+    "reasoning_output_tokens": 2354
+  },
+  "commands": [
+    "/bin/bash -lc \"pwd; rg -n 'def getEnthalpy|def getHeatVaporization|def getCp|class VaporPhase|class ThermoPhysicalManager|def frac_to_frac' PharmaPy/Phases.py PharmaPy/ThermoModule.py; rg --files -g AGENTS.md -g '*177*' -g '*thermo*' -g '*Thermo*'\"",
+    "/bin/bash -lc \"sed -n '149,325p' PharmaPy/ThermoModule.py; sed -n '430,510p' PharmaPy/ThermoModule.py\"",
+    "/bin/bash -lc \"sed -n '560,630p' PharmaPy/Phases.py; sed -n '710,930p' PharmaPy/Phases.py; rg --files -g AGENTS.md -g 'README*' -g '*177*' -g '*101*' -g '*175*' -g '*enthalp*'\"",
+    "/bin/bash -lc \"sed -n '1,290p' tests/test_phases_vapor_enthalpy.py; sed -n '1,75p' PharmaPy/Phases.py; sed -n '1,70p' PharmaPy/ThermoModule.py; rg -n 'Watson|enthalpy|ideal.*mix|mix.*ideal' doc* README.md tests/test_phases_vapor_enthalpy.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i177_c1.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "Under PharmaPy's specified caloric model, each species receives its own sensible and Watson latent enthalpy, followed by the appropriate basis conversion.",
+      "equation_latex": "h_i^{\\mathrm{mol}}(T)=\\int_{T_0}^{T}c_{p,i}^{\\alpha_i(T)}(\\theta)\\,d\\theta+L_i(T),\\qquad L_i(T)=\\begin{cases}\\Delta h_{i,r}\\left(\\frac{T_{c,i}-T}{T_{c,i}-T_{r,i}}\\right)^{0.38},&T<T_{c,i},\\\\0,&T>T_{c,i},\\end{cases}\\qquad h_i^{\\mathrm{mass}}=\\frac{1000}{M_i}h_i^{\\mathrm{mol}}",
+      "symbols": "T is temperature; T0=298.15 K; alpha_i(T) selects vapor heat capacity above species i's critical temperature Tc,i and liquid heat capacity below it; Li is molar latent enthalpy; Delta h_i,r is its tabulated value at Tr,i; Mi is molecular weight in g/mol; molar and mass enthalpies have units J/mol and J/kg.",
+      "assumptions": [
+        "The caloric reference and critical-temperature branch selection are PharmaPy model assumptions, rather than a universal real-fluid enthalpy relation.",
+        "Watson's correlation with exponent 0.38 defines the latent-heat approximation.",
+        "All fixtures avoid critical-temperature equality and have valid latent-heat reference temperatures."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getEnthalpy and VaporPhase.getHeatVaporization; PharmaPy/ThermoModule.py: ThermoPhysicalManager.getEnthalpy and frac_to_frac.",
+      "exercises_change": true,
+      "reasoning": "The expected sensible enthalpy is integrated independently by quadrature, whereas production uses polynomial antiderivatives. Expected latent enthalpies and mass conversions use fixture data without calling the target methods. The scalar fixtures activate the split with equal, unequal, and interleaved species subsets. Shape and species-specific values are checked. The tolerance comfortably accommodates numerical error.",
+      "problems": [
+        "Tests only scalar temperatures; it does not cover the separate temperature-axis limitation.",
+        "Does not independently check the total_h=True sibling.",
+        "Broad exception handling reports unrelated failures as an invariant violation.",
+        "The branch-dependent enthalpy reference is accepted as the model contract; the check does not establish thermodynamic continuity across critical temperatures."
+      ],
+      "reference": "Poling, Prausnitz, and O'Connell, The Properties of Gases and Liquids, Chapter 7, for vaporization enthalpy and the Watson correlation; Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics, for sensible enthalpy integration."
+    },
+    {
+      "file": "i177_c2.py",
+      "verdict": "vacuous",
+      "confidence": "medium",
+      "law": "An ideal mixture's enthalpy is the composition-weighted sum of its species enthalpies on the corresponding basis.",
+      "equation_latex": "h_{\\mathrm{mix}}^{\\mathrm{mol}}=\\sum_i x_i h_i^{\\mathrm{mol}},\\qquad h_{\\mathrm{mix}}^{\\mathrm{mass}}=\\sum_i w_i h_i^{\\mathrm{mass}},\\qquad w_i=\\frac{x_iM_i}{\\sum_jx_jM_j}",
+      "symbols": "x_i and w_i are mole and mass fractions; Mi is species molecular weight; h_i denotes species enthalpy; h_mix denotes mixture enthalpy.",
+      "assumptions": [
+        "There is no excess enthalpy of mixing, consistent with the implemented enthalpy model.",
+        "Species and mixture enthalpies use consistent reference states and bases."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getEnthalpy with total_h=False and total_h=True, including getHeatVaporization; PharmaPy/ThermoModule.py: shared sensible-enthalpy calculation.",
+      "exercises_change": true,
+      "reasoning": "The physical relation and fraction conversions are valid. However, under the rubric's independent-expectation requirement, the expected mixture enthalpy is supplied by getEnthalpy itself. Both sides share the sensible and latent providers. This supplies internal consistency evidence rather than an independent physical enthalpy oracle.",
+      "problems": [
+        "The expected total is obtained directly from the function under test.",
+        "Shared errors in sensible or latent enthalpy can satisfy closure.",
+        "Its shape guard can meaningfully detect #177; the vacuous classification concerns its lack of an independent physical expectation.",
+        "Covers scalar temperatures only."
+      ],
+      "reference": "Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics, treatment of ideal-mixture properties."
+    },
+    {
+      "file": "i177_c3.py",
+      "verdict": "vacuous",
+      "confidence": "medium",
+      "law": "Species relabelling preserves component properties under the corresponding permutation, and mass-specific and molar enthalpies differ by molecular weight.",
+      "equation_latex": "h_j^{\\mathrm{mol}\\prime}=h_{p(j)}^{\\mathrm{mol}},\\qquad h_i^{\\mathrm{mol}}=\\frac{M_i}{1000}h_i^{\\mathrm{mass}}",
+      "symbols": "p maps each relabelled position j to its original species index; the prime denotes the relabelled fixture; Mi is molecular weight in g/mol; molar and mass enthalpies are in J/mol and J/kg.",
+      "assumptions": [
+        "Every species property and its composition entry are permuted together.",
+        "Both bases use the same species reference states."
+      ],
+      "code_under_test": "PharmaPy/Phases.py: VaporPhase.getEnthalpy and getHeatVaporization, called repeatedly with permuted properties and different bases; PharmaPy/ThermoModule.py: sensible-enthalpy and basis conversions.",
+      "exercises_change": true,
+      "reasoning": "Both stated relations are valid, and the unit conversion is correct. Under the rubric's strict independence requirement, however, every numerical reference originates from another execution of the same getEnthalpy path. Permutation and basis consistency constrain its behavior but do not supply independently derived species enthalpies.",
+      "problems": [
+        "Expected numerical values are transformed target outputs.",
+        "A consistently wrong, permutation-covariant enthalpy calculation with correct unit conversion can pass.",
+        "The shape and metamorphic checks can detect ordering or basis disagreements; they remain useful regression checks despite lacking an independent absolute oracle.",
+        "Does not check permutation covariance on the mass basis or cover multiple temperatures."
+      ],
+      "reference": "Smith, Van Ness, and Abbott, Introduction to Chemical Engineering Thermodynamics, for molar and mass-specific property conversion; species permutation covariance follows from relabelling."
+    }
+  ]
+}

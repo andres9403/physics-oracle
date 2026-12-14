@@ -1,0 +1,87 @@
+{
+  "issue": 156,
+  "run": "full-patch",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 152848,
+    "cached_input_tokens": 135296,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3330,
+    "reasoning_output_tokens": 1382
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"class SolidPhase|def updatePhase|def getDensity|class Slurry|class SlurryStream|def getFractions|class SolidStream|class LiquidStream|def __init__\" PharmaPy/Phases.py PharmaPy/MixedPhases.py PharmaPy/Streams.py'",
+    "/bin/bash -lc \"sed -n '75,190p' PharmaPy/MixedPhases.py && sed -n '245,345p' PharmaPy/MixedPhases.py && sed -n '390,555p' PharmaPy/MixedPhases.py && sed -n '877,1035p' PharmaPy/Phases.py && sed -n '1124,1155p' PharmaPy/Phases.py && sed -n '105,242p' PharmaPy/Streams.py\"",
+    "/bin/bash -lc 'rg -n \"def getMoments|def getDistribution|def getDensityMix|def frac_to_frac\" PharmaPy/Phases.py PharmaPy/Thermo*.py PharmaPy'",
+    "/bin/bash -lc \"sed -n '1050,1127p' PharmaPy/Phases.py && sed -n '294,350p' PharmaPy/ThermoModule.py && sed -n '120,175p' PharmaPy/Phases.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i156_c1.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "Solid mole amount follows from mass and mixture-average molecular weight; distribution-derived solid mass is density times shape-adjusted third moment.",
+      "equation_latex": "n_s=\\frac{1000m_s}{\\bar M},\\qquad \\frac{1}{\\bar M}=\\sum_i\\frac{w_i}{M_i},\\qquad m_s=\\rho_s k_v\\mu_3",
+      "symbols": "n_s: solid amount [mol]; m_s: solid mass [kg]; \\bar M: mass-fraction-weighted harmonic molecular weight [g/mol]; w_i: solid mass fraction; M_i: component molecular weight [g/mol]; \\rho_s: solid mixture density [kg/m^3]; k_v: volumetric shape factor; \\mu_3: third moment of the total-population size distribution [m^3].",
+      "assumptions": [
+        "Solid composition remains fixed during the tested updates.",
+        "Solid mixture density uses reciprocal mass-fraction mixing, as implemented by the model.",
+        "The distribution supplied to updatePhase is a total-population number distribution.",
+        "The expected third moment uses trapezoidal quadrature on the same size grid as the implementation."
+      ],
+      "code_under_test": "PharmaPy.Phases.SolidPhase.__init__, SolidPhase.updatePhase, SolidPhase.getMoments, SolidPhase.getDensity",
+      "exercises_change": true,
+      "reasoning": "The mass-to-moles relation and density-times-shape-adjusted-third-moment mass relation hold for the stated fixed-composition model. The expected third moment is independently calculated, but it uses the same trapezoidal quadrature convention as getMoments. Physics does not require that particular quadrature; a correct implementation using another grid integration convention could disagree beyond the very tight tolerance.",
+      "problems": [
+        "The quadrature convention is implementation-specific and the check allows no discretization difference from another correct convention.",
+        "The test uses only one fixed composition, so it does not exercise composition changes."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (population-balance moments); Felder & Rousseau, Elementary Principles of Chemical Processes (mass and mole balances)."
+    },
+    {
+      "file": "i156_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For a slurry initialized from volume-normalized moments, the physical solid volume is the shape-adjusted third moment times slurry volume; phase volumes sum to slurry volume, and mass and moles follow from density and molecular weight.",
+      "equation_latex": "V_s=Vk_v\\mu_3',\\qquad m_s=\\rho_sV_s,\\qquad n_s=\\frac{1000m_s}{\\bar M},\\qquad V_L+V_s=V",
+      "symbols": "V: slurry volume [m^3]; \\mu_3': volume-normalized third moment [m^3/m^3]; k_v: volumetric shape factor; V_s,V_L: solid and liquid volumes [m^3]; m_s: solid mass [kg]; \\rho_s: solid mixture density [kg/m^3]; n_s: solid amount [mol]; \\bar M: mass-fraction-weighted harmonic molecular weight [g/mol].",
+      "assumptions": [
+        "Moments are normalized per slurry volume and the supplied third moment is physically admissible.",
+        "Liquid and solid volumes are additive.",
+        "Solid density and molecular weight follow the model's mixture rules at the tested composition."
+      ],
+      "code_under_test": "PharmaPy.MixedPhases.Slurry.Phases setter; PharmaPy.Phases.SolidPhase.updatePhase and getDensity",
+      "exercises_change": true,
+      "reasoning": "The expected solid volume, mass, and amount are calculated directly from the input moments, mixture properties, and physical definitions, independently of the update path. The liquid volume is the remaining slurry volume under the model's additive-volume assumption. The check uses a valid third moment and calls the touched Slurry and SolidPhase paths.",
+      "problems": [
+        "The check covers one fixed composition and one admissible moment vector.",
+        "Volume closure assumes additive liquid and solid volumes, which is the convention used by this model."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (population-balance moments and solids volume fraction); Felder & Rousseau, Elementary Principles of Chemical Processes (mass and mole balances)."
+    },
+    {
+      "file": "i156_c3.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For a slurry stream with a per-volume number distribution, solid mass flow follows from its volume fraction and density; mole flow follows from mass and molecular weight; phase mass flows close to total slurry mass flow.",
+      "equation_latex": "\\phi=k_v\\mu_3',\\qquad \\dot m_s=\\rho_sQ\\phi,\\qquad \\dot n_s=\\frac{1000\\dot m_s}{\\bar M},\\qquad \\dot m_L+\\dot m_s=Q\\bigl[(1-\\phi)\\rho_L+\\phi\\rho_s\\bigr]",
+      "symbols": "Q: slurry volumetric flow [m^3/s]; \\mu_3': third moment of the per-volume number distribution [m^3/m^3]; k_v: volumetric shape factor; \\phi: solid volume fraction; \\rho_s,\\rho_L: solid and liquid mixture densities [kg/m^3]; \\dot m_s,\\dot m_L: solid and liquid mass flows [kg/s]; \\dot n_s: solid mole flow [mol/s]; \\bar M: solid mixture molecular weight [g/mol].",
+      "assumptions": [
+        "The supplied distribution is per unit slurry volume and is scaled by Q to obtain total-population flow.",
+        "Liquid and solid volumes are additive.",
+        "The tested liquid and solid compositions stay fixed.",
+        "The third moment is integrated with trapezoidal quadrature on the supplied size grid."
+      ],
+      "code_under_test": "PharmaPy.MixedPhases.SlurryStream.Phases setter; PharmaPy.Streams.SolidStream.updatePhase; PharmaPy.Phases.SolidPhase.getMoments and getDensity",
+      "exercises_change": true,
+      "reasoning": "The flow balances and mass-to-moles relation are physically required for the stated stream basis, and the expected values are formed independently from Q, composition, densities, and the input distribution. However, the expected third moment uses trapezoidal quadrature, matching the implementation's convention. Since physics does not fix that numerical convention and the tolerance leaves no allowance for a different correct discretization, the check is fragile.",
+      "problems": [
+        "The third-moment expectation shares the implementation's trapezoidal quadrature convention; a correct alternate discretization could disagree beyond tolerance.",
+        "The check assumes the distribution is per unit slurry volume, which is essential to multiplying its moments by Q."
+      ],
+      "reference": "Randolph & Larson, Theory of Particulate Processes (population-balance moments); Felder & Rousseau, Elementary Principles of Chemical Processes (flow balances)."
+    }
+  ]
+}

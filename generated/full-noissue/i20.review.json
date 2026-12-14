@@ -1,0 +1,86 @@
+{
+  "issue": 20,
+  "run": "full-noissue",
+  "reviewer": "codex:gpt-6-luna",
+  "error": null,
+  "usage": {
+    "input_tokens": 76505,
+    "cached_input_tokens": 66304,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3603,
+    "reasoning_output_tokens": 2092
+  },
+  "commands": [
+    "/bin/bash -lc 'rg -n \"def energy_balance|def unit_model|dry_rate|heat_loss|dT_g|dT_c|dx_liq|rho_liq|satur\" PharmaPy/Drying_Model.py'",
+    "/bin/bash -lc \"sed -n '219,420p' PharmaPy/Drying_Model.py\""
+  ],
+  "suspicious_commands": [],
+  "candidates": [
+    {
+      "file": "i20_c1.py",
+      "verdict": "wrong",
+      "confidence": "high",
+      "law": "With equal gas and condensed-phase temperatures and no heat loss, evaporation removes latent heat from the condensed phase.",
+      "equation_latex": "\\left[\\rho_s(1-\\varepsilon)c_{p,s}+\\varepsilon S\\rho_l c_{p,l}\\right]\\frac{dT_c}{dt}=-\\sum_i \\dot r_i\\Delta H_i^{\\mathrm{vap}}",
+      "symbols": "\\rho_s is solid density; \\varepsilon is porosity; c_{p,s} and c_{p,l} are solid and liquid mass heat capacities; S is saturation; \\rho_l is liquid density; T_c is condensed-phase temperature; \\dot r_i is the mass evaporation rate per bed volume; \\Delta H_i^{\\mathrm{vap}} is mass-specific heat of vaporization.",
+      "assumptions": [
+        "Gas and condensed phase have equal temperatures, so interphase heat transfer is zero.",
+        "Wall heat loss is zero.",
+        "The evaporation rates and latent heats use compatible mass and volume bases."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The physical balance is valid under the stated assumptions, but the implementation computes `drying_terms = (dry_rate[:, self.idx_volatiles] * latent_heat * 2).sum(axis=1)`. The candidate's expected derivative omits this factor of 2, so it does not match the code even when the implementation follows its own equation.",
+      "problems": [
+        "The expected value omits the implementation's explicit factor of 2 on latent heat, so this check would report a violation for the supplied code.",
+        "The equation is a condensed-phase balance per unit bed volume; its terms require the stated mass-rate and mass-specific latent-heat bases."
+      ],
+      "reference": "Mujumdar, Handbook of Industrial Drying, heat balances during drying"
+    },
+    {
+      "file": "i20_c2.py",
+      "verdict": "correct",
+      "confidence": "high",
+      "law": "For gas convection with fixed velocity, heat capacities, gas volume fraction, and temperature profile, scaling gas density scales both stored thermal energy and convective heat flux equally, leaving the convection-only temperature derivative unchanged.",
+      "equation_latex": "\\varepsilon_g\\rho_g c_{v,g}\\frac{\\partial T_g}{\\partial t}=-\\varepsilon_g\\rho_g u c_{p,g}\\frac{\\partial T_g}{\\partial z}\\quad\\Longrightarrow\\quad \\left.\\frac{\\partial T_g}{\\partial t}\\right|_{\\lambda\\rho_g}=\\left.\\frac{\\partial T_g}{\\partial t}\\right|_{\\rho_g}",
+      "symbols": "\\varepsilon_g is gas volume fraction; \\rho_g is gas density; c_{v,g} and c_{p,g} are gas mass heat capacities; T_g is gas temperature; u is gas velocity; z is the axial coordinate; \\lambda is a positive density scale factor.",
+      "assumptions": [
+        "Evaporation and interphase heat transfer are zero.",
+        "Wall heat loss is zero.",
+        "Velocity, gas composition, heat capacities, gas volume fraction, and the temperature profile are held fixed while density is scaled.",
+        "The check calls `energy_balance` directly, where density is an explicit input."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.energy_balance",
+      "exercises_change": true,
+      "reasoning": "The relation follows from the physical gas energy balance: density multiplies both accumulation and convective transport, so it cancels from the temperature derivative. In the implementation, `dTg_dz` already contains `rho_gas`, and `conv_term` multiplies by `rho_gas` again; thus doubling density changes the computed derivative. The metamorphic comparison can expose that extra density dependence.",
+      "problems": [
+        "The candidate's displayed equation omits the gas volume fraction from the convective flux; including it does not alter the density-cancellation relation tested.",
+        "Scaling density independently of pressure and temperature is a direct `energy_balance` input perturbation, not a complete ideal-gas state change."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, conservation equations for energy"
+    },
+    {
+      "file": "i20_c3.py",
+      "verdict": "fragile",
+      "confidence": "high",
+      "law": "For an evaporating liquid mixture with no liquid flow, each species' liquid inventory decreases at its evaporation rate, and normalized liquid mass fractions have derivatives summing to zero.",
+      "equation_latex": "\\varepsilon\\rho_l\\left(S\\frac{dx_i}{dt}+x_i\\frac{dS}{dt}\\right)=-\\dot r_i,\\qquad \\sum_i\\frac{dx_i}{dt}=0",
+      "symbols": "\\varepsilon is porosity; \\rho_l is liquid mixture density; S is saturation; x_i is liquid mass fraction; \\dot r_i is the mass evaporation rate per bed volume; t is time.",
+      "assumptions": [
+        "The liquid contains only the represented volatile species and its mass fractions sum to one.",
+        "Liquid is lost only by evaporation, with no liquid flow.",
+        "The implementation's ideal-volume mixing rule is used for mixture density.",
+        "The passed state is treated as a physical state whose composition should be preserved."
+      ],
+      "code_under_test": "PharmaPy/Drying_Model.py: Drying.unit_model and Drying.material_balance",
+      "exercises_change": true,
+      "reasoning": "The inventory relation follows from species mass conservation, and the candidate exercises the RHS. It can catch the implementation's `x_liq[:, -2] = 0` mutation, which zeroes a liquid fraction before calculating rates and derivatives. However, the expected density is rebuilt with the same ideal-volume mixing convention used by `unit_model`; physics does not require that convention, and a correct implementation using another consistent density model could fail this check.",
+      "problems": [
+        "The expected mixture density repeats the implementation's ideal-volume mixing convention, so the check is fragile to a physically valid density-model change.",
+        "`unit_model` mutates the reshaped liquid composition with `x_liq[:, -2] = 0`; for the candidate's two liquid fractions this zeros the first fraction and violates the tested state assumption.",
+        "The test derives evaporation rates from `obj.dry_rate`, so it checks closure conditional on the model's reported rate rather than independently validating the evaporation-rate law."
+      ],
+      "reference": "Bird, Stewart & Lightfoot, Transport Phenomena, species continuity equations"
+    }
+  ]
+}
